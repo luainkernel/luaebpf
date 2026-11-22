@@ -40,8 +40,12 @@ function programs.actions(action, name)
 	return {first = first, last = last, name = name}
 end
 
--- whether a verdict is one of its program type's actions
+-- whether a verdict is one of its program type's actions, or the type has none, as a struct_ops
+-- callback returns a plain value its kernel struct types rather than a verdict
 local function isaction(verdict, actions)
+	if actions == nil then
+		return true
+	end
 	return math.type(verdict) == "integer" and verdict >= actions.first and verdict <= actions.last
 end
 
@@ -54,6 +58,15 @@ local function unlicensed(program)
 	end
 	if first ~= nil and license ~= first.license then
 		return string.format("'%s' is not '%s', the license of the programs before it", license, first.license)
+	end
+end
+
+-- why a program cannot share a file with the programs before it, or nil where it can: `lunatik run`
+-- registers the scheduler of a file that declares one and attaches none of its device programs
+local function unmixed(program)
+	local first = declared[1]
+	if first ~= nil and (program.context == nil) ~= (first.context == nil) then
+		return first.context == nil and "file declares a scheduler" or "file declares a device program"
 	end
 end
 
@@ -76,13 +89,14 @@ end
 -- @tparam string constructor the constructor the program file called, `xdp.program` or its peer
 -- @tparam function fn the program
 -- @tparam table program `{section, default, error, name, license, context, kfunc, actions}`,
---   `actions` the verdicts of its type, `{first, last, name}`, and `license`, `Dual MIT/GPL` where
---   it is nil
+--   `actions` the verdicts of its type, `{first, last, name}`, or nil for a struct_ops callback,
+--   which returns a plain value rather than a verdict, and `license`, `Dual MIT/GPL` where it is nil
 -- @treturn table the program, with `fn`
 -- @raise `<constructor> takes a Lua function`, or `<file>:<line>: <constructor>'s default verdict
 --   is not <actions.name>`, and its error verdict alike, or `<file>:<line>: <constructor>'s license is
---   not a string` or `'<license>' is not '<before>', the license of the programs before it`, the
---   line where `fn` is defined
+--   not a string` or `'<license>' is not '<before>', the license of the programs before it`, or
+--   `<file>:<line>: <constructor>'s file declares a scheduler` or `a device program`, the line where
+--   `fn` is defined
 function programs.declare(constructor, fn, program)
 	if type(fn) ~= "function" or debug.getinfo(fn, "S").what == "C" then
 		error(string.format("%s takes a Lua function", constructor), 2) -- each constructor tail-calls declare
@@ -94,6 +108,10 @@ function programs.declare(constructor, fn, program)
 	local reason = unlicensed(program)
 	if reason ~= nil then
 		refuse(constructor, fn, "license " .. reason)
+	end
+	local mixed = unmixed(program)
+	if mixed ~= nil then
+		refuse(constructor, fn, mixed)
 	end
 	program.fn = fn
 	table.insert(declared, program)

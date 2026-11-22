@@ -10,6 +10,7 @@ sort_modules = true
 file = {
 	'./init.lua',
 	'./lib/bpf/map.lua',
+	'./lib/bpf/scx.lua',
 	'./lib/bpf/tc.lua',
 	'./lib/bpf/vmlinux.lua',
 	'./lib/bpf/xdp.lua',

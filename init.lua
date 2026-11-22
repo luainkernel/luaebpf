@@ -39,6 +39,7 @@ end
 package.preload["bpf.vmlinux"] = fromlib
 
 local maps     = require("luaebpf.maps")
+local structops = require("luaebpf.structops")
 local programs = require("luaebpf.programs")
 local proto    = require("luaebpf.proto")
 local emit     = require("luaebpf.emit")
@@ -101,14 +102,16 @@ end
 --   `<path>: no program declared` when the body hands nothing to a constructor,
 --   `<btffile>: <reason>`, `<btffile> carries no BTF header` and `<btffile> is shorter than its
 --   BTF header says` when a layout is asked of a file that cannot be read, holds no BTF or is cut
---   short, `<btffile> is a <order>-endian BTF, for a <order>-endian object` when the BTF a
---   layout was read from is not in the object's byte order, and `<script> carries no '<name>': the
---   kernel scripts under <scripts> predate the compiler` when the kernel script at `<script>` does
---   not carry a table or an entry `<name>` the compiler reads, as `func.map_lookup_elem`
+--   short, `<btffile> is a <order>-endian BTF, for a <order>-endian object` when the BTF a layout
+--   was read from is not in the object's byte order, `<script> carries no '<name>': the kernel
+--   scripts under <scripts> predate the compiler` when the kernel script at `<script>` does not
+--   carry a table or entry the compiler reads, as `func.map_lookup_elem`, and `'<name>' is declared
+--   twice` when a scheduler takes the name of a map or of `luaebpf_errors`
 function luaebpf.compile(path, btffile, scripts)
 	local chunk = proto.load(path)
 	programs.reset()
 	maps.reset()
+	structops.reset()
 	vmlinux.open(btffile)
 	proto.scripts(scripts)
 	local host, cpath, kept = package.path, package.cpath, modnames()

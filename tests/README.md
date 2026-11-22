@@ -605,6 +605,16 @@ The cases of `luaebpf run` attach the object they compile under the root
 pair of the suite's own, and take it down with `luaebpf stop` before they read
 its verdict.
 
+- **scheduler**: compiles only. A sched_ext scheduler `bpf.scx` declares, whose
+  `init` divides by what it read from a map and loops up to the quotient,
+  compiles into an object whose `.struct_ops.link` section has one relocation,
+  to `init`'s function, renamed from the scheduler, and `init` returns `-1`
+  where it stops. A second scheduler, a name that is no C identifier or that a
+  map took, an `init` that is no Lua function, that takes an argument, that
+  returns a boolean, a value that may be nil or one no `s32` holds, or that
+  calls the runtime, and a device program declared before or after the
+  scheduler are each refused with its message. Skips where the kernel's BTF
+  carries no `sched_ext_ops`; Lunatik's suite registers a scheduler.
 - **license**: the license a program file names in its constructors' options.
   An XDP and a TC program naming `GPL` compile into an object whose `license`
   section reads `GPL`, and `bpftool` reads both loaded GPL-compatible; under

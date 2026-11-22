@@ -59,6 +59,15 @@ local function unlicensed(program)
 	end
 end
 
+-- why a program cannot share a file with the programs before it, or nil where it can: `lunatik run`
+-- registers the scheduler of a file that declares one and attaches none of its device programs
+local function unmixed(program)
+	local first = declared[1]
+	if first ~= nil and (program.context == nil) ~= (first.context == nil) then
+		return first.context == nil and "file declares a scheduler" or "file declares a device program"
+	end
+end
+
 local function refuse(constructor, fn, reason)
 	local info = debug.getinfo(fn, "S") -- a caller that returns xdp.program(...) leaves no line of its own
 	error(string.format("%s:%d: %s's %s", info.short_src, info.linedefined, constructor, reason), 0)
@@ -83,8 +92,9 @@ end
 -- @treturn table the program, with `fn`
 -- @raise `<constructor> takes a Lua function`, or `<file>:<line>: <constructor>'s default verdict
 --   is not <actions.name>`, and its error verdict alike, or `<file>:<line>: <constructor>'s license is
---   not a string` or `'<license>' is not '<before>', the license of the programs before it`, the
---   line where `fn` is defined
+--   not a string` or `'<license>' is not '<before>', the license of the programs before it`, or
+--   `<file>:<line>: <constructor>'s file declares a scheduler` or `a device program`, the line where
+--   `fn` is defined
 function programs.declare(constructor, fn, program)
 	-- each constructor tail-calls declare, so the line is its caller's
 	check(type(fn) == "function" and debug.getinfo(fn, "S").what ~= "C", "%s takes a Lua function", constructor)
@@ -95,6 +105,10 @@ function programs.declare(constructor, fn, program)
 	local reason = unlicensed(program)
 	if reason ~= nil then
 		refuse(constructor, fn, "license " .. reason)
+	end
+	local mixed = unmixed(program)
+	if mixed ~= nil then
+		refuse(constructor, fn, mixed)
 	end
 	program.fn = fn
 	table.insert(declared, program)

@@ -18,6 +18,7 @@
 -- @module luaebpf.writer
 
 local maps = require("luaebpf.maps")
+local structops = require("luaebpf.structops")
 local emit = require("luaebpf.emit")
 local insn = require("luaebpf.insn")
 local elf  = require("luaebpf.elf")
@@ -27,7 +28,10 @@ local TEXT    <const> = ".text"
 local MAPS    <const> = ".maps"
 local KSYMS   <const> = ".ksyms"
 local DATA    <const> = ".data"
+local STRUCTOPS <const> = ".struct_ops.link"
+local BYTE    <const> = 8
 local PLACES  <const> = ".data." .. emit.ERRORS
+local WORD    <const> = 8 -- a map attribute is a pointer, which is what libbpf reads
 
 local writer = {}
 
@@ -124,6 +128,11 @@ local function btfsection(object, name, data)
 	object:section{name = name, type = elf.section.PROGBITS, flags = 0, data = data, align = 4}
 end
 
+local function datasection(object, name, data)
+	object:section{name = name, type = elf.section.PROGBITS, flags = elf.flags.ALLOC | elf.flags.WRITE,
+		data = data, align = 8}
+end
+
 -- A BTF-defined map is a struct of pointer-to-array members whose element counts libbpf reads
 -- as the map's attributes, a VAR of that struct allocated in ".maps", and one var_secinfo per
 -- map in a DATASEC of that name (tools/lib/bpf/libbpf.c). The section's bytes are read only for
@@ -141,26 +150,83 @@ local function maplayout(object, types, declared)
 	local entries, symbols, at = {}, {}, 0
 	for _, map in ipairs(declared) do
 		local members = {}
-		for _, attribute in ipairs(attributes(map)) do
+		for i, attribute in ipairs(attributes(map)) do
 			table.insert(members, {name = attribute.name,
-				type = types:pointer(types:array(types.int, attribute.value))})
+				type = types:pointer(types:array(types.int, attribute.value)), offset = (i - 1) * WORD})
 		end
-		local id, size = types:struct(map.name, members)
+		local size = #members * WORD
+		local id = types:struct(map.name, members, size)
 		table.insert(entries, {type = types:var(map.name, id), offset = at, size = size})
 		table.insert(symbols, {name = map.name, section = MAPS, value = at, size = size,
 			bind = elf.bind.GLOBAL, type = elf.type.OBJECT})
 		at = at + size
 	end
-	object:section{name = MAPS, type = elf.section.PROGBITS, flags = elf.flags.ALLOC |
-		elf.flags.WRITE, data = ("\0"):rep(at), align = 8}
+	datasection(object, MAPS, ("\0"):rep(at))
 	types:datasec(MAPS, entries)
 	return symbols
+end
+
+-- one struct_ops object's struct, its members at the kernel's offsets, and its bytes: a scalar's at
+-- its offset, a callback's left zero for the relocation that patches it to its program's entry; libbpf
+-- reads a callback's type only as a pointer to a prototype (resolve_func_ptr @ tools/lib/bpf/libbpf.c)
+local function opsstruct(types, ops, at, relocations)
+	local char, members, bytes = types:integer("char", 1, BYTE), {}, ("\0"):rep(ops.size)
+	for _, member in ipairs(ops.members) do
+		local id
+		if member.program ~= nil then
+			id = types:pointer(types:proto{result = types.int, params = {}})
+			table.insert(relocations, {at = at + member.offset, name = member.program.entryname,
+				type = elf.relocation.IMM64})
+		else
+			id = types:array(char, #member.bytes)
+			bytes = bytes:sub(1, member.offset) .. member.bytes .. bytes:sub(member.offset + #member.bytes + 1)
+		end
+		table.insert(members, {name = member.name, type = id, offset = member.offset})
+	end
+	return types:struct(ops.struct, members, ops.size), bytes
+end
+
+-- The `.struct_ops.link` section libbpf makes a struct_ops map of: a VAR of the ops struct, allocated in
+-- a DATASEC of that name, holding the members the scheduler set; libbpf matches each to the kernel's
+-- struct by name (tools/lib/bpf/libbpf.c), so the struct carries only those, at the kernel's own
+-- offsets and whole size. libbpf (1.2.0 and later) gives this section's map BPF_F_LINK, so registering
+-- it makes a link the pin holds, where a map without it is unregistered as the attach's link closes.
+-- A member that carries a program is a pointer the writer relocates to that program's entry, which
+-- is why this runs once the entries have addresses. Returns the var symbols and the relocations,
+-- each naming the program entry it patches the member to.
+local function structopslayout(object, types, declared)
+	if #declared == 0 then
+		return {}, {}
+	end
+	local entries, symbols, section, relocations, at = {}, {}, {}, {}, 0
+	for _, ops in ipairs(declared) do
+		local id, bytes = opsstruct(types, ops, at, relocations)
+		table.insert(entries, {type = types:var(ops.name, id), offset = at, size = ops.size})
+		table.insert(symbols, {name = ops.name, section = STRUCTOPS, value = at, size = ops.size,
+			bind = elf.bind.GLOBAL, type = elf.type.OBJECT})
+		table.insert(section, bytes)
+		at = at + ops.size
+	end
+	datasection(object, STRUCTOPS, table.concat(section))
+	types:datasec(STRUCTOPS, entries)
+	return symbols, relocations
 end
 
 -- each symbol of `list` in the object, under the name a relocation looks it up by
 local function named(object, indexes, list)
 	for _, symbol in ipairs(list) do
 		indexes[symbol.name] = object:symbol(symbol)
+	end
+end
+
+-- the relocations of a section, each to the symbol it names
+local function relocate(object, indexes, section, relocations)
+	local records = {}
+	for _, use in ipairs(relocations) do
+		table.insert(records, {at = use.at, symbol = indexes[use.name], type = use.type})
+	end
+	if #records > 0 then
+		object:relocations(section, records)
 	end
 end
 
@@ -186,8 +252,7 @@ local function datalayout(object, name, strings)
 		at = at + #bytes
 	end
 	if at > 0 then
-		object:section{name = name, type = elf.section.PROGBITS, flags = elf.flags.ALLOC | elf.flags.WRITE,
-			data = table.concat(strings), align = 8}
+		datasection(object, name, table.concat(strings))
 	end
 	return symbols
 end
@@ -206,13 +271,13 @@ end
 -- context, and a pointer to type 0 for the void the argument goes as.
 local function prototype(types, context)
 	return {result = types.int, params = {types:pointer(types.int), types.long,
-		types:pointer((types:struct(context, {}))), types:pointer(0), types.long}}
+		types:pointer(types:struct(context.struct, {}, 0)), types:pointer(0), types.long}}
 end
 
 -- the iterator's kfuncs take it by address, which libbpf compares as a pointer to a struct of any
 -- layout (kernel/bpf/bpf_iter.c)
 local function iterator(types)
-	return types:pointer((types:struct("bpf_iter_num", {})))
+	return types:pointer(types:struct("bpf_iter_num", {}, 0))
 end
 
 local function iternew(types)
@@ -256,7 +321,15 @@ end
 local function reserve(names, declared)
 	names[emit.ERRORS] = true
 	for _, program in ipairs(declared) do
-		names[program.kfunc] = true
+		if program.kfunc ~= nil then -- a struct_ops callback names no runtime kfunc
+			names[program.kfunc] = true
+		end
+	end
+	for _, ops in ipairs(structops.declared()) do
+		if names[ops.name] then
+			error(("'%s' is declared twice"):format(ops.name), 0)
+		end
+		names[ops.name] = true
 	end
 end
 
@@ -267,12 +340,13 @@ local function report(calls, frame)
 end
 
 -- each kfunc a program's functions call, listed once however many of them do: the runtime's, which
--- takes the context of the program's type, and the iterator's
+-- takes the context of the program's type, and the iterator's, which a struct_ops callback, of no
+-- context, calls too
 local function extern(externs, called, program, frame)
 	for _, use in ipairs(frame.code:relocations("kfunc")) do
 		if not called[use.name] then
 			called[use.name] = true
-			table.insert(externs, {name = use.name, context = program.context.struct})
+			table.insert(externs, {name = use.name, context = program.context})
 		end
 	end
 end
@@ -297,6 +371,7 @@ local function lowerprogram(built, types, program, hook)
 		extern(built.externs, built.called, program, frame)
 		constants(built.strings, built.kept, built.places, frame)
 		if i == 1 then
+			program.entryname = frame.name -- a struct_ops member relocates to this symbol
 			table.insert(built.order, {name = frame.name, section = program.section, value = at,
 				size = frame.code:len() * insn.SIZE, bind = elf.bind.GLOBAL,
 				type = elf.type.FUNC})
@@ -310,7 +385,7 @@ local function lowerall(declared, hook, types)
 	local text = blob(TEXT)
 	local built = {text = text, units = {text}, sections = {}, names = {}, cache = {}, called = {}, kept = {},
 		subprograms = {}, order = {}, externs = {}, calls = {}, strings = {}, places = {}}
-	-- maps, kfuncs and luaebpf_errors take their names before any function does, so a relocation names one symbol
+	-- maps, kfuncs, luaebpf_errors and struct_ops take their names before any function does, so a relocation names one symbol
 	for _, map in ipairs(maps.declared()) do
 		built.names[map.name] = true
 	end
@@ -332,7 +407,7 @@ local function codesections(object, units)
 end
 
 -- the sections of data and the symbols of what the object names, and the index of each symbol by the
--- name a relocation looks it up by
+-- name a relocation looks it up by, and the relocations of the struct_ops section
 local function symbols(object, types, built, hook)
 	local indexes = {}
 	local mapsymbols = maplayout(object, types, objectmaps(built.places))
@@ -340,25 +415,12 @@ local function symbols(object, types, built, hook)
 	named(object, indexes, built.subprograms)
 	named(object, indexes, datasymbols)
 	placelayout(object, indexes, built.places)
-	for _, entry in ipairs(built.order) do
-		object:symbol(entry)
-	end
+	named(object, indexes, built.order)
 	named(object, indexes, mapsymbols)
+	local structsymbols, structrelocs = structopslayout(object, types, structops.declared())
+	named(object, indexes, structsymbols)
 	ksyms(object, types, built.externs, hook, indexes)
-	return indexes
-end
-
--- the relocations of each unit of code, against the symbols' indexes
-local function relocate(object, units, indexes)
-	for _, unit in ipairs(units) do
-		local records = {}
-		for _, call in ipairs(unit.relocations) do
-			table.insert(records, {at = call.at, symbol = indexes[call.name], type = call.type})
-		end
-		if #records > 0 then
-			object:relocations(unit.name, records)
-		end
-	end
+	return indexes, structrelocs
 end
 
 -- the license, and the BTF that describes each unit's functions and the lines they came from
@@ -391,7 +453,11 @@ function writer.write(declared, hook)
 	local object, types = elf.new(emit.bigendian), btf.new(emit.bigendian)
 	local built = lowerall(declared, hook, types)
 	codesections(object, built.units)
-	relocate(object, built.units, symbols(object, types, built, hook))
+	local indexes, structrelocs = symbols(object, types, built, hook)
+	for _, unit in ipairs(built.units) do
+		relocate(object, indexes, unit.name, unit.relocations)
+	end
+	relocate(object, indexes, STRUCTOPS, structrelocs)
 	describe(object, types, built.units, declared[1].license, hook)
 	return object:pack(), built.calls
 end

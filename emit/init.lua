@@ -259,7 +259,8 @@ local function compile(unit, fn, read, name, params, isprogram)
 		default = unit.default, isprogram = isprogram, name = identifier(unit, name), loops = {},
 	}
 	frame.chunk = frame.proto.source:gsub("^@", "")
-	frame:check(nil, not isprogram or read.numparams <= 1, "a program takes one argument, the context")
+	frame:check(nil, not isprogram or read.numparams <= #params, "a program takes %s",
+		#params == 1 and "one argument, the context" or "no argument")
 	unit.lowering[fn] = true
 	unit.functions[fn] = frame
 	table.insert(unit.order, frame)
@@ -305,10 +306,11 @@ end
 ---
 -- Compiles one program: its function, and every function that function reaches.
 -- @function luaebpf.emit.program
--- @tparam table program `{name, fn, default, error, drop, names, places, context, kfunc, actions}`
+-- @tparam table program `{name, fn, default, error, drop, names, places, context, kfunc, actions}`,
+--   `context` nil for a program that takes no argument
 -- @treturn table the frames, the program's own first
--- @raise `a program takes one argument, the context`, and `<file>:<line>: <reason>` for every
---   construct the subset refuses
+-- @raise `a program takes one argument, the context`, or `a program takes no argument` where
+--   `context` is nil, and `<file>:<line>: <reason>` for every construct the subset refuses
 function emit.program(program)
 	local unit = {
 		functions = {}, order = {}, lowering = {}, names = program.names or {}, places = program.places,
@@ -322,7 +324,8 @@ function emit.program(program)
 		subprogram = subprogram,
 	}
 	local read = proto.read(program.fn)
-	compile(unit, program.fn, read, program.name, {CTX}, true)
+	local params = program.context and {CTX} or {}
+	compile(unit, program.fn, read, program.name, params, true)
 	return unit.order
 end
 

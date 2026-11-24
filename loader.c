@@ -6,13 +6,13 @@
 /*
 * luaebpf.loader: the libbpf half of `luaebpf run` and of `lunatik run`, a C module of the CLI's Lua.
 * It opens a compiled program, pins the maps the program declares under the run's root, attaches
-* every program to a device, a TC one at the place the caller names, and pins each link, which keeps
-* the program attached once the command has exited, links a loaded program by its id to a device,
-* and reads back a pinned map's entry, a pinned link's id, program and hook, and a device's tcx
-* chain. For a new object of a running script, it reads what a pinned map is and what the object
-* declares, loads the object keeping the maps the caller names, gives the links their new programs, and
-* pins the rest of the maps. Every function answers nil and a message rather than raising, so the
-* caller decides what to undo.
+* every program to a device, a TC one at the place the caller names, registers a scheduler's
+* `struct_ops` maps, and pins each link, which keeps the program attached once the command has
+* exited, links a loaded program by its id to a device, and reads back a pinned map's entry, a
+* pinned link's id, program and hook, and a device's tcx chain. For a new object of a running
+* script, it reads what a pinned map is and what the object declares, loads the object keeping the
+* maps the caller names, gives the links their new programs, and pins the rest of the maps. Every
+* function answers nil and a message rather than raising, so the caller decides what to undo.
 */
 
 #include <errno.h>
@@ -43,6 +43,9 @@
 
 /* the map an object counts the stops of its programs in, a name no map of a program file takes */
 #define LUALOADER_ERRORS	"luaebpf_errors"
+
+/* a scheduler attaches to no device, so its link's pin names none */
+#define LUALOADER_SCHEDLINK	"%s/%s-link"
 
 /* the section the compiler lays the line of each place a stop counts at in, whose map is pinned
  * beside the map of the counts under a name of a link's kind */
@@ -92,6 +95,10 @@ static const char *const lualoader_hooks[] = {"ingress", "egress", NULL};
 static const char *const lualoader_links[] = {"xdp", "ingress", "egress", NULL};
 static const enum bpf_attach_type lualoader_attaches[] = {BPF_XDP, LUALOADER_INGRESS,
 	LUALOADER_EGRESS};
+
+/* the .struct_ops.link section is libbpf 1.2.0 */
+#define LUALOADER_HASSTRUCTOPSLINK	(LIBBPF_MAJOR_VERSION > 1 || \
+	(LIBBPF_MAJOR_VERSION == 1 && LIBBPF_MINOR_VERSION >= 2))
 
 typedef struct lualoader_s {
 	struct bpf_object *object;
@@ -162,6 +169,11 @@ static void lualoader_sethook(lua_State *L, int tcx, int egress)
 		lua_pushstring(L, lualoader_hooks[egress]);
 		lua_setfield(L, -2, "hook");
 	}
+}
+
+static inline int lualoader_isstructops(const struct bpf_map *map)
+{
+	return bpf_map__type(map) == BPF_MAP_TYPE_STRUCT_OPS;
 }
 
 /* the info of what the path pins, or nil and a message pushed and their count answered */
@@ -271,10 +283,14 @@ static int lualoader_open(lua_State *L)
 	loader->object = bpf_object__open_file(path, &opts);
 	if (loader->object == NULL)
 		return lualoader_fail(L, "couldn't open %s: %s", path, lualoader_strerror(errno));
-	/* below 1.3.0 libbpf reads no program type from the section, and the load fails with EINVAL */
-	bpf_object__for_each_program(program, loader->object)
+	bpf_object__for_each_program(program, loader->object) {
+		/* below 1.3.0 libbpf reads no program type from the section, and the load fails with EINVAL */
 		if (!LUALOADER_HASTCX && lualoader_istcx(program))
 			return lualoader_fail(L, "tcx needs libbpf 1.3.0");
+		/* below 1.2.0 libbpf skips .struct_ops.link, and scheduler finds no map to answer by */
+		if (!LUALOADER_HASSTRUCTOPSLINK && bpf_program__type(program) == BPF_PROG_TYPE_STRUCT_OPS)
+			return lualoader_fail(L, "sched_ext needs libbpf 1.2.0");
+	}
 	return 1;
 }
 
@@ -457,6 +473,51 @@ static int lualoader_link(lua_State *L)
 	close(program);
 	if (err != 0)
 		return err;
+	lua_pushboolean(L, 1);
+	return 1;
+}
+
+/* whether the object carries a struct_ops map, a scheduler the CLI registers with no device */
+static int lualoader_scheduler(lua_State *L)
+{
+	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
+	struct bpf_map *map;
+
+	bpf_object__for_each_map(map, loader->object)
+		if (lualoader_isstructops(map)) {
+			lua_pushboolean(L, 1);
+			return 1;
+		}
+	lua_pushboolean(L, 0);
+	return 1;
+}
+
+/* registers every struct_ops map and pins its link, which holds the scheduler once the command has
+ * exited, the way attach pins a program's; the kernel attaches a scheduler to no device */
+static int lualoader_register(lua_State *L)
+{
+	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
+	const char *root = luaL_checkstring(L, 2);
+	struct bpf_map *map;
+
+	bpf_object__for_each_map(map, loader->object) {
+		const char *name, *path;
+		struct bpf_link *link;
+		int err;
+
+		if (!lualoader_isstructops(map))
+			continue;
+		name = bpf_map__name(map);
+		path = lua_pushfstring(L, LUALOADER_SCHEDLINK, root, name);
+		link = bpf_map__attach_struct_ops(map);
+		if (link == NULL)
+			return lualoader_fail(L, "couldn't register %s: %s", name, lualoader_strerror(errno));
+		err = bpf_link__pin(link, path);
+		bpf_link__destroy(link); /* closes the link: its pin holds it, or the close unregisters it */
+		if (err != 0)
+			return lualoader_fail(L, "couldn't pin %s: %s", path, lualoader_strerror(err));
+		lua_pop(L, 1);
+	}
 	lua_pushboolean(L, 1);
 	return 1;
 }
@@ -842,6 +903,8 @@ static int lualoader_mapinfo(lua_State *L)
 static const luaL_Reg lualoader_mt[] = {
 	{"load", lualoader_load},
 	{"attach", lualoader_attach},
+	{"scheduler", lualoader_scheduler},
+	{"register", lualoader_register},
 	{"programs", lualoader_programs},
 	{"maps", lualoader_maps},
 	{"update", lualoader_update},

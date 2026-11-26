@@ -163,7 +163,7 @@ function call.CALL(f, pc, ins, state)
 	if callee ~= nil and callee.t == method.METHOD then
 		method.checkreceiver(f, pc, ins, state, callee)
 		packet.method(f, pc, ins, state, callee)
-	elseif callee ~= nil and runtime.isproxy(callee.k) then
+	elseif callee ~= nil and runtime.iscallee(callee) then
 		runtime.call(f, pc, ins, state, callee)
 	else
 		subprogram(f, pc, ins, state, callee)

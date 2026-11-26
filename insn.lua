@@ -295,6 +295,32 @@ function code:relocations(kind)
 	return found
 end
 
+-- the off of the record at i, a jump's resolved against its label, which may be placed after it
+local function offset(self, i, record)
+	if record.target ~= nil then
+		return self.labels[record.target] - i
+	end
+	return record.off or 0
+end
+
+---
+-- Whether every jump of the buffer reaches its label: whether the offset `pack` writes in `bpf_insn`'s
+-- `off` lies between `min` and `max`, the bounds of that field.
+-- @function luaebpf.insn.code:reaches
+-- @tparam integer min the least offset the field holds
+-- @tparam integer max the greatest
+-- @treturn boolean
+function code:reaches(min, max)
+	for i = 1, self.n do
+		local record = self.records[i]
+		local off = offset(self, i, record)
+		if record.target ~= nil and (off < min or off > max) then
+			return false
+		end
+	end
+	return true
+end
+
 ---
 -- The buffer as object bytes, with every jump resolved. A call keeps the `-1` its relocation
 -- replaces, as the compiler libbpf was built for leaves it.
@@ -308,12 +334,8 @@ function code:pack(bigendian)
 	local bytes = {}
 	for i = 1, self.n do
 		local record = self.records[i]
-		local off = record.off or 0
-		if record.target ~= nil then
-			off = self.labels[record.target] - i
-		end
 		table.insert(bytes, string.pack(format, record.code,
-			(record.dst << dstshift) | (record.src << srcshift), off, record.imm))
+			(record.dst << dstshift) | (record.src << srcshift), offset(self, i, record), record.imm))
 	end
 	return table.concat(bytes)
 end

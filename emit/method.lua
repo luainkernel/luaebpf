@@ -1,0 +1,51 @@
+--
+-- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-License-Identifier: MIT OR GPL-2.0-only
+--
+
+---
+-- A method a compiled function reads off a receiver, `x:name(...)`: the value `SELF` leaves in the
+-- method's register, which carries the receiver it was read off, and the hold of the `CALL` that
+-- follows to that receiver, which the lowering of the method is made for.
+-- @module luaebpf.emit.method
+
+local frame  = require("luaebpf.emit.frame")
+local packet = require("luaebpf.emit.packet")
+
+-- where a method call passes its receiver, R[A+1] of OP_SELF and of the OP_CALL after it (lua/lopcodes.h)
+local RECEIVER <const> = 1
+
+-- what a method SELF read off its receiver does, called
+local reads = {}
+
+local METHOD <const> = frame.type("method", reads)
+
+local method = {}
+
+---
+-- The method `name` read off `recv`.
+-- @function luaebpf.emit.method.new
+-- @tparam table recv the receiver's value in the abstract state
+-- @tparam string name
+-- @treturn table the value of the method's register
+function method.new(recv, name)
+	return {t = METHOD, name = name, recv = recv}
+end
+
+-- a join keeps the method a loop's first pass read, while a later pass may pass another receiver
+local function checkreceiver(f, pc, ins, state, callee)
+	local recv = state[ins.a + RECEIVER]
+	if not frame.same(recv, callee.recv) then
+		frame.refusetype(f, pc, callee.name, "the " .. frame.typename(callee.recv), recv)
+	end
+end
+
+-- the call is the lowering the receiver's type declares for a method of its own
+function reads.CALL(f, pc, ins, state, callee)
+	checkreceiver(f, pc, ins, state, callee)
+	local call = frame.handler(callee.recv, "method") or packet.nomethod
+	call(f, pc, ins, state, callee)
+end
+
+return method
+

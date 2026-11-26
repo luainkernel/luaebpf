@@ -629,6 +629,11 @@ Give the variable one type on every path: `local v = 0`. These are refused too:
 * A view read in a function that has assigned the parameter its context or its packet came in: "a
   view is read through the context or a packet, which no parameter of the function holds here". A
   view keeps the offset it starts at and no packet, and its fields are read through that parameter.
+* A method of the packet, the context or a codec called on a variable that a loop sets to nil, or
+  to another value, after a pass that called it on its receiver: "'<method>' takes the <receiver>,
+  not a <type>", e.g. "'getbyte' takes the packet, not a packet that may be nil" for `p:getbyte(i)`
+  in a loop that sets `p = nil`. Lua raises on the pass where the variable is not the receiver, and
+  the method would read through whatever word the register holds there.
 * A verdict that may be nil: "the verdict may be nil here; test it first". The kernel would read
   nil as 0, which is an action.
 * A verdict that may be a boolean: "the verdict may be a boolean here; return an action". The
@@ -672,6 +677,7 @@ Each refusal reads `lunatik: <file>:<line>: <message>`.
 | a runtime has no method 'call'; write 'limits:run(...)' | `limits:call(1)` | `limits:run(1)` |
 | the function needs 528 bytes of stack, over the 512 eBPF allows | a call into a runtime named by 480 bytes | a shorter name |
 | the function compiles to `<n>` instructions, and a jump in it spans more than the `<S16_MAX>` a jump reaches | a function of eleven hundred reads of the packet | part of it in a function it calls |
+| `'<method>' takes the <receiver>, not a <type>`, e.g. 'getbyte' takes the packet, not a packet that may be nil | a method called on a variable a loop sets to another value, e.g. `p:getbyte(i)` in a loop that sets `p = nil` | a variable of its own for the other value |
 | a number that may be nil cannot be compared with a number here | `==` on a variable nil on one path | `local v = 0` |
 | a number that may be nil has no truth value in a compiled function | `if v then`, `v` nil on one path | `local v = 0`, then `if v ~= 0 then` |
 | the verdict may be nil here; test it first | `return v`, `v` nil on one path | a verdict on every path |

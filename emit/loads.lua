@@ -12,12 +12,7 @@
 local insn   = require("luaebpf.insn")
 local proto  = require("luaebpf.proto")
 local frame  = require("luaebpf.emit.frame")
-local packet = require("luaebpf.emit.packet")
-
--- what a method SELF read off its receiver does, called
-local methodreads = {}
-
-local METHOD <const> = frame.type("method", methodreads)
+local method = require("luaebpf.emit.method")
 
 local loads = {}
 
@@ -209,24 +204,18 @@ local function receiver(value)
 end
 
 -- the receiver goes to A+1 and the method to A, which the call then reads back
-local function method(f, pc, ins, state, recv)
+local function readmethod(f, pc, ins, state, recv)
 	if not receiver(recv) then
 		frame.refuse(f, pc, "a method call cannot be compiled")
 	end
 	moveslot(f, state, ins.a + 1, ins.b)
-	state[ins.a] = {t = METHOD, name = tostring(frame.constant(f, pc, ins.c)), recv = recv}
+	state[ins.a] = method.new(recv, tostring(frame.constant(f, pc, ins.c)))
 end
 
 function loads.SELF(f, pc, ins, state)
 	local recv = state[ins.b]
-	local read = frame.handler(recv, "SELF") or method
+	local read = frame.handler(recv, "SELF") or readmethod
 	read(f, pc, ins, state, recv)
-end
-
--- the call is the lowering the receiver's type declares for a method of its own
-function methodreads.CALL(f, pc, ins, state, callee)
-	local call = frame.handler(callee.recv, "method") or packet.nomethod
-	call(f, pc, ins, state, callee)
 end
 
 local function nolength(f, pc)

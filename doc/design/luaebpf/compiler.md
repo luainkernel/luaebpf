@@ -302,6 +302,9 @@ what `frame.lua` holds:
   compiler holds to that field's value, read when the function is compiled, and an index into a
   map to the map's helpers; a field of the context or of a struct map value goes to `packet.lua`
   or `map.lua`, and a method call on a proxy is read back by `CALL`.
+* `method.lua`: the value `SELF` leaves for a method, which carries its receiver, and the hold of
+  the `CALL` after it to that receiver, the register past the method: a loop's first pass may have
+  read the method before a later pass widened that register.
 * `arithmetic.lua`: the arithmetic and bitwise opcodes and their forms with a constant, `UNM`,
   `BNOT` and `NOT`, with Lua's semantics over 64-bit integers. `MMBIN` and its kin, which the VM
   runs only when an operand is not a number, emit nothing, since an operand that is not a number is

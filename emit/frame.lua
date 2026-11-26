@@ -210,6 +210,19 @@ end
 frame.refuse = refuse
 
 ---
+-- Refuses a value `name` does not take, naming what it takes and what the value may be.
+-- @function luaebpf.emit.frame.refusetype
+-- @tparam table f the frame
+-- @tparam integer pc the instruction
+-- @tparam string name what takes the value, a method, a setter or `for`
+-- @tparam string expected what it takes, `a number` or `the packet`
+-- @tparam[opt] table value the value it is given
+-- @raise `<file>:<line>: '<name>' takes <expected>, not a <type>`
+function frame.refusetype(f, pc, name, expected, value)
+	refuse(f, pc, "'%s' takes %s, not a %s", name, expected, frame.typename(value))
+end
+
+---
 -- Refuses a read wider than a byte where the kernel lacks efficient unaligned access: its verifier
 -- refuses such a read at an offset it cannot prove aligned, and the compiler refuses every one there
 -- rather than prove which it would take.
@@ -245,12 +258,20 @@ local function join(a, b)
 		map = map, codec = a.codec == b.codec and a.codec or nil}
 end
 
+---
+-- Whether two values of the abstract state are the same value: the same type, constant, map and
+-- codec, or both undefined.
+-- @function luaebpf.emit.frame.same
+-- @tparam[opt] table a a value in the abstract state
+-- @tparam[opt] table b another
+-- @treturn boolean
 local function same(a, b)
 	if a == nil or b == nil then
 		return a == b
 	end
 	return a.t == b.t and a.k == b.k and a.map == b.map and a.codec == b.codec
 end
+frame.same = same
 
 ---
 -- A copy of an abstract state, which the arm of a branch changes and the other arm does not see.

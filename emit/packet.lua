@@ -112,7 +112,7 @@ contextreads.LEN = contextlen
 local function contextstore(f, pc, ins, state, field)
 	local value = state[ins.a + 2]
 	if not frame.isinteger(value) then
-		frame.refuse(f, pc, "'%s' takes a number, not a %s", field.name, frame.typename(value))
+		frame.refusetype(f, pc, field.name, "a number", value)
 	end
 	local src = frame.getreg(f, pc, state, ins.a + 2, insn.reg.R2)
 	local bits = field.size * BYTE
@@ -266,10 +266,10 @@ function codecreads.method(f, pc, ins, state, callee)
 	end
 	local data, at = state[ins.a + 2], state[ins.a + 3]
 	if data == nil or data.t ~= PACKET then
-		frame.refuse(f, pc, "'view' takes the packet, not a %s", frame.typename(data))
+		frame.refusetype(f, pc, "view", "the packet", data)
 	end
 	if not frame.isinteger(at) then
-		frame.refuse(f, pc, "'view' takes an offset, not a %s", frame.typename(at))
+		frame.refusetype(f, pc, "view", "an offset", at)
 	end
 	frame.setreg(f, ins.a, frame.fetch(f, ins.a + 3, insn.reg.R1))
 	state[ins.a] = {t = VIEW, codec = callee.recv.k}
@@ -302,7 +302,7 @@ function packetreads.method(f, pc, ins, state, callee)
 	end
 	local at = state[ins.a + 2]
 	if not frame.isinteger(at) then
-		frame.refuse(f, pc, "'%s' takes a number, not a %s", callee.name, frame.typename(at))
+		frame.refusetype(f, pc, callee.name, "a number", at)
 	end
 	packetread(f, pc, ins, state, access, callee.name)
 end

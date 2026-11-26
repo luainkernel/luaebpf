@@ -12,19 +12,19 @@
 local insn   = require("luaebpf.insn")
 local shared = require("luaebpf.emit.frame")
 local packet = require("luaebpf.emit.packet")
+local method = require("luaebpf.emit.method")
 
 -- what each opcode that reads a value does, of a runtime the body holds and of the method SELF reads off
 -- one, declared in place below
 local runtimereads, runreads = {}, {}
 
 local ANSWER <const> = shared.type("runtime answer", "word", "untested")
-local RUN    <const> = shared.type("runtime method", runreads)
+local RUN    <const> = shared.type("runtime method", "method", runreads)
 
 local CTXREG  <const> = 0  -- the program's parameter, which the call passes as the context
 local NUL     <const> = 1  -- the byte key__sz counts past the key, which the kfunc writes in place
 local INTSIZE <const> = 4  -- the kfunc answers an int
 local ABSENT  <const> = -1 -- what the kfunc answers where Lua answers nil (luakfunc_action)
-local SELFREG <const> = 1  -- SELF puts the runtime past the method, and the arguments past it
 
 local proxy = {} -- no method: it marks what lunatik.runtime returns, which SELF and CALL look for
 
@@ -53,21 +53,18 @@ local function written(value)
 	return string.format("'%s:run(...)'", value.name or "runtime")
 end
 
--- 'r:run' reads the one method a runtime has, the kfunc's own verb; r goes to A+1, as SELF puts any
--- receiver, a value the kernel never sees
-function runtimereads.SELF(frame, pc, ins, state, recv)
-	local name = frame:constant(pc, ins.c)
+-- 'r:run' reads the one method a runtime has, the kfunc's own verb
+function runtimereads.SELF(frame, pc, ins, state, recv, name)
 	if name ~= "run" then
 		frame:refuse(pc, "a runtime has no method '%s'; write %s", name, written(recv))
 	end
-	state[ins.a + SELFREG] = recv
-	state[ins.a] = {t = RUN, k = recv.k, name = recv.name}
+	state[ins.a] = {t = RUN, name = recv.name, recv = recv, register = ins.a}
 end
 
 local function arguments(frame, pc, ins, state)
-	local nargs = ins.b - 1 - SELFREG
+	local nargs = ins.b - 1 - method.RECEIVER
 	for i = 1, nargs do
-		local value = state[ins.a + SELFREG + i]
+		local value = state[ins.a + method.RECEIVER + i]
 		if not shared.isinteger(value) then
 			frame:refuse(pc, "argument #%d is a %s, and a call into the runtime passes numbers", i,
 				shared.typename(value))
@@ -99,7 +96,7 @@ local function stage(frame, pc, ins, state, key, nargs)
 	end
 	for i = 1, nargs do
 		code:store(insn.reg.FP, args + (i - 1) * shared.SLOT,
-			frame:getreg(pc, state, ins.a + SELFREG + i, insn.reg.R1))
+			frame:getreg(pc, state, ins.a + method.RECEIVER + i, insn.reg.R1))
 	end
 	return at, args
 end
@@ -121,9 +118,13 @@ function runtimereads.CALL(frame, pc, _, _, callee)
 	frame:refuse(pc, "a runtime is called through its method; write %s", written(callee))
 end
 
+-- read by GETTABLE, run may sit in a variable and be called from another register, or on another value
 function runreads.CALL(frame, pc, ins, state, callee)
+	if not method.isbound(ins, state, callee) then
+		frame:refuse(pc, "a runtime is called through its method; write %s", written(callee))
+	end
 	placed(frame, pc, state, callee)
-	local code, key, nargs = frame.code, callee.k.key, arguments(frame, pc, ins, state)
+	local code, key, nargs = frame.code, callee.recv.k.key, arguments(frame, pc, ins, state)
 	local at, args = stage(frame, pc, ins, state, key, nargs)
 	pass(frame, key, at, args, nargs)
 	code:kfunc(frame.unit.kfunc)

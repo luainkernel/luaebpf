@@ -86,10 +86,7 @@ end
 function contextreads.GETFIELD(frame, pc, _, _, _, key)
 	contextfield(frame, pc, key)
 end
-
-function contextreads.SETFIELD(frame, pc, ins)
-	contextfield(frame, pc, tostring(frame:constant(pc, ins.b)))
-end
+contextreads.SETFIELD = contextreads.GETFIELD
 
 -- every field a context proxy exposes is an unsigned word, so the load needs no extension
 local function contextload(frame, state, a, ctx, field)

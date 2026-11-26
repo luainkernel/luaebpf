@@ -133,24 +133,29 @@ function loads.GETTABUP(frame, pc, ins, state)
 	read(frame, pc, ins, state, env, key)
 end
 
-function loads.GETFIELD(frame, pc, ins, state)
-	local key = tostring(frame:constant(pc, ins.c))
-	local container = state[ins.b]
+local function getfield(frame, pc, ins, state, container, key)
 	local read = shared.handler(container, "GETFIELD") or field
 	read(frame, pc, ins, state, container, key)
 end
 
-function loads.SETFIELD(frame, pc, ins, state)
-	local container = state[ins.a]
-	local write = shared.handler(container, "SETFIELD") or unwritable
-	write(frame, pc, ins, state, container)
+function loads.GETFIELD(frame, pc, ins, state)
+	getfield(frame, pc, ins, state, state[ins.b], tostring(frame:constant(pc, ins.c)))
 end
 
 local function unassignable(frame, pc, _, _, env)
-	if env.name == "_ENV" then
+	if nameof(env) == "_ENV" then
 		frame:refuse(pc, "a global cannot be assigned in a compiled function")
 	end
 	unwritable(frame, pc)
+end
+
+local function setfield(frame, pc, ins, state, container, key)
+	local write = shared.handler(container, "SETFIELD") or unassignable
+	write(frame, pc, ins, state, container, key)
+end
+
+function loads.SETFIELD(frame, pc, ins, state)
+	setfield(frame, pc, ins, state, state[ins.a], tostring(frame:constant(pc, ins.b)))
 end
 
 -- a global is a field of the _ENV upvalue, and so is any other upvalue table's
@@ -160,8 +165,13 @@ function loads.SETTABUP(frame, pc, ins, state)
 	write(frame, pc, ins, state, env)
 end
 
+-- Lua writes x.name = v past the 256th constant, or for a name past 40 bytes, as SETTABLE
 function loads.SETTABLE(frame, pc, ins, state)
+	local key = state[ins.b]
 	local container = state[ins.a]
+	if key ~= nil and type(key.k) == "string" then
+		return setfield(frame, pc, ins, state, container, key.k)
+	end
 	local write = shared.handler(container, "SETTABLE") or unwritable
 	write(frame, pc, ins, state, container)
 end
@@ -191,30 +201,53 @@ local function indexed(frame, pc, ins, state, container)
 	frame:resolve(pc, state, ins.a, lookup(frame, pc, container, key.k, name))
 end
 
+-- a runtime, a proxy, or a value whose type lowers a method called on it
+local function hasmethods(value)
+	return value ~= nil and ((value.t & shared.classes.proxy) ~= 0 or shared.handler(value, "SELF") ~= nil
+		or shared.handler(value, "method") ~= nil)
+end
+
+-- the receiver is past A already, where SELF or the MOVE before GETTABLE copied it for the call
+local function readmethod(frame, pc, ins, state, recv, name)
+	if not hasmethods(recv) then
+		frame:refuse(pc, "a method call cannot be compiled")
+	end
+	state[ins.a] = method.new(recv, name, ins.a)
+end
+
+local function bind(frame, pc, ins, state, recv, name)
+	local read = shared.handler(recv, "SELF") or readmethod
+	read(frame, pc, ins, state, recv, name)
+end
+
+-- whether the instruction before is the MOVE luaK_self writes of the receiver past the method
+local function isself(frame, pc, ins)
+	local move = frame.proto.code[pc - 1]
+	return move ~= nil and move.op == proto.opcodes.MOVE and move.a == ins.a + method.RECEIVER and move.b == ins.b
+end
+
+-- Lua writes x.name past the 256th constant, or for a name past 40 bytes, as GETTABLE, and x:name as MOVE and GETTABLE
+local function byname(frame, pc, ins, state, container, name)
+	if isself(frame, pc, ins) and hasmethods(container) then
+		return bind(frame, pc, ins, state, container, name)
+	end
+	getfield(frame, pc, ins, state, container, name)
+end
+
 function loads.GETTABLE(frame, pc, ins, state)
+	local key = state[ins.c]
 	local container = state[ins.b]
+	if key ~= nil and type(key.k) == "string" then
+		return byname(frame, pc, ins, state, container, key.k)
+	end
 	local read = shared.handler(container, "GETTABLE") or indexed
 	read(frame, pc, ins, state, container)
 end
 
--- what a method is read off: a proxy, or a value whose type lowers a method called on it
-local function receiver(value)
-	return value ~= nil and ((value.t & shared.classes.proxy) ~= 0 or shared.handler(value, "method") ~= nil)
-end
-
--- the receiver goes to A+1 and the method to A, which the call then reads back
-local function readmethod(frame, pc, ins, state, recv)
-	if not receiver(recv) then
-		frame:refuse(pc, "a method call cannot be compiled")
-	end
-	loads.moveslot(frame, state, ins.a + 1, ins.b)
-	state[ins.a] = method.new(recv, tostring(frame:constant(pc, ins.c)))
-end
-
 function loads.SELF(frame, pc, ins, state)
 	local recv = state[ins.b]
-	local read = shared.handler(recv, "SELF") or readmethod
-	read(frame, pc, ins, state, recv)
+	loads.moveslot(frame, state, ins.a + method.RECEIVER, ins.b)
+	bind(frame, pc, ins, state, recv, tostring(frame:constant(pc, ins.c)))
 end
 
 local function nolength(frame, pc)

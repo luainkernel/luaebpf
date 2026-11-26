@@ -428,6 +428,18 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   and a byte field and a bitfield of a byte are not, where the kernel lacks
   efficient unaligned access, while a TC field that wide compiles, as in
   **packet**.
+- **far**: a method or a field named past the function's 256th constant, which
+  Lua writes as `GETTABLE` with the name in a register, after the `MOVE` of the
+  receiver for a method: `ctx:packet()`, `p:getbyte(0)`, `ethhdr:view(p, 0)` and
+  its `h_proto`, after 300 statements of a constant each, verify and drop the
+  packet their reads match; a struct map value's field read there verifies, and
+  `limits:run(n)` there compiles. A name the receiver lacks is refused by the message
+  the short form gives, a method named by more than 40 bytes among them, and a
+  method read by index, `m = p[k]`, is refused where it is called on another
+  value, with no argument or from that variable, and where `==` compares it,
+  and so is a runtime's `run` called from such a variable. A write by name, which
+  Lua writes there as `SETTABLE`, is refused by the short form's message: a field
+  of the context, its packet bound, a field of a struct map value and a global.
 - **refuse**: every construct the phase 1 subset refuses, one program file per
   row, asserted on its exact message and Lua line, on the non-zero exit, and
   on no object being left behind; a global, a table of the body and a map's

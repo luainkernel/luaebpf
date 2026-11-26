@@ -16,7 +16,7 @@ LIB=/usr/local/share/lunatik/tests/lib.sh
 
 SEP=""
 CASES="helpers host scripts object types order pass lineinfo arith divzero verdict branch forconst forvar call"
-CASES="$CASES btfview ctx packet bounds nonlinear mark mapget mapset percpu struct view refuse count budget"
+CASES="$CASES btfview ctx packet bounds nonlinear mark mapget mapset percpu struct view far refuse count budget"
 CASES="$CASES license callback miss partition nobtf report alone"
 
 for t in $CASES; do

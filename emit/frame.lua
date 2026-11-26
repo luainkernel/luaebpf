@@ -58,6 +58,7 @@ local classes = {
 	word     = 0, -- a value the kernel holds as a word
 	proxy    = 0, -- a pointer the kernel holds, or an offset into one, read through a proxy
 	untested = 0, -- a word the program must test before the kernel reads it
+	method   = 0, -- a method read off its receiver, which only the call it is read for takes
 }
 
 -- what each type does under the opcodes that read a value of it, by its bit, and the kinds of its
@@ -72,10 +73,12 @@ local nextbit = 1
 -- value of it does under each opcode that reads it. A handler is keyed by the opcode's name and called
 -- as `handler(frame, pc, ins, state, value)`, `value` the one the opcode reads: the container of
 -- `GETTABUP`, `SETTABUP`, `GETFIELD`, `SETFIELD`, `GETI`, `GETTABLE`, `SETI` and `SETTABLE`, a field's
--- name following it for `GETTABUP` and `GETFIELD`, the receiver of `SELF`, the operand of `LEN` and the
--- callee of `CALL`; `method`, the call of a method `SELF` read off the value, is called with the
--- method, which carries the value as `recv`. An opcode does its own with a value whose type declares
--- no handler for it.
+-- name following it for `GETTABUP`, `GETFIELD` and `SETFIELD`, the receiver of `SELF`, the method's name
+-- following it, the operand of `LEN` and the callee of `CALL`; `method`, the call of a method `SELF` read
+-- off the value, is called with the method, which carries the value as `recv`. A `GETTABLE` whose key is a
+-- string the compiler holds calls the handler of the `GETFIELD` or the `SELF` it stands for, and such a
+-- `SETTABLE` that of the `SETFIELD`. An opcode does its own with a value whose type declares no handler for
+-- it.
 -- @function luaebpf.emit.frame.type
 -- @tparam string name what a refusal calls a value of the type
 -- @param ... the names of the classes the type joins, of `luaebpf.emit.frame.classes`, and last, if
@@ -232,9 +235,10 @@ end
 -- @tparam string name what takes the value, a method, a setter or `for`
 -- @tparam string expected what it takes, `a number` or `the packet`
 -- @tparam[opt] table value the value it is given
--- @raise `<file>:<line>: '<name>' takes <expected>, not a <type>`
+-- @raise `<file>:<line>: '<name>' takes <expected>, not a <type>`, `an` before a vowel
 function stackframe:refusetype(pc, name, expected, value)
-	self:refuse(pc, "'%s' takes %s, not a %s", name, expected, shared.typename(value))
+	local given = shared.typename(value)
+	self:refuse(pc, "'%s' takes %s, not %s %s", name, expected, given:match("^[aeiou]") and "an" or "a", given)
 end
 
 ---

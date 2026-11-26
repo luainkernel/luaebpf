@@ -83,10 +83,23 @@ local function undecidable(frame, pc, a, b)
 	frame:refuse(pc, "a %s cannot be compared with a %s here", shared.typename(a), shared.typename(b))
 end
 
--- the answer Lua's '==' is pinned to, and nil where the registers carry it
-local function equality(frame, pc, a, b)
+local function ismethod(value)
+	return value ~= nil and (value.t & shared.classes.method) ~= 0
+end
+
+-- what '==' reads: two values the program tested, and no method, since x[name] after the MOVE of x is
+-- read as x:name, where Lua's x[name] may be a field or nil
+local function operands(frame, pc, a, b)
 	frame:tested(pc, a)
 	frame:tested(pc, b)
+	if ismethod(a) or ismethod(b) then
+		undecidable(frame, pc, a, b)
+	end
+end
+
+-- the answer Lua's '==' is pinned to, and nil where the registers carry it
+local function equality(frame, pc, a, b)
+	operands(frame, pc, a, b)
 	if shared.exact(a) and shared.exact(b) then
 		if a.t ~= b.t then
 			return false -- Lua's '==' is false across types

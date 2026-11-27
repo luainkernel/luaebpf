@@ -40,15 +40,9 @@ function programs.actions(action, name)
 	return {first = first, last = last, name = name}
 end
 
--- what a default verdict must be and is not, or nil where it is one of its program type's actions
-local function unmet(program)
-	local default, actions = program.default, program.actions
-	if math.type(default) ~= "integer" then
-		return "an integer"
-	end
-	if default < actions.first or default > actions.last then
-		return actions.name
-	end
+-- whether a verdict is one of its program type's actions
+local function isaction(verdict, actions)
+	return math.type(verdict) == "integer" and verdict >= actions.first and verdict <= actions.last
 end
 
 -- why a program's license cannot be the object's, or nil where it can: libbpf loads every program
@@ -68,6 +62,15 @@ local function refuse(constructor, fn, reason)
 	error(string.format("%s:%d: %s's %s", info.short_src, info.linedefined, constructor, reason), 0)
 end
 
+local function checkverdicts(constructor, fn, program)
+	-- the type's own error verdict is one of its actions, or nil where the kernel scripts lack it
+	for _, verdict in ipairs(program.error == nil and {"default"} or {"default", "error"}) do
+		if not isaction(program[verdict], program.actions) then
+			refuse(constructor, fn, string.format("%s verdict is not %s", verdict, program.actions.name))
+		end
+	end
+end
+
 ---
 -- Records one program, held to what every constructor takes.
 -- @function luaebpf.programs.declare
@@ -78,17 +81,14 @@ end
 --   it is nil
 -- @treturn table the program, with `fn`
 -- @raise `<constructor> takes a Lua function`, or `<file>:<line>: <constructor>'s default verdict
---   is not an integer` or `is not <actions.name>`, or `<file>:<line>: <constructor>'s license is
+--   is not <actions.name>`, and its error verdict alike, or `<file>:<line>: <constructor>'s license is
 --   not a string` or `'<license>' is not '<before>', the license of the programs before it`, the
 --   line where `fn` is defined
 function programs.declare(constructor, fn, program)
 	if type(fn) ~= "function" or debug.getinfo(fn, "S").what == "C" then
 		error(string.format("%s takes a Lua function", constructor), 2) -- each constructor tail-calls declare
 	end
-	local expected = unmet(program)
-	if expected ~= nil then
-		refuse(constructor, fn, "default verdict is not " .. expected)
-	end
+	checkverdicts(constructor, fn, program)
 	if program.license == nil then
 		program.license = LICENSE
 	end

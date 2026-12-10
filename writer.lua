@@ -31,6 +31,7 @@ local DATA    <const> = ".data"
 local STRUCTOPS <const> = ".struct_ops.link"
 local BYTE    <const> = 8
 local PLACES  <const> = ".data.luaebpf_errors"
+local WORD    <const> = 8 -- a map attribute is a pointer, which is what libbpf reads
 
 local writer = {}
 
@@ -148,11 +149,12 @@ local function maplayout(object, types, declared)
 	local entries, symbols, at = {}, {}, 0
 	for _, map in ipairs(declared) do
 		local members = {}
-		for _, attribute in ipairs(attributes(map)) do
+		for i, attribute in ipairs(attributes(map)) do
 			table.insert(members, {name = attribute.name,
-				type = types:pointer(types:array(types.int, attribute.value))})
+				type = types:pointer(types:array(types.int, attribute.value)), offset = (i - 1) * WORD})
 		end
-		local id, size = types:struct(map.name, members)
+		local size = #members * WORD
+		local id = types:struct(map.name, members, size)
 		table.insert(entries, {type = types:var(map.name, id), offset = at, size = size})
 		table.insert(symbols, {name = map.name, section = MAPS, value = at, size = size,
 			bind = elf.bind.GLOBAL, type = elf.type.OBJECT})
@@ -205,7 +207,7 @@ local function structopslayout(object, types, declared)
 			end
 			table.insert(members, {name = member.name, type = id, offset = member.offset})
 		end
-		local id = types:record(ops.struct, members, ops.size)
+		local id = types:struct(ops.struct, members, ops.size)
 		table.insert(entries, {type = types:var(ops.name, id), offset = at, size = ops.size})
 		table.insert(symbols, {name = ops.name, section = STRUCTOPS, value = at, size = ops.size,
 			bind = elf.bind.GLOBAL, type = elf.type.OBJECT})
@@ -276,13 +278,13 @@ end
 -- context, and a pointer to type 0 for the void the argument goes as.
 local function prototype(types, context)
 	return {result = types.int, params = {types:pointer(types.int), types.long,
-		types:pointer((types:struct(context.struct, {}))), types:pointer(0), types.long}}
+		types:pointer(types:struct(context.struct, {}, 0)), types:pointer(0), types.long}}
 end
 
 -- the iterator's kfuncs take it by address, which libbpf compares as a pointer to a struct of any
 -- layout (kernel/bpf/bpf_iter.c)
 local function iterator(types)
-	return types:pointer((types:struct("bpf_iter_num", {})))
+	return types:pointer(types:struct("bpf_iter_num", {}, 0))
 end
 
 local function iternew(types)

@@ -36,7 +36,6 @@ local GLOBAL          <const> = 1
 local EXTERN          <const> = 2
 local ALLOCATED       <const> = 1 -- BTF_VAR_GLOBAL_ALLOCATED
 local BYTE            <const> = 8
-local WORD            <const> = 8 -- a map attribute is a pointer, which is what libbpf reads
 
 local btf = {}
 
@@ -146,32 +145,13 @@ function types:array(id, n)
 end
 
 ---
--- A struct of `members`, each `{name, type}`, laid out one word apart.
+-- A struct of `members`, each `{name, type, offset}`, `offset` and `size` in bytes.
 -- @function luaebpf.btf.types:struct
 -- @tparam string name
 -- @tparam table members
+-- @tparam integer size
 -- @treturn integer the `STRUCT` type id
--- @treturn integer its size in bytes
-function types:struct(name, members)
-	local fields, size = {}, #members * WORD
-	for i, member in ipairs(members) do
-		table.insert(fields, string.pack(self.order .. "I4I4I4", self:string(member.name), member.type,
-			(i - 1) * WORD * BYTE))
-	end
-	return self:add(string.pack(self.order .. "I4I4I4", self:string(name), typeinfo(KIND_STRUCT, #members), size)
-		.. table.concat(fields)), size
-end
-
----
--- A struct of `members`, each `{name, type, offset}` with `offset` a byte offset, of an explicit
--- `size`. Where `types:struct` lays its members one word apart, this takes a kernel struct's own
--- offsets and whole size, for a `.struct_ops` whose members libbpf matches to the kernel's by name.
--- @function luaebpf.btf.types:record
--- @tparam string name
--- @tparam table members
--- @tparam integer size in bytes
--- @treturn integer the `STRUCT` type id
-function types:record(name, members, size)
+function types:struct(name, members, size)
 	local fields = {}
 	for _, member in ipairs(members) do
 		table.insert(fields, string.pack(self.order .. "I4I4I4", self:string(member.name), member.type,

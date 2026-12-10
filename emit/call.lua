@@ -58,7 +58,7 @@ local function testverdict(f, pc, value)
 end
 
 local function returnvalue(f, pc, state, i)
-	local value, verdict = state[i], f.isprogram and f.unit.actions ~= nil -- a struct_ops callback's is none
+	local value, verdict = state[i], f.isprogram and f.unit.actions ~= nil -- a struct_ops callback returns none
 	if verdict then
 		checkverdict(f, pc, value)
 	end

@@ -71,7 +71,7 @@ function scx.scheduler(opts)
 		error = STOP})
 	local name = opts.name:sub(1, field.size - 1)
 	structops.declare{name = name, struct = STRUCT, size = ops.size, members = {
-		{name = "init", offset = init.offset, program = program, proto = {params = {}}},
+		{name = "init", offset = init.offset, program = program},
 		{name = "name", offset = field.offset, bytes = name .. ("\0"):rep(field.size - #name)},
 	}}
 	return program

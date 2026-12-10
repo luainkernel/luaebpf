@@ -6,10 +6,9 @@
 /*
 * luaebpf.loader: the libbpf half of `lunatik run`, a C module of the CLI's Lua. It opens a
 * script's compiled program, pins the maps the program declares under the script's root, attaches
-* every program to a device and pins each link, or, where the program is a scheduler the kernel
-* registers, registers each `struct_ops` map and pins its link rather than attaching to a device,
-* which keeps the program attached once the command has exited, and reads back an entry of a pinned
-* map. Every function answers nil and a message rather than raising, so the CLI decides what to undo.
+* every program to a device, or registers a scheduler's `struct_ops` maps, and pins each link, which
+* keeps the program attached once the command has exited, and reads back an entry of a pinned map.
+* Every function answers nil and a message rather than raising, so the CLI decides what to undo.
 */
 
 #include <errno.h>

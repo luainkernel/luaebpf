@@ -17,7 +17,8 @@
 -- kernel's own byte offsets and whole size.
 --
 -- This first slice takes `name`, the scheduler's name, and `init`, a callback of no arguments that
--- returns `0` to let the scheduler load. The scheduler loads on a kernel built with
+-- returns `0` to let the scheduler load; where Lua would raise, `init` stops and returns `-1`, and the
+-- scheduler does not load. The scheduler loads on a kernel built with
 -- `CONFIG_SCHED_CLASS_EXT` (6.12 and later).
 -- @module bpf.scx
 -- @usage
@@ -35,6 +36,9 @@ local vmlinux   = require("bpf.vmlinux")
 -- the ops struct the kernel registers; its members' offsets and whole size shift between releases,
 -- so the compiler reads them from the target kernel's BTF rather than carrying one release's numbers
 local STRUCT <const> = "sched_ext_ops"
+-- what a callback returns where Lua would raise, as luascx returns for a kernel callback that raised;
+-- sched_ext refuses a scheduler whose init returns it (scx_ops_enable)
+local STOP <const> = -1
 
 local scx = {}
 
@@ -52,7 +56,7 @@ function scx.scheduler(opts)
 	local init = assert(ops.members.init, "the kernel's sched_ext_ops has no init member")
 	local field = assert(ops.members.name, "the kernel's sched_ext_ops has no name member")
 	local program = programs.declare("scx.scheduler", opts.init, {section = "struct_ops/init",
-		license = opts.license})
+		error = STOP, license = opts.license})
 	local name = (opts.name or "scx"):sub(1, field.size - 1)
 	structops.declare{name = name:gsub("[^%w_]", "_"), struct = STRUCT, size = ops.size, members = {
 		{name = "init", offset = init.offset, program = program, proto = {params = {}}},

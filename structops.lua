@@ -14,7 +14,6 @@
 -- @module luaebpf.structops
 
 local declared = {}
-local named = {}
 
 local structops = {}
 
@@ -22,7 +21,7 @@ local structops = {}
 -- Forgets what a previous compilation declared.
 -- @function luaebpf.structops.reset
 function structops.reset()
-	declared, named = {}, {}
+	declared = {}
 end
 
 ---
@@ -32,14 +31,8 @@ end
 --   kernel struct it is an instance of, that struct's whole size in bytes, and the members it sets,
 --   each `{name, offset}` with either a `program` and its `proto` `{result, params}`, or the
 --   `bytes` of a scalar member
--- @treturn table|nil the same object, or `nil` when that name is already taken
 function structops.declare(ops)
-	if named[ops.name] ~= nil then
-		return nil
-	end
-	named[ops.name] = ops
 	table.insert(declared, ops)
-	return ops
 end
 
 ---

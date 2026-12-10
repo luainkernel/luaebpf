@@ -317,6 +317,12 @@ local function reserve(names, declared)
 			names[program.kfunc] = true
 		end
 	end
+	for _, ops in ipairs(structops.declared()) do
+		if names[ops.name] then
+			error(("'%s' is declared twice"):format(ops.name), 0)
+		end
+		names[ops.name] = true
+	end
 end
 
 local function report(calls, frame)
@@ -358,7 +364,7 @@ function writer.write(declared, hook)
 	local units, sections = {text}, {}
 	local names, subprograms, order, externs, called, calls = {}, {}, {}, {}, {}, {}
 	local strings, kept, places = {}, {}, {}
-	-- maps, kfuncs and luaebpf_errors take their names before any function does, so a relocation names one symbol
+	-- maps, kfuncs, luaebpf_errors and struct_ops take their names before any function, so a relocation names one symbol
 	for _, map in ipairs(maps.declared()) do
 		names[map.name] = true
 	end

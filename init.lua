@@ -103,7 +103,8 @@ end
 --   `<btffile>: <reason>`, `<btffile> carries no BTF header` and `<btffile> is shorter than its
 --   BTF header says` when a layout is asked of a file that cannot be read, holds no BTF or is cut
 --   short, and `<btffile> is a <order>-endian BTF, for a <order>-endian object` when the BTF a
---   layout was read from is not in the object's byte order
+--   layout was read from is not in the object's byte order, and `'<name>' is declared twice` when a
+--   scheduler takes the name of a map or of `luaebpf_errors`
 function luaebpf.compile(path, btffile, scripts)
 	local chunk = proto.load(path)
 	programs.reset()

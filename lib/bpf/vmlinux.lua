@@ -221,6 +221,17 @@ local function reader()
 	return cached
 end
 
+-- the record of the struct `what` names: where it starts, its info word and its size
+local function struct(self, what)
+	local id = self.structs[what]
+	if id == nil then
+		error(("the kernel BTF has no struct '%s'"):format(what), 0)
+	end
+	local at = self.offsets[id]
+	local _, info, size = string.unpack(self.order .. "I4I4I4", self.bytes, at)
+	return at, info, size
+end
+
 ---
 -- Reads the layouts from the raw BTF file at `path` from then on, the bytes
 -- `/sys/kernel/btf/vmlinux` serves, in the byte order its magic is written in. The file is read
@@ -267,12 +278,7 @@ end
 --   `<path> is shorter than its BTF header says`, and `the kernel BTF has no struct '<what>'`
 function vmlinux.layout(what)
 	local self = reader()
-	local id = self.structs[what]
-	if id == nil then
-		error(("the kernel BTF has no struct '%s'"):format(what), 0)
-	end
-	local at = self.offsets[id]
-	local _, info, size = string.unpack(self.order .. "I4I4I4", self.bytes, at)
+	local at, info, size = struct(self, what)
 	local fields, bitfields = members(self, at, info & 0xffff, info >> 31)
 	return {size = size, fields = fields, bitfields = bitfields}
 end
@@ -281,26 +287,15 @@ end
 -- an integer, struct, union or enum the size its record carries, read through the qualifiers a
 -- declaration may wrap it in
 local function memsize(self, id)
-	for _ = 1, NESTING do
-		local at = self.offsets[id]
-		if at == nil then
-			return nil
-		end
-		local _, info, size = string.unpack(self.order .. "I4I4I4", self.bytes, at)
-		local kind = (info >> 24) & 0x1f
-		if kind == PTR then
-			return POINTER
-		elseif kind == ARRAY then
-			local elem, _, nelems = string.unpack(self.order .. "I4I4I4", self.bytes, at + TYPESIZE)
-			local esize = memsize(self, elem)
-			return esize and esize * nelems
-		elseif qualifiers[kind] then
-			id = size
-		else
-			return size
-		end
+	local kind, size, at = resolve(self, id)
+	if kind == PTR then
+		return POINTER
+	elseif kind == ARRAY then
+		local elem, _, nelems = string.unpack(self.order .. "I4I4I4", self.bytes, at + TYPESIZE)
+		local esize = memsize(self, elem)
+		return esize and esize * nelems
 	end
-	return nil
+	return size
 end
 
 ---
@@ -315,12 +310,7 @@ end
 --   '<what>'`
 function vmlinux.members(what)
 	local self = reader()
-	local id = self.structs[what]
-	if id == nil then
-		error(("the kernel BTF has no struct '%s'"):format(what), 0)
-	end
-	local at = self.offsets[id]
-	local _, info, size = string.unpack(self.order .. "I4I4I4", self.bytes, at)
+	local at, info, size = struct(self, what)
 	local vlen, kflag = info & 0xffff, info >> 31
 	local found = {}
 	for i = 0, vlen - 1 do

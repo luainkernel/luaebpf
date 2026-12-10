@@ -17,7 +17,7 @@ calls the kernel Lua scripts Lunatik runs.
 | Path | What lives there |
 |------|------------------|
 | `init.lua` and the modules beside it | the compiler, `luaebpf`, a package of the CLI's Lua: `proto.lua` and `undump.lua` read the chunk `lunatic` writes, `emit/` lowers it, a module per construct, `btf.lua`, `elf.lua` and `writer.lua` write the object, `errors.lua` reads the errors a running program counted |
-| `lib/` | the modules a program file's body requires to declare what the object carries, `bpf.xdp`, `bpf.tc`, `bpf.map` and `bpf.vmlinux`; one named as a kernel module of Lunatik is that module's compile-time twin |
+| `lib/` | the modules a program file's body requires to declare what the object carries, `bpf.xdp`, `bpf.tc`, `bpf.scx`, `bpf.map` and `bpf.vmlinux`; one named as a kernel module of Lunatik is that module's compile-time twin |
 | `loader.c` | `luaebpf.loader`, the C module over libbpf that loads, attaches and pins an object |
 | `bytecode.c` | the program Lunatik's build runs, as `lunatic` is built, to print the tables of the kernel's Lua bytecode the compiler reads |
 | `doc/guide/` | the guide's two pages of the compiler, which Lunatik's site builds |

@@ -17,8 +17,8 @@
 -- kernel's own byte offsets and whole size.
 --
 -- This first slice takes `name`, the scheduler's name, and `init`, a callback of no arguments that
--- returns `0` to let the scheduler load; where Lua would raise, `init` stops and returns `-1`, and the
--- scheduler does not load. The scheduler loads on a kernel built with
+-- returns `0` to let the scheduler load; where Lua would raise, `init` stops and returns `-1`, and
+-- sched_ext disables the scheduler. The scheduler loads on a kernel built with
 -- `CONFIG_SCHED_CLASS_EXT` (6.12 and later).
 -- @module bpf.scx
 -- @usage
@@ -37,7 +37,7 @@ local vmlinux   = require("bpf.vmlinux")
 -- so the compiler reads them from the target kernel's BTF rather than carrying one release's numbers
 local STRUCT <const> = "sched_ext_ops"
 -- what a callback returns where Lua would raise, as luascx returns for a kernel callback that raised;
--- sched_ext refuses a scheduler whose init returns it (scx_ops_enable)
+-- sched_ext disables a scheduler whose init returns it (scx_ops_enable)
 local STOP <const> = -1
 
 local scx = {}

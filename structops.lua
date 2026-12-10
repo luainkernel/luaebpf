@@ -29,8 +29,7 @@ end
 -- @function luaebpf.structops.declare
 -- @tparam table ops `{name, struct, size, members}`: the name of its variable in the object, the
 --   kernel struct it is an instance of, that struct's whole size in bytes, and the members it sets,
---   each `{name, offset}` with either a `program` and its `proto` `{result, params}`, or the
---   `bytes` of a scalar member
+--   each `{name, offset}` with either the `program` it carries or the `bytes` of a scalar member
 function structops.declare(ops)
 	table.insert(declared, ops)
 end

@@ -165,18 +165,24 @@ local function maplayout(object, types, declared)
 	return symbols
 end
 
--- a struct_ops object's bytes: the scalar members at their offsets in a buffer of the struct's
--- whole size, the member that carries a program left zero for the relocation to patch
-local function record(size, blocks)
-	table.sort(blocks, function(a, b) return a.offset < b.offset end)
-	local out, at = {}, 0
-	for _, block in ipairs(blocks) do
-		table.insert(out, ("\0"):rep(block.offset - at))
-		table.insert(out, block.bytes)
-		at = block.offset + #block.bytes
+-- one struct_ops object's struct, its members at the kernel's offsets, and its bytes: a scalar's at
+-- its offset, a callback's left zero for the relocation that patches it to its program's entry; libbpf
+-- reads a callback's type only as a pointer to a prototype (resolve_func_ptr @ tools/lib/bpf/libbpf.c)
+local function opsstruct(types, ops, at, relocations)
+	local char, members, bytes = types:integer("char", 1, BYTE), {}, ("\0"):rep(ops.size)
+	for _, member in ipairs(ops.members) do
+		local id
+		if member.program ~= nil then
+			id = types:pointer(types:proto{result = types.int, params = {}})
+			table.insert(relocations, {at = at + member.offset, name = member.program.entryname,
+				type = elf.relocation.IMM64})
+		else
+			id = types:array(char, #member.bytes)
+			bytes = bytes:sub(1, member.offset) .. member.bytes .. bytes:sub(member.offset + #member.bytes + 1)
+		end
+		table.insert(members, {name = member.name, type = id, offset = member.offset})
 	end
-	table.insert(out, ("\0"):rep(size - at))
-	return table.concat(out)
+	return types:struct(ops.struct, members, ops.size), bytes
 end
 
 -- The `.struct_ops.link` section libbpf makes a struct_ops map of: a VAR of the ops struct, allocated in
@@ -191,27 +197,13 @@ local function structopslayout(object, types, declared)
 	if #declared == 0 then
 		return {}, {}
 	end
-	local char = types:integer("char", 1, BYTE)
 	local entries, symbols, section, relocations, at = {}, {}, {}, {}, 0
 	for _, ops in ipairs(declared) do
-		local members, blocks = {}, {}
-		for _, member in ipairs(ops.members) do
-			local id
-			if member.program ~= nil then
-				id = types:pointer(types:proto{result = types.int, params = member.proto.params})
-				table.insert(relocations, {at = at + member.offset, name = member.program.entryname,
-					type = elf.relocation.IMM64})
-			else
-				id = types:array(char, #member.bytes)
-				table.insert(blocks, {offset = member.offset, bytes = member.bytes})
-			end
-			table.insert(members, {name = member.name, type = id, offset = member.offset})
-		end
-		local id = types:struct(ops.struct, members, ops.size)
+		local id, bytes = opsstruct(types, ops, at, relocations)
 		table.insert(entries, {type = types:var(ops.name, id), offset = at, size = ops.size})
 		table.insert(symbols, {name = ops.name, section = STRUCTOPS, value = at, size = ops.size,
 			bind = elf.bind.GLOBAL, type = elf.type.OBJECT})
-		table.insert(section, record(ops.size, blocks))
+		table.insert(section, bytes)
 		at = at + ops.size
 	end
 	datasection(object, STRUCTOPS, table.concat(section))

@@ -45,9 +45,8 @@ local scx = {}
 ---
 -- Declares a scheduler.
 -- @function bpf.scx.scheduler
--- @tparam table opts `name`, the scheduler's name, cut to the bytes `sched_ext_ops.name` holds;
---   `init`, a callback of no arguments returning an `s32`, `0` where the scheduler is to load; and
---   `license`, the license the object declares, `Dual MIT/GPL` where it names none
+-- @tparam table opts `name`, the scheduler's name, cut to the bytes `sched_ext_ops.name` holds, and
+--   `init`, a callback of no arguments returning an `s32`, `0` where the scheduler is to load
 -- @treturn table the declared `init` program
 -- @raise `scx.scheduler takes a Lua function`, `a program file declares one scheduler`, or
 --   `<file>:<line>: a scheduler callback takes no argument yet`, or `the kernel BTF has no struct
@@ -61,7 +60,7 @@ function scx.scheduler(opts)
 	local init = assert(ops.members.init, "the kernel's sched_ext_ops has no init member")
 	local field = assert(ops.members.name, "the kernel's sched_ext_ops has no name member")
 	local program = programs.declare("scx.scheduler", opts.init, {section = "struct_ops/init",
-		error = STOP, license = opts.license})
+		error = STOP})
 	local name = (opts.name or "scx"):sub(1, field.size - 1)
 	structops.declare{name = name:gsub("[^%w_]", "_"), struct = STRUCT, size = ops.size, members = {
 		{name = "init", offset = init.offset, program = program, proto = {params = {}}},

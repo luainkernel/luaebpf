@@ -39,16 +39,21 @@ local STRUCT <const> = "sched_ext_ops"
 -- what a callback returns where Lua would raise, as luascx returns for a kernel callback that raised;
 -- sched_ext disables a scheduler whose init returns it (scx_ops_enable)
 local STOP <const> = -1
+-- the name is the object's symbol, which BTF holds to a C identifier, and the bytes sched_ext copies
+-- through bpf_obj_name_cpy, which refuses any byte but a letter, a digit, '_' and '.'
+local IDENTIFIER <const> = "^[%a_][%w_]*$"
 
 local scx = {}
 
 ---
 -- Declares a scheduler.
 -- @function bpf.scx.scheduler
--- @tparam table opts `name`, the scheduler's name, cut to the bytes `sched_ext_ops.name` holds, and
---   `init`, a callback of no arguments returning an `s32`, `0` where the scheduler is to load
+-- @tparam table opts `name`, the scheduler's name, a C identifier cut to the bytes
+--   `sched_ext_ops.name` holds, and `init`, a callback of no arguments returning an `s32`, `0` where
+--   the scheduler is to load
 -- @treturn table the declared `init` program
--- @raise `scx.scheduler takes a Lua function`, `a program file declares one scheduler`, or
+-- @raise `scx.scheduler takes a Lua function`, `a program file declares one scheduler`, `a scheduler
+--   name is a C identifier, not '<name>'`, or
 --   `<file>:<line>: a scheduler callback takes no argument yet`, or `the kernel BTF has no struct
 --   'sched_ext_ops'` on a kernel without sched_ext
 function scx.scheduler(opts)
@@ -56,13 +61,16 @@ function scx.scheduler(opts)
 	if #structops.declared() > 0 then
 		error("a program file declares one scheduler", 2)
 	end
+	if type(opts.name) ~= "string" or not opts.name:match(IDENTIFIER) then
+		error(("a scheduler name is a C identifier, not '%s'"):format(tostring(opts.name)), 2)
+	end
 	local ops = vmlinux.members(STRUCT)
 	local init = assert(ops.members.init, "the kernel's sched_ext_ops has no init member")
 	local field = assert(ops.members.name, "the kernel's sched_ext_ops has no name member")
 	local program = programs.declare("scx.scheduler", opts.init, {section = "struct_ops/init",
 		error = STOP})
-	local name = (opts.name or "scx"):sub(1, field.size - 1)
-	structops.declare{name = name:gsub("[^%w_]", "_"), struct = STRUCT, size = ops.size, members = {
+	local name = opts.name:sub(1, field.size - 1)
+	structops.declare{name = name, struct = STRUCT, size = ops.size, members = {
 		{name = "init", offset = init.offset, program = program, proto = {params = {}}},
 		{name = "name", offset = field.offset, bytes = name .. ("\0"):rep(field.size - #name)},
 	}}

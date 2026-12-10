@@ -309,7 +309,8 @@ end
 -- The byte offset and size of every member of a kernel struct, by name, and the struct's whole
 -- size. Where `layout` reports only the integer members a `struct` codec reads, this reports every
 -- member -- a function pointer and an array among them -- for a `.struct_ops` the compiler lays out
--- at the kernel's own offsets, which shift between releases.
+-- at the kernel's own offsets, which shift between releases. A bitfield is reported at the byte its
+-- first bit is in, with the size of its type, since libbpf refuses one in a `.struct_ops`.
 -- @function bpf.vmlinux.members
 -- @tparam string what the struct's name, as `bpftool btf dump` prints it
 -- @treturn table `{size = bytes, members = {<name> = {offset = bytes, size = bytes}, ...}}`

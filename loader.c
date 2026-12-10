@@ -79,7 +79,6 @@ static inline int lualoader_istcx(const struct bpf_program *program)
 	return strncmp(bpf_program__section_name(program), LUALOADER_TCX, strlen(LUALOADER_TCX)) == 0;
 }
 
-/* a struct_ops map the kernel registers as a unit, a scheduler, which attaches to no device */
 static inline int lualoader_isstructops(const struct bpf_map *map)
 {
 	return bpf_map__type(map) == BPF_MAP_TYPE_STRUCT_OPS;
@@ -138,9 +137,6 @@ static int lualoader_load(lua_State *L)
 			path = lua_pushfstring(L, LUALOADER_LINES, root);
 		/* .data, which no script opens, and whose dotted name bpffs refuses */
 		else if (bpf_map__is_internal(map))
-			continue;
-		/* a scheduler's ops map is held by the link register pins, not pinned itself */
-		else if (lualoader_isstructops(map))
 			continue;
 		else
 			path = lua_pushfstring(L, "%s/%s", root, bpf_map__name(map));

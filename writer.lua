@@ -28,7 +28,9 @@ local TEXT    <const> = ".text"
 local MAPS    <const> = ".maps"
 local KSYMS   <const> = ".ksyms"
 local DATA    <const> = ".data"
-local STRUCTOPS <const> = ".struct_ops"
+-- libbpf (1.2.0 and later) makes a map of this section with BPF_F_LINK, so registering it makes a
+-- link the pin holds; a map without it is unregistered as the attach's link is closed
+local STRUCTOPS <const> = ".struct_ops.link"
 local BYTE    <const> = 8
 local PLACES  <const> = ".data.luaebpf_errors"
 
@@ -173,7 +175,7 @@ local function record(size, blocks)
 	return table.concat(out)
 end
 
--- The `.struct_ops` section libbpf makes a struct_ops map of: a VAR of the ops struct, allocated in
+-- The `.struct_ops.link` section libbpf makes a struct_ops map of: a VAR of the ops struct, allocated in
 -- a DATASEC of that name, holding the members the scheduler set; libbpf matches each to the kernel's
 -- struct by name (tools/lib/bpf/libbpf.c), so the struct carries only those, at the kernel's own
 -- offsets and whole size. A member that carries a program is a pointer the writer relocates to that

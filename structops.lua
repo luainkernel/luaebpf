@@ -8,9 +8,9 @@
 --
 -- A struct_ops object is a kernel struct of function pointers and scalars the kernel registers as a
 -- unit: `sched_ext_ops` is one. The file body hands its callbacks and attributes to `bpf.scx`,
--- which records them here; `luaebpf.writer` reads them back and writes the `.struct_ops` section
--- libbpf makes a map of. A member that carries a program names the program `luaebpf.programs`
--- holds, so the writer relocates the member to that program's entry once it has an address.
+-- which records them here; `luaebpf.writer` reads them back and writes the `.struct_ops.link`
+-- section libbpf makes a map of. A member that carries a program names the program
+-- `luaebpf.programs` holds, so the writer relocates the member to that program's entry once it has an address.
 -- @module luaebpf.structops
 
 local declared = {}

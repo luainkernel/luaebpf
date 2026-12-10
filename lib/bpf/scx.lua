@@ -46,8 +46,7 @@ local scx = {}
 --   `license`, the license the object declares, `Dual MIT/GPL` where it names none
 -- @treturn table the declared `init` program
 -- @raise `scx.scheduler takes a Lua function`, or `<file>:<line>: a scheduler callback takes no
---   argument yet`, `the kernel BTF has no struct 'sched_ext_ops'` on a kernel without sched_ext, or
---   `a scheduler is declared twice`
+--   argument yet`, or `the kernel BTF has no struct 'sched_ext_ops'` on a kernel without sched_ext
 function scx.scheduler(opts)
 	local ops = vmlinux.members(STRUCT)
 	local init = assert(ops.members.init, "the kernel's sched_ext_ops has no init member")
@@ -55,10 +54,10 @@ function scx.scheduler(opts)
 	local program = programs.declare("scx.scheduler", opts.init, {section = "struct_ops/init",
 		verdict = false, structops = true, license = opts.license})
 	local name = (opts.name or "scx"):sub(1, field.size - 1)
-	assert(structops.declare{name = name:gsub("[^%w_]", "_"), struct = STRUCT, size = ops.size, members = {
+	structops.declare{name = name:gsub("[^%w_]", "_"), struct = STRUCT, size = ops.size, members = {
 		{name = "init", offset = init.offset, program = program, proto = {params = {}}},
 		{name = "name", offset = field.offset, bytes = name .. ("\0"):rep(field.size - #name)},
-	}}, "a scheduler is declared twice")
+	}}
 	return program
 end
 

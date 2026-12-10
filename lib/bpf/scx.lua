@@ -52,7 +52,7 @@ function scx.scheduler(opts)
 	local init = assert(ops.members.init, "the kernel's sched_ext_ops has no init member")
 	local field = assert(ops.members.name, "the kernel's sched_ext_ops has no name member")
 	local program = programs.declare("scx.scheduler", opts.init, {section = "struct_ops/init",
-		verdict = false, structops = true, license = opts.license})
+		license = opts.license})
 	local name = (opts.name or "scx"):sub(1, field.size - 1)
 	structops.declare{name = name:gsub("[^%w_]", "_"), struct = STRUCT, size = ops.size, members = {
 		{name = "init", offset = init.offset, program = program, proto = {params = {}}},

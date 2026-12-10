@@ -276,7 +276,7 @@ end
 -- context, and a pointer to type 0 for the void the argument goes as.
 local function prototype(types, context)
 	return {result = types.int, params = {types:pointer(types.int), types.long,
-		types:pointer((types:struct(context, {}))), types:pointer(0), types.long}}
+		types:pointer((types:struct(context.struct, {}))), types:pointer(0), types.long}}
 end
 
 -- the iterator's kfuncs take it by address, which libbpf compares as a pointer to a struct of any
@@ -345,12 +345,13 @@ local function report(calls, frame)
 end
 
 -- each kfunc a program's functions call, listed once however many of them do: the runtime's, which
--- takes the context of the program's type, and the iterator's
+-- takes the context of the program's type, and the iterator's, which a struct_ops callback, of no
+-- context, calls too
 local function extern(externs, called, program, frame)
 	for _, use in ipairs(frame.code:relocations("kfunc")) do
 		if not called[use.name] then
 			called[use.name] = true
-			table.insert(externs, {name = use.name, context = program.context.struct})
+			table.insert(externs, {name = use.name, context = program.context})
 		end
 	end
 end

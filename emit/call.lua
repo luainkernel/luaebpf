@@ -58,14 +58,14 @@ local function testverdict(f, pc, value)
 end
 
 local function returnvalue(f, pc, state, i)
-	local value = state[i]
-	if f.isprogram and f.unit.actions then
+	local value, verdict = state[i], f.isprogram and f.unit.actions ~= nil -- a struct_ops callback's is none
+	if verdict then
 		checkverdict(f, pc, value)
 	end
 	f.rettype = f.rettype | value.t
 	if f.drop ~= "verdict" then
 		f.code:alu(insn.alu.MOV, insn.reg.R0, frame.getreg(f, pc, state, i, insn.reg.R0))
-		if f.isprogram and f.unit.actions then
+		if verdict then
 			testverdict(f, pc, value)
 		end
 	end

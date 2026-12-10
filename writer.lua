@@ -28,8 +28,6 @@ local TEXT    <const> = ".text"
 local MAPS    <const> = ".maps"
 local KSYMS   <const> = ".ksyms"
 local DATA    <const> = ".data"
--- libbpf (1.2.0 and later) makes a map of this section with BPF_F_LINK, so registering it makes a
--- link the pin holds; a map without it is unregistered as the attach's link is closed
 local STRUCTOPS <const> = ".struct_ops.link"
 local BYTE    <const> = 8
 local PLACES  <const> = ".data.luaebpf_errors"
@@ -182,9 +180,11 @@ end
 -- The `.struct_ops.link` section libbpf makes a struct_ops map of: a VAR of the ops struct, allocated in
 -- a DATASEC of that name, holding the members the scheduler set; libbpf matches each to the kernel's
 -- struct by name (tools/lib/bpf/libbpf.c), so the struct carries only those, at the kernel's own
--- offsets and whole size. A member that carries a program is a pointer the writer relocates to that
--- program's entry, which is why this runs once the entries have addresses. Returns the var symbols
--- and the relocations, each naming the program entry it patches the member to.
+-- offsets and whole size. libbpf (1.2.0 and later) gives this section's map BPF_F_LINK, so registering
+-- it makes a link the pin holds, where a map without it is unregistered as the attach's link closes.
+-- A member that carries a program is a pointer the writer relocates to that program's entry, which
+-- is why this runs once the entries have addresses. Returns the var symbols and the relocations,
+-- each naming the program entry it patches the member to.
 local function structopslayout(object, types, declared)
 	if #declared == 0 then
 		return {}, {}
@@ -221,6 +221,17 @@ end
 local function named(object, indexes, list)
 	for _, symbol in ipairs(list) do
 		indexes[symbol.name] = object:symbol(symbol)
+	end
+end
+
+-- the relocations of a section, each to the symbol it names
+local function relocate(object, indexes, section, relocations)
+	local records = {}
+	for _, use in ipairs(relocations) do
+		table.insert(records, {at = use.at, symbol = indexes[use.name], type = use.type})
+	end
+	if #records > 0 then
+		object:relocations(section, records)
 	end
 end
 
@@ -403,29 +414,15 @@ function writer.write(declared, hook)
 	named(object, indexes, subprograms)
 	named(object, indexes, datasymbols)
 	placelayout(object, indexes, places)
-	for _, entry in ipairs(order) do
-		indexes[entry.name] = object:symbol(entry) -- a struct_ops member relocates to a program entry
-	end
+	named(object, indexes, order)
 	named(object, indexes, mapsymbols)
 	local structsymbols, structrelocs = structopslayout(object, types, structops.declared())
 	named(object, indexes, structsymbols)
 	ksyms(object, types, externs, hook, indexes)
 	for _, unit in ipairs(units) do
-		local records = {}
-		for _, call in ipairs(unit.relocations) do
-			table.insert(records, {at = call.at, symbol = indexes[call.name], type = call.type})
-		end
-		if #records > 0 then
-			object:relocations(unit.name, records)
-		end
+		relocate(object, indexes, unit.name, unit.relocations)
 	end
-	if #structrelocs > 0 then
-		local records = {}
-		for _, reloc in ipairs(structrelocs) do
-			table.insert(records, {at = reloc.at, symbol = indexes[reloc.name], type = reloc.type})
-		end
-		object:relocations(STRUCTOPS, records)
-	end
+	relocate(object, indexes, STRUCTOPS, structrelocs)
 
 	object:section{name = "license", type = elf.section.PROGBITS, flags = elf.flags.ALLOC |
 		elf.flags.WRITE, data = declared[1].license .. "\0", align = 1}

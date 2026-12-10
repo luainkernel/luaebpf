@@ -38,9 +38,9 @@ local function fromlib(name)
 end
 package.preload["bpf.vmlinux"] = fromlib
 
-local maps      = require("luaebpf.maps")
+local maps     = require("luaebpf.maps")
 local structops = require("luaebpf.structops")
-local programs  = require("luaebpf.programs")
+local programs = require("luaebpf.programs")
 local proto    = require("luaebpf.proto")
 local emit     = require("luaebpf.emit")
 local writer   = require("luaebpf.writer")

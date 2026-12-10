@@ -49,9 +49,14 @@ local scx = {}
 --   `init`, a callback of no arguments returning an `s32`, `0` where the scheduler is to load; and
 --   `license`, the license the object declares, `Dual MIT/GPL` where it names none
 -- @treturn table the declared `init` program
--- @raise `scx.scheduler takes a Lua function`, or `<file>:<line>: a scheduler callback takes no
---   argument yet`, or `the kernel BTF has no struct 'sched_ext_ops'` on a kernel without sched_ext
+-- @raise `scx.scheduler takes a Lua function`, `a program file declares one scheduler`, or
+--   `<file>:<line>: a scheduler callback takes no argument yet`, or `the kernel BTF has no struct
+--   'sched_ext_ops'` on a kernel without sched_ext
 function scx.scheduler(opts)
+	-- sched_ext enables one scheduler at a time, refusing another with EBUSY (scx_ops_enable)
+	if #structops.declared() > 0 then
+		error("a program file declares one scheduler", 2)
+	end
 	local ops = vmlinux.members(STRUCT)
 	local init = assert(ops.members.init, "the kernel's sched_ext_ops has no init member")
 	local field = assert(ops.members.name, "the kernel's sched_ext_ops has no name member")

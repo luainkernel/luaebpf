@@ -187,12 +187,19 @@ local function addbitfield(self, bitfields, nameoff, bit, bits, size, signed)
 		shift = shift, mask = (1 << bits) - 1})
 end
 
+-- the name, the type and the bit offset of the member `i` of the struct at `at`, and its bits where
+-- the struct's kind_flag marks it a bitfield, 0 otherwise
+local function member(self, at, i, kflag)
+	local nameoff, typeid, offset = string.unpack(self.order .. "I4I4I4", self.bytes, at + TYPESIZE + i * MEMBER)
+	local bitfield = kflag == 1 and offset >> 24 or 0
+	local bit = kflag == 1 and offset & 0xffffff or offset
+	return nameoff, typeid, bit, bitfield
+end
+
 local function members(self, at, vlen, kflag)
 	local fields, bitfields = {}, {}
 	for i = 0, vlen - 1 do
-		local nameoff, typeid, offset = string.unpack(self.order .. "I4I4I4", self.bytes, at + TYPESIZE + i * MEMBER)
-		local bitfield = kflag == 1 and offset >> 24 or 0
-		local bit = kflag == 1 and offset & 0xffffff or offset
+		local nameoff, typeid, bit, bitfield = member(self, at, i, kflag)
 		local size, signed, big = scalar(self, typeid)
 		if size ~= nil and bitfield == 0 and bit % BYTE == 0 then
 			table.insert(fields, {name = name(self, nameoff), offset = bit // BYTE,
@@ -311,11 +318,9 @@ end
 function vmlinux.members(what)
 	local self = reader()
 	local at, info, size = struct(self, what)
-	local vlen, kflag = info & 0xffff, info >> 31
 	local found = {}
-	for i = 0, vlen - 1 do
-		local nameoff, typeid, offset = string.unpack(self.order .. "I4I4I4", self.bytes, at + TYPESIZE + i * MEMBER)
-		local bit = kflag == 1 and offset & 0xffffff or offset
+	for i = 0, (info & 0xffff) - 1 do
+		local nameoff, typeid, bit = member(self, at, i, info >> 31)
 		found[name(self, nameoff)] = {offset = bit // BYTE, size = memsize(self, typeid)}
 	end
 	return {size = size, members = found}

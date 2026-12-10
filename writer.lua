@@ -129,6 +129,11 @@ local function btfsection(object, name, data)
 	object:section{name = name, type = elf.section.PROGBITS, flags = 0, data = data, align = 4}
 end
 
+local function datasection(object, name, data)
+	object:section{name = name, type = elf.section.PROGBITS, flags = elf.flags.ALLOC | elf.flags.WRITE,
+		data = data, align = 8}
+end
+
 -- A BTF-defined map is a struct of pointer-to-array members whose element counts libbpf reads
 -- as the map's attributes, a VAR of that struct allocated in ".maps", and one var_secinfo per
 -- map in a DATASEC of that name (tools/lib/bpf/libbpf.c). The section's bytes are read only for
@@ -155,8 +160,7 @@ local function maplayout(object, types, declared)
 			bind = elf.bind.GLOBAL, type = elf.type.OBJECT})
 		at = at + size
 	end
-	object:section{name = MAPS, type = elf.section.PROGBITS, flags = elf.flags.ALLOC |
-		elf.flags.WRITE, data = ("\0"):rep(at), align = 8}
+	datasection(object, MAPS, ("\0"):rep(at))
 	types:datasec(MAPS, entries)
 	return symbols
 end
@@ -208,8 +212,7 @@ local function structopslayout(object, types, declared)
 		table.insert(section, record(ops.size, blocks))
 		at = at + ops.size
 	end
-	object:section{name = STRUCTOPS, type = elf.section.PROGBITS, flags = elf.flags.ALLOC |
-		elf.flags.WRITE, data = table.concat(section), align = 8}
+	datasection(object, STRUCTOPS, table.concat(section))
 	types:datasec(STRUCTOPS, entries)
 	return symbols, relocations
 end
@@ -243,8 +246,7 @@ local function datalayout(object, name, strings)
 		at = at + #bytes
 	end
 	if at > 0 then
-		object:section{name = name, type = elf.section.PROGBITS, flags = elf.flags.ALLOC | elf.flags.WRITE,
-			data = table.concat(strings), align = 8}
+		datasection(object, name, table.concat(strings))
 	end
 	return symbols
 end

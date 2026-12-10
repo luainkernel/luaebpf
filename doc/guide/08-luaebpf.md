@@ -664,8 +664,8 @@ A program file may declare a **scheduler** instead of a device program. A schedu
 `struct sched_ext_ops`, the kernel's `sched_ext` (`CONFIG_SCHED_CLASS_EXT`, Linux 6.12 and later)
 registers as a unit: the functions it carries are its callbacks, each compiled to eBPF and run by
 the kernel at a scheduling event, and its scalar fields configure it. `bpf.scx.scheduler` declares
-one, and the object `lunatik bpf` writes carries a `.struct_ops` section rather than a program per
-device hook.
+one, and the object `lunatik bpf` writes carries a `.struct_ops.link` section rather than a program
+per device hook, which needs libbpf 1.2.0 or later on the machine that loads it.
 
 This first slice is the minimal scheduler, a `name` and an `init` callback that takes no argument
 and returns `0` to let it load:

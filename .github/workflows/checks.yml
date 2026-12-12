@@ -36,6 +36,9 @@ jobs:
       run: |
         bash harness/tools/checks/fixups.sh "origin/${{ github.base_ref }}..${{ github.event.pull_request.head.sha }}" ||
           echo "::warning title=Fixups pending::fold the fixup!, amend! and squash! commits before the merge"
+    - name: Hooks wired
+      # each hook a script of this tree or of the mount declares that .claude/settings.json does not run fails the run
+      run: bash harness/tools/checks/wired.sh
     - name: Advisory checks
       # heuristics that nudge a review; they annotate the run and do not fail it
       run: bash harness/tools/checks/advisory.sh --github "origin/${{ github.base_ref }}" "${{ github.event.pull_request.head.sha }}"

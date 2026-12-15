@@ -1150,6 +1150,12 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 </table>
 
 
+<p>Kernel scripts older than the compiler, under <code>/lib/modules/lua/</code> or the directory <code>--scripts</code> names,
+stop a compile at the first table or entry it reads that they do not carry, with no file and line of
+the program file: <code>lunatik: /lib/modules/lua/linux/bpf.lua carries no 'max': the kernel scripts under
+/lib/modules/lua predate the compiler</code>. The directory takes the kernel scripts of the Lunatik the
+compiler&rsquo;s release names, or of a later one.</p>
+
 <p><a name="How_a_program_file_becomes_a_program"></a></p>
 
 <h2 id="how-a-program-file-becomes-a-program">How a program file becomes a program</h2>
@@ -1227,7 +1233,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-15 15:49:00</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-15 15:53:45</span>
 </div>
 </footer>
 </body>

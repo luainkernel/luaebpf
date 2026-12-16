@@ -138,7 +138,10 @@ local skb = struct(vmlinux.layout(&quot;__sk_buff&quot;))
  type&rsquo;s size or wider, as libbpf&rsquo;s CO-RE relocations read it, and the <code>shift</code> and <code>mask</code> that take
  it out of that load, for the BTF&rsquo;s byte order; one no load of eight bytes covers is absent. A
  union such as <code>__sk_buff</code>&rsquo;s <code>__bpf_md_ptr</code> members, and a nested struct, are absent, and <code>struct</code>
- reads the gap they and the bitfields leave as padding.
+ reads the gap they and the bitfields leave as padding.</p>
+
+<p> A member typed <code>__le16</code>, <code>__le32</code> or <code>__le64</code> carries no mark, so it reads in the kernel&rsquo;s byte
+ order: right on a little-endian kernel, byte-swapped on a big-endian one.
 
 
     <h3>Parameters</h3>
@@ -201,7 +204,7 @@ local skb = struct(vmlinux.layout(&quot;__sk_buff&quot;))
 <span>luaebpf master ·
 <a href="../../modules/bpf.vmlinux.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-15 15:53:45</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-16 15:38:32</span>
 </div>
 </footer>
 </body>

@@ -186,6 +186,16 @@
           }
         ]
       }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/harness/.claude/hooks/on-batch.sh\""
+          }
+        ]
+      }
     ]
   },
   "attribution": {

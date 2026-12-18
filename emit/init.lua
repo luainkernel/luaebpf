@@ -193,6 +193,23 @@ local function lower(f)
 	frame.refuse(f, 1, "the compiler did not settle on the types of this function")
 end
 
+---
+-- Holds every jump of a lowered function to what `bpf_insn`'s `off`, an `s16`, holds, the bounds the
+-- kernel's own rewrite of a jump keeps (`bpf_adj_delta_to_off`).
+-- @local
+-- @function reachable
+-- @tparam table f the frame, its code lowered
+-- @raise `<file>:<line>: the function compiles to <n> instructions, and a jump in it spans more than
+--   the <S16_MAX> a jump reaches`, the line where the function is defined
+local function reachable(f)
+	local offsets = f.unit.offsets
+	if not f.code:reaches(offsets.MIN, offsets.MAX) then
+		frame.refuse(f, nil,
+			"the function compiles to %d instructions, and a jump in it spans more than the %d a jump reaches",
+			f.code:len(), offsets.MAX)
+	end
+end
+
 --- @section the program
 
 -- the object names functions, so two Lua locals of the same name get one name each
@@ -217,6 +234,7 @@ local function compile(unit, fn, read, name, params, isprogram)
 	unit.functions[fn] = f
 	table.insert(unit.order, f)
 	lower(f)
+	reachable(f)
 	unit.lowering[fn] = nil
 	return f
 end
@@ -278,6 +296,7 @@ function emit.program(program)
 		maygoto = emit.maygoto, unaligned = emit.unaligned, bigendian = emit.bigendian,
 		-- read here, at each compile, so from the directory luaebpf.proto.scripts named for it
 		maxstack = proto.script("linux.bpf").max.STACK,
+		offsets = proto.script("linux.limits").s16,
 		subprogram = subprogram,
 	}
 	local read = proto.read(program.fn)

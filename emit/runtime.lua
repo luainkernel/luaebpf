@@ -12,6 +12,7 @@
 local insn    = require("luaebpf.insn")
 local frame   = require("luaebpf.emit.frame")
 local context = require("luaebpf.emit.context")
+local method  = require("luaebpf.emit.method")
 
 local ANSWER <const> = frame.type("runtime answer", "word", "untested")
 local RUN    <const> = frame.type("runtime method")
@@ -20,7 +21,6 @@ local CTXREG  <const> = 0  -- the program's parameter, which the call passes as 
 local NUL     <const> = 1  -- the byte key__sz counts past the key, which the kfunc writes in place
 local INTSIZE <const> = 4  -- the kfunc answers an int
 local ABSENT  <const> = -1 -- what the kfunc answers where Lua answers nil (luakfunc_action)
-local SELFREG <const> = 1  -- SELF puts the runtime past the method, and the arguments past it
 
 local proxy = {} -- no method: it marks what lunatik.runtime returns, which SELF and CALL look for
 
@@ -48,22 +48,24 @@ local function written(value)
 	return string.format("'%s:run(...)'", value.name or "runtime")
 end
 
--- 'r:run' reads the one method a runtime has, the kfunc's own verb; r goes to A+1, as SELF puts any
--- receiver, a value the kernel never sees
-function runtime.self(f, pc, ins, state)
+-- 'r:run' reads the one method a runtime has, the kfunc's own verb
+function runtime.self(f, pc, ins, state, name)
 	local recv = state[ins.b]
-	local name = frame.constant(f, pc, ins.c)
 	if name ~= "run" then
 		frame.refuse(f, pc, "a runtime has no method '%s'; write %s", name, written(recv))
 	end
-	state[ins.a + SELFREG] = recv
-	state[ins.a] = {t = RUN, k = recv.k, name = recv.name}
+	state[ins.a] = {t = RUN, name = recv.name, recv = recv, register = ins.a}
+end
+
+-- whether a register holds a runtime, a call of which is refused, or the run method read off one
+function runtime.iscallee(value)
+	return value.t == RUN or runtime.isproxy(value.k)
 end
 
 local function arguments(f, pc, ins, state)
-	local nargs = ins.b - 1 - SELFREG
+	local nargs = ins.b - 1 - method.RECEIVER
 	for i = 1, nargs do
-		local value = state[ins.a + SELFREG + i]
+		local value = state[ins.a + method.RECEIVER + i]
 		if not frame.isinteger(value) then
 			frame.refuse(f, pc, "argument #%d is a %s, and a call into the runtime passes numbers", i,
 				frame.typename(value))
@@ -95,7 +97,7 @@ local function stage(f, pc, ins, state, key, nargs)
 	end
 	for i = 1, nargs do
 		code:store(insn.reg.FP, args + (i - 1) * frame.SLOT,
-			frame.getreg(f, pc, state, ins.a + SELFREG + i, insn.reg.R1))
+			frame.getreg(f, pc, state, ins.a + method.RECEIVER + i, insn.reg.R1))
 	end
 	return at, args
 end
@@ -113,12 +115,13 @@ local function pass(f, key, at, args, nargs)
 	code:set(insn.reg.R5, nargs * frame.SLOT)
 end
 
+-- a method read by index leaves the register it is called from and the runtime it is passed to the program
 function runtime.call(f, pc, ins, state, callee)
-	if callee.t ~= RUN then
+	if callee.t ~= RUN or not method.isbound(ins, state, callee) then
 		frame.refuse(f, pc, "a runtime is called through its method; write %s", written(callee))
 	end
 	placed(f, pc, state, callee)
-	local code, key, nargs = f.code, callee.k.key, arguments(f, pc, ins, state)
+	local code, key, nargs = f.code, callee.recv.k.key, arguments(f, pc, ins, state)
 	local at, args = stage(f, pc, ins, state, key, nargs)
 	pass(f, key, at, args, nargs)
 	code:kfunc(f.unit.kfunc)

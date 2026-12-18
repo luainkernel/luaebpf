@@ -193,13 +193,13 @@ function loads.GETI(f, pc, ins, state)
 	frame.resolve(f, pc, state, ins.a, lookup(f, pc, container, ins.c, name))
 end
 
--- what a compiled method is called on: a runtime, a proxy, or a struct codec of the body, whose view the call makes
-local function receiver(value)
+-- a runtime, a proxy, or a struct codec of the body, whose view the call makes
+local function hasmethods(value)
 	return value ~= nil and (runtime.isproxy(value.k) or (value.t & frame.classes.proxy) ~= 0
 		or packet.iscodec(value))
 end
 
--- the call reads the method back, held to the register it is read into and to recv at A+1
+-- the call reads the method back, held to the register it is read into and to its receiver
 local function bind(f, pc, ins, state, recv, name)
 	if runtime.isproxy(recv.k) then
 		return runtime.self(f, pc, ins, state, name)
@@ -210,12 +210,12 @@ end
 -- whether the instruction before is the MOVE luaK_self writes of the receiver past the method
 local function isself(f, pc, ins)
 	local move = f.proto.code[pc - 1]
-	return move ~= nil and move.op == proto.opcodes.MOVE and move.a == ins.a + 1 and move.b == ins.b
+	return move ~= nil and move.op == proto.opcodes.MOVE and move.a == ins.a + method.RECEIVER and move.b == ins.b
 end
 
 -- Lua writes x.name past the 256th constant, or for a name past 40 bytes, as GETTABLE, and x:name as MOVE and GETTABLE
 local function byname(f, pc, ins, state, container, name)
-	if isself(f, pc, ins) and receiver(container) then
+	if isself(f, pc, ins) and hasmethods(container) then
 		return bind(f, pc, ins, state, container, name)
 	end
 	field(f, pc, ins, state, container, name)
@@ -238,13 +238,13 @@ function loads.GETTABLE(f, pc, ins, state)
 	frame.resolve(f, pc, state, ins.a, lookup(f, pc, container, key.k, name))
 end
 
--- the receiver goes to A+1 and the method to A, which the call then reads back
+-- the method goes to A and its receiver past it, which the call then reads back
 function loads.SELF(f, pc, ins, state)
 	local recv = state[ins.b]
-	if not receiver(recv) then
+	if not hasmethods(recv) then
 		frame.refuse(f, pc, "a method call cannot be compiled")
 	end
-	moveslot(f, state, ins.a + 1, ins.b)
+	moveslot(f, state, ins.a + method.RECEIVER, ins.b)
 	bind(f, pc, ins, state, recv, tostring(frame.constant(f, pc, ins.c)))
 end
 

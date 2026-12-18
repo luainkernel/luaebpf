@@ -144,9 +144,10 @@ frame.refuse = refuse
 -- @tparam string name what takes the value, a method, a setter or `for`
 -- @tparam string expected what it takes, `a number` or `the packet`
 -- @tparam[opt] table value the value it is given
--- @raise `<file>:<line>: '<name>' takes <expected>, not a <type>`
+-- @raise `<file>:<line>: '<name>' takes <expected>, not a <type>`, `an` before a vowel
 function frame.refusetype(f, pc, name, expected, value)
-	refuse(f, pc, "'%s' takes %s, not a %s", name, expected, typename(value))
+	local given = typename(value)
+	refuse(f, pc, "'%s' takes %s, not %s %s", name, expected, given:match("^[aeiou]") and "an" or "a", given)
 end
 
 -- the verifier of a kernel without efficient unaligned access refuses a read wider than a byte at

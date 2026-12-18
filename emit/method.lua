@@ -33,6 +33,26 @@ function method.new(recv, name, register)
 	return {t = method.METHOD, name = name, recv = recv, register = register}
 end
 
+-- what a call passes where a method call passes its receiver, nil for a call of no argument: OP_CALL's B
+-- counts the arguments plus one
+local function receiverof(ins, state)
+	if ins.b - 1 >= method.RECEIVER then
+		return state[ins.a + method.RECEIVER]
+	end
+end
+
+---
+-- Whether a call is of a method from the register the method was read into, and passes the receiver the
+-- method was read off.
+-- @function luaebpf.emit.method.isbound
+-- @tparam table ins the `CALL`
+-- @tparam table state the abstract state at the call
+-- @tparam table callee the method, the value of the call's register
+-- @treturn boolean
+function method.isbound(ins, state, callee)
+	return callee.register == ins.a and frame.same(receiverof(ins, state), callee.recv)
+end
+
 ---
 -- Holds a call of a method to the receiver the method was read off. A join keeps the method a loop's
 -- first pass read, while the receiver the call passes may be another value on a later pass, through
@@ -46,7 +66,7 @@ end
 -- @raise `<file>:<line>: '<name>' takes the <receiver>, not a <type>`, or `'<name>' is called through
 --   a variable, not where it was read`
 function method.checkreceiver(f, pc, ins, state, callee)
-	local recv = ins.b > 1 and state[ins.a + method.RECEIVER] or nil -- a call with no argument passes nothing at A+1
+	local recv = receiverof(ins, state)
 	if not frame.same(recv, callee.recv) then
 		frame.refusetype(f, pc, callee.name, "the " .. frame.typename(callee.recv), recv)
 	end

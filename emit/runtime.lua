@@ -12,6 +12,7 @@
 local insn    = require("luaebpf.insn")
 local frame   = require("luaebpf.emit.frame")
 local context = require("luaebpf.emit.context")
+local method  = require("luaebpf.emit.method")
 
 local ANSWER <const> = frame.type("runtime answer", "word", "untested")
 local RUN    <const> = frame.type("runtime method")
@@ -20,7 +21,6 @@ local CTXREG  <const> = 0  -- the program's parameter, which the call passes as 
 local NUL     <const> = 1  -- the byte key__sz counts past the key, which the kfunc writes in place
 local INTSIZE <const> = 4  -- the kfunc answers an int
 local ABSENT  <const> = -1 -- what the kfunc answers where Lua answers nil (luakfunc_action)
-local SELFREG <const> = 1  -- a method call puts the runtime past the method, and the arguments past it
 
 local proxy = {} -- no method: it marks what lunatik.runtime returns, which SELF and CALL look for
 
@@ -63,9 +63,9 @@ function runtime.iscallee(value)
 end
 
 local function arguments(f, pc, ins, state)
-	local nargs = ins.b - 1 - SELFREG
+	local nargs = ins.b - 1 - method.RECEIVER
 	for i = 1, nargs do
-		local value = state[ins.a + SELFREG + i]
+		local value = state[ins.a + method.RECEIVER + i]
 		if not frame.isinteger(value) then
 			frame.refuse(f, pc, "argument #%d is a %s, and a call into the runtime passes numbers", i,
 				frame.typename(value))
@@ -97,7 +97,7 @@ local function stage(f, pc, ins, state, key, nargs)
 	end
 	for i = 1, nargs do
 		code:store(insn.reg.FP, args + (i - 1) * frame.SLOT,
-			frame.getreg(f, pc, state, ins.a + SELFREG + i, insn.reg.R1))
+			frame.getreg(f, pc, state, ins.a + method.RECEIVER + i, insn.reg.R1))
 	end
 	return at, args
 end
@@ -115,15 +115,9 @@ local function pass(f, key, at, args, nargs)
 	code:set(insn.reg.R5, nargs * frame.SLOT)
 end
 
--- whether the call is the run method, from the register it was read into, and passes the runtime it was
--- read off: a method read by index leaves both to the program
-local function ismethod(ins, state, callee)
-	return callee.t == RUN and callee.register == ins.a and ins.b > SELFREG
-		and frame.same(state[ins.a + SELFREG], callee.recv)
-end
-
+-- a method read by index leaves the register it is called from and the runtime it is passed to the program
 function runtime.call(f, pc, ins, state, callee)
-	if not ismethod(ins, state, callee) then
+	if callee.t ~= RUN or not method.isbound(ins, state, callee) then
 		frame.refuse(f, pc, "a runtime is called through its method; write %s", written(callee))
 	end
 	placed(f, pc, state, callee)

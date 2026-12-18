@@ -33,7 +33,6 @@ local TO_BE <const> = 0x08
 local PSEUDO_CALL <const> = 1
 local MAY_GOTO    <const> = 0
 local SIZE  <const> = 8
-local REACH <const> = 0x7fff
 local WORD  <const> = 8
 local BYTE  <const> = 8
 
@@ -78,11 +77,6 @@ insn.reg = {R0 = 0, R1 = 1, R2 = 2, R3 = 3, R4 = 4, R5 = 5, R6 = 6, R7 = 7, R8 =
 --- Bytes one instruction takes in the object.
 -- @field luaebpf.insn.SIZE
 insn.SIZE = SIZE
-
---- Instructions a jump reaches forward, the most `bpf_insn`'s 16-bit `off` holds; back, it reaches one
--- more.
--- @field luaebpf.insn.REACH
-insn.REACH = REACH
 
 ---
 -- Whether a load or a store takes `n` bytes: eBPF has one of 1, 2, 4 and 8, so whatever a compiled
@@ -301,15 +295,26 @@ function code:relocations(kind)
 	return found
 end
 
+-- the off of the record at i, a jump's resolved against its label, which may be placed after it
+local function offset(self, i, record)
+	if record.target ~= nil then
+		return self.labels[record.target] - i
+	end
+	return record.off or 0
+end
+
 ---
--- Whether every jump of the buffer reaches its label, which `pack` writes in `bpf_insn`'s 16-bit `off`.
+-- Whether every jump of the buffer reaches its label: whether the offset `pack` writes in `bpf_insn`'s
+-- `off` lies between `min` and `max`, the bounds of that field.
 -- @function luaebpf.insn.code:reaches
+-- @tparam integer min the least offset the field holds
+-- @tparam integer max the greatest
 -- @treturn boolean
-function code:reaches()
+function code:reaches(min, max)
 	for i = 1, self.n do
-		local target = self.records[i].target
-		local off = target and self.labels[target] - i or 0
-		if off < -REACH - 1 or off > REACH then
+		local record = self.records[i]
+		local off = offset(self, i, record)
+		if record.target ~= nil and (off < min or off > max) then
 			return false
 		end
 	end
@@ -329,12 +334,8 @@ function code:pack(bigendian)
 	local bytes = {}
 	for i = 1, self.n do
 		local record = self.records[i]
-		local off = record.off or 0
-		if record.target ~= nil then
-			off = self.labels[record.target] - i
-		end
 		table.insert(bytes, string.pack(format, record.code,
-			(record.dst << dstshift) | (record.src << srcshift), off, record.imm))
+			(record.dst << dstshift) | (record.src << srcshift), offset(self, i, record), record.imm))
 	end
 	return table.concat(bytes)
 end

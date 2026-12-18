@@ -6,9 +6,9 @@
 /*
 * luaebpf.loader: the libbpf half of `lunatik run`, a C module of the CLI's Lua. It opens a
 * script's compiled program, pins the maps the program declares under the script's root, attaches
-* every program to a device and pins each link, which keeps the program attached once the command
-* has exited, and reads back an entry of a pinned map. Every function answers nil and a message
-* rather than raising, so the CLI decides what to undo.
+* every program to a device, or registers a scheduler's `struct_ops` maps, and pins each link, which
+* keeps the program attached once the command has exited, and reads back an entry of a pinned map.
+* Every function answers nil and a message rather than raising, so the CLI decides what to undo.
 */
 
 #include <errno.h>
@@ -48,6 +48,10 @@
 #define LUALOADER_HASTCX	(LIBBPF_MAJOR_VERSION > 1 || \
 	(LIBBPF_MAJOR_VERSION == 1 && LIBBPF_MINOR_VERSION >= 3))
 
+/* .struct_ops.link and bpf_map__attach_struct_ops arrived in libbpf 1.2.0 */
+#define LUALOADER_HASSTRUCTOPSLINK	(LIBBPF_MAJOR_VERSION > 1 || \
+	(LIBBPF_MAJOR_VERSION == 1 && LIBBPF_MINOR_VERSION >= 2))
+
 typedef struct lualoader_s {
 	struct bpf_object *object;
 	char log[LUALOADER_LOGSIZE];
@@ -76,6 +80,11 @@ static const char *lualoader_strerror(int err)
 static inline int lualoader_istcx(const struct bpf_program *program)
 {
 	return strncmp(bpf_program__section_name(program), LUALOADER_TCX, strlen(LUALOADER_TCX)) == 0;
+}
+
+static inline int lualoader_isstructops(const struct bpf_map *map)
+{
+	return bpf_map__type(map) == BPF_MAP_TYPE_STRUCT_OPS;
 }
 
 static struct bpf_link *lualoader_attachprogram(const struct bpf_program *program, int ifindex)
@@ -122,6 +131,13 @@ static int lualoader_load(lua_State *L)
 	const char *root = luaL_checkstring(L, 2);
 	struct bpf_map *lines = bpf_object__find_map_by_name(loader->object, LUALOADER_PLACES);
 	struct bpf_map *map;
+
+#if !LUALOADER_HASSTRUCTOPSLINK
+	/* Refuse sched_ext before setting pins or asking old libbpf to load the struct_ops map. */
+	bpf_object__for_each_map(map, loader->object)
+		if (lualoader_isstructops(map))
+			return lualoader_fail(L, "sched_ext needs libbpf 1.2.0");
+#endif
 
 	/* the emitter writes no pinning attribute, so pin_root_path would reach no map */
 	bpf_object__for_each_map(map, loader->object) {
@@ -171,6 +187,55 @@ static int lualoader_attach(lua_State *L)
 	}
 	lua_pushboolean(L, 1);
 	return 1;
+}
+
+/* whether the object carries a struct_ops map, a scheduler the CLI registers with no device */
+static int lualoader_scheduler(lua_State *L)
+{
+	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
+	struct bpf_map *map;
+
+	bpf_object__for_each_map(map, loader->object)
+		if (lualoader_isstructops(map)) {
+			lua_pushboolean(L, 1);
+			return 1;
+		}
+	lua_pushboolean(L, 0);
+	return 1;
+}
+
+/* registers every struct_ops map and pins its link, which holds the scheduler once the command has
+ * exited, the way attach pins a program's; the kernel attaches a scheduler to no device */
+static int lualoader_register(lua_State *L)
+{
+#if !LUALOADER_HASSTRUCTOPSLINK
+	return lualoader_fail(L, "sched_ext needs libbpf 1.2.0");
+#else
+	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
+	const char *root = luaL_checkstring(L, 2);
+	struct bpf_map *map;
+
+	bpf_object__for_each_map(map, loader->object) {
+		const char *name, *path;
+		struct bpf_link *link;
+		int err;
+
+		if (!lualoader_isstructops(map))
+			continue;
+		name = bpf_map__name(map);
+		path = lua_pushfstring(L, LUALOADER_LINK, root, name);
+		link = bpf_map__attach_struct_ops(map);
+		if (link == NULL)
+			return lualoader_fail(L, "couldn't register %s: %s", name, lualoader_strerror(errno));
+		err = bpf_link__pin(link, path);
+		bpf_link__destroy(link); /* closes the link: its pin holds it, or the close unregisters it */
+		if (err != 0)
+			return lualoader_fail(L, "couldn't pin %s: %s", path, lualoader_strerror(err));
+		lua_pop(L, 1);
+	}
+	lua_pushboolean(L, 1);
+	return 1;
+#endif
 }
 
 /* the release an unlinked pin leaves detaches from a work item (bpf_link_put), this in the call */
@@ -252,6 +317,8 @@ static int lualoader_lookup(lua_State *L)
 static const luaL_Reg lualoader_mt[] = {
 	{"load", lualoader_load},
 	{"attach", lualoader_attach},
+	{"scheduler", lualoader_scheduler},
+	{"register", lualoader_register},
 	{"__gc", lualoader_gc},
 	{NULL, NULL}
 };

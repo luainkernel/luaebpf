@@ -125,7 +125,7 @@ function forloop.FORPREP(f, pc, ins, state)
 	local a = ins.a
 	for i = a, a + 2 do
 		if not frame.isinteger(state[i]) then
-			frame.refuse(f, pc, "'for' takes numbers, not a %s", frame.typename(state[i]))
+			frame.refusetype(f, pc, "for", "numbers", state[i])
 		end
 	end
 	if state[a + 2].k == 0 then

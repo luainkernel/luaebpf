@@ -136,6 +136,19 @@ local function refuse(f, pc, reason, ...)
 end
 frame.refuse = refuse
 
+---
+-- Refuses a value `name` does not take, naming what it takes and what the value may be.
+-- @function luaebpf.emit.frame.refusetype
+-- @tparam table f the frame
+-- @tparam integer pc the instruction
+-- @tparam string name what takes the value, a method, a setter or `for`
+-- @tparam string expected what it takes, `a number` or `the packet`
+-- @tparam[opt] table value the value it is given
+-- @raise `<file>:<line>: '<name>' takes <expected>, not a <type>`
+function frame.refusetype(f, pc, name, expected, value)
+	refuse(f, pc, "'%s' takes %s, not a %s", name, expected, typename(value))
+end
+
 -- the verifier of a kernel without efficient unaligned access refuses a read wider than a byte at
 -- an offset it cannot prove aligned, and the compiler refuses every one there rather than prove
 -- which it would take
@@ -163,7 +176,13 @@ local function join(a, b)
 		map = map, codec = a.codec == b.codec and a.codec or nil}
 end
 
-local function same(a, b)
+---
+-- Whether two values of the abstract state are one: the same types, compile-time value, map and codec.
+-- @function luaebpf.emit.frame.same
+-- @tparam[opt] table a
+-- @tparam[opt] table b
+-- @treturn boolean
+function frame.same(a, b)
 	if a == nil or b == nil then
 		return a == b
 	end
@@ -192,7 +211,7 @@ local function reach(f, pc, state)
 	end
 	for i, value in pairs(state) do
 		local merged = join(entry[i], value)
-		if not same(entry[i], merged) then
+		if not frame.same(entry[i], merged) then
 			entry[i] = merged
 			f.changed = true
 		end

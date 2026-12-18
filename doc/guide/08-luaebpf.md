@@ -175,8 +175,8 @@ fails in one of three places.
 * **Refused.** `lunatik bpf` prints `lunatik: <file>:<line>: <reason>`, exits 1 and writes no
   object. What the subset does not compile is refused, and so is an operation the compiler can see
   is wrong because it knows the value: a `for` step of 0, a map key or value its spec cannot pack,
-  a `skb:mark` or `skb:priority` outside 0 to 4294967295, a verdict that is no action of its
-  program type.
+  a `skb:mark` or `skb:priority` outside 0 to `U32_MAX`, the largest value of the fields' `__u32`, a
+  verdict that is no action of its program type.
 * **Refused at load.** The kernel's verifier checks the object again when `lunatik run` loads it.
   A program past the verifier's limits, most often a loop of many passes, is refused there:
   `lunatik run` prints the verifier's log, which quotes the Lua lines, exits 1 and leaves nothing
@@ -192,7 +192,7 @@ fails in one of three places.
   at a read past the packet, a division or a modulo by 0, a `for` step of 0 it computed, a `for`
   whose passes outrun the budget the kernel gives it, a map key or value its spec cannot pack, a
   map update or delete the map refuses, a `skb:mark` or `skb:priority` it computed outside 0 to
-  4294967295, a
+  `U32_MAX`, a
   verdict it computed that is no action of its program type, and in a function it called that
   stops. A division by a 0 the
   compiler knows is not refused: the program stops on every packet that reaches it.
@@ -200,7 +200,7 @@ fails in one of three places.
 A stop logs `<file>:<line>: <reason>`, the file and the line of the check that stopped it, as a
 refusal names them, and the reason the kernel's Lua raises there: "attempt to divide by zero",
 "attempt to perform 'n%0'", "'for' step is zero", "out of bounds" for a read past the packet and
-for a `skb:mark` or `skb:priority` outside 0 to 4294967295, as the kernel's `data` and `skb`
+for a `skb:mark` or `skb:priority` outside 0 to `U32_MAX`, as the kernel's `data` and `skb`
 objects raise it,
 `string.pack`'s "unsigned overflow" or "integer overflow" for a map key or value its spec cannot
 pack, and "invalid action" for a verdict that is no action, as the kernel logs a callback's. A map
@@ -274,8 +274,8 @@ means the program returns `XDP_ABORTED` or `TC_ACT_SHOT`, which drop the packet;
 | [`codec:view(p, at)`](09-luaebpf-by-example.md#views) | the struct the codec lays out, as it lies in `p` from `at` | never | `p` is not the packet; `at` is not a number; another method of the codec |
 | [`h.field`, `h` a view](09-luaebpf-by-example.md#views) | the field at `at` plus its offset, most significant byte first where the layout marks it `bigendian`, or the bitfield taken out of its load | the read passes the end of the packet | the field does not exist; a write; `h` is passed to a function or returned |
 | [`skb:data()`](09-luaebpf-by-example.md#the-context) | the whole packet, linear or not | never | a layer is given |
-| [`skb:mark(v)`](09-luaebpf-by-example.md#the-context) | `v`, stored as the packet's mark | `v` is outside 0 to 4294967295 | a known `v` is outside it |
-| [`skb:priority(v)`](09-luaebpf-by-example.md#the-context) | `v`, stored as the packet's priority | `v` is outside 0 to 4294967295 | a known `v` is outside it |
+| [`skb:mark(v)`](09-luaebpf-by-example.md#the-context) | `v`, stored as the packet's mark | `v` is outside 0 to `U32_MAX` | a known `v` is outside it |
+| [`skb:priority(v)`](09-luaebpf-by-example.md#the-context) | `v`, stored as the packet's priority | `v` is outside 0 to `U32_MAX` | a known `v` is outside it |
 | [`m[k]`](09-luaebpf-by-example.md#maps) | the value, or nil | `k` does not fit the key's spec | a known `k` does not fit it; the value is used before `if v then` tests it |
 | [`m[k] = v`, `m[k] = nil`](09-luaebpf-by-example.md#maps) | the entry inserted or replaced, or deleted | the map refuses; `k` or `v` does not fit its spec | a known `k` or `v` does not fit it |
 | [`v.field`, `v` a struct value](09-luaebpf-by-example.md#maps) | the field, or the bitfield taken out of its load | never | the field does not exist; a write |

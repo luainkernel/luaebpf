@@ -715,7 +715,7 @@ bytes past the head.
  20  r2 = *(u64 *)(r10 -48)        class
  21  r5 = r2
  22  r5 >>= 32
- 23  if r5 != 0 goto 65            outside 0 to 4294967295: stops
+ 23  if r5 != 0 goto 65            outside 0 to U32_MAX: stops
  24  r1 = *(u64 *)(r10 -40)
  25  *(u32 *)(r1 +32) = r2         __sk_buff.priority
  26  r1 = *(u64 *)(r10 -40)

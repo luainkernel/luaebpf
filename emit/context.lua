@@ -63,7 +63,7 @@ context.contextlen = contextlen
 local function contextstore(f, pc, ins, state, field)
 	local value = state[ins.a + 2]
 	if not frame.isinteger(value) then
-		frame.refuse(f, pc, "'%s' takes a number, not a %s", field.name, frame.typename(value))
+		frame.refusetype(f, pc, field.name, "a number", value)
 	end
 	local src = frame.getreg(f, pc, state, ins.a + 2, insn.reg.R2)
 	local bits = field.size * BYTE

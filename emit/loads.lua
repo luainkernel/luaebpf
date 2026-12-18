@@ -17,14 +17,14 @@ local context = require("luaebpf.emit.context")
 local packet  = require("luaebpf.emit.packet")
 local map     = require("luaebpf.emit.map")
 local runtime = require("luaebpf.emit.runtime")
+local method  = require("luaebpf.emit.method")
 
 local CTX    <const> = context.CTX
 local MAYBE  <const> = map.MAYBE
-local METHOD <const> = frame.type("method")
 local PACKET <const> = packet.PACKET
 local RECORD <const> = map.RECORD
 
-local loads = {METHOD = METHOD}
+local loads = {}
 
 local function moveslot(f, state, a, b)
 	local value = state[b]
@@ -220,7 +220,7 @@ function loads.SELF(f, pc, ins, state)
 		frame.refuse(f, pc, "a method call cannot be compiled")
 	end
 	moveslot(f, state, ins.a + 1, ins.b)
-	state[ins.a] = {t = METHOD, name = tostring(frame.constant(f, pc, ins.c)), recv = recv}
+	state[ins.a] = method.new(recv, tostring(frame.constant(f, pc, ins.c)))
 end
 
 function loads.LEN(f, pc, ins, state)

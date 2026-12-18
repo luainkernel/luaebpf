@@ -178,10 +178,10 @@ local function view(f, pc, ins, state, callee)
 	end
 	local data, at = state[ins.a + 2], state[ins.a + 3]
 	if data == nil or data.t ~= PACKET then
-		frame.refuse(f, pc, "'view' takes the packet, not a %s", frame.typename(data))
+		frame.refusetype(f, pc, "view", "the packet", data)
 	end
 	if not frame.isinteger(at) then
-		frame.refuse(f, pc, "'view' takes an offset, not a %s", frame.typename(at))
+		frame.refusetype(f, pc, "view", "an offset", at)
 	end
 	frame.setreg(f, ins.a, frame.fetch(f, ins.a + 3, insn.reg.R1))
 	state[ins.a] = {t = VIEW, codec = callee.recv.k}
@@ -200,7 +200,7 @@ local function accessor(f, pc, ins, state, callee)
 	end
 	local at = state[ins.a + 2]
 	if not frame.isinteger(at) then
-		frame.refuse(f, pc, "'%s' takes a number, not a %s", callee.name, frame.typename(at))
+		frame.refusetype(f, pc, callee.name, "a number", at)
 	end
 	packetread(f, pc, ins, state, access, callee.name)
 end

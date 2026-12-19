@@ -721,7 +721,8 @@ compiler's release names, or of a later one.
 ```
 
 A program file, `<name>.bpf.lua`, may declare several programs. Each is named by the `name` its
-constructor takes, or after the file, and `lunatik run --dev` attaches every one of them, as
+constructor takes, or after the file, and `lunatik run --dev` attaches every one of them, the TC
+programs of a hook one after the other on its tcx chain in the order the file declares them, as
 [Compiled programs](https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#compiled-programs) describes.
 
 `lunatik bpf` compiles for the kernel `lunatik.config` names, which `make` writes from the kernel

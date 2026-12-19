@@ -9,16 +9,13 @@
 -- through a flag in the caller's frame.
 -- @module luaebpf.emit.call
 
-local insn    = require("luaebpf.insn")
-local frame   = require("luaebpf.emit.frame")
-local loads   = require("luaebpf.emit.loads")
-local packet  = require("luaebpf.emit.packet")
-local runtime = require("luaebpf.emit.runtime")
+local insn   = require("luaebpf.insn")
+local frame  = require("luaebpf.emit.frame")
+local packet = require("luaebpf.emit.packet")
 
 local ABORTED <const> = frame.ABORTED
 local BOOL    <const> = frame.BOOL
 local INT     <const> = frame.INT
-local METHOD  <const> = loads.METHOD
 local NIL     <const> = frame.NIL
 local PACKET  <const> = packet.PACKET
 
@@ -161,13 +158,8 @@ function call.CALL(f, pc, ins, state)
 	if ins.b == 0 or ins.c == 0 then
 		frame.refuse(f, pc, "a call with a variable number of values cannot be compiled")
 	end
-	if callee ~= nil and callee.t == METHOD then
-		packet.method(f, pc, ins, state, callee)
-	elseif callee ~= nil and runtime.isproxy(callee.k) then
-		runtime.call(f, pc, ins, state, callee)
-	else
-		subprogram(f, pc, ins, state, callee)
-	end
+	local lower = frame.handler(callee, "CALL") or subprogram
+	lower(f, pc, ins, state, callee)
 	filled(f, pc, ins, state)
 end
 

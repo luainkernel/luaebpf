@@ -171,7 +171,15 @@ read through their proxy; a table, a function or a string the body computed, and
 on a proxy reads, are values only the compiler holds. Each type is a bit the module that makes it
 declares, through `frame.type`, with the classes `frame.lua`'s checks read: `word`, a value the
 kernel holds as a word, `proxy`, a pointer read through its proxy, and `untested`, a word the
-program must test before the kernel reads it.
+program must test before the kernel reads it, and with what a value of it does under each opcode
+that reads one: a field of it, a field written into it, an index into it, a method read off it and
+the call of that method, its length and a call of it. The opcode looks the handler up by the
+value's type, `frame.handler`, and does its own, a read of a table the body holds or a refusal,
+with a value whose type declares none, which a register several types joined in is. A value of
+one type may read in more than one way: a table the body holds is a compile-time value whether it
+is a map, a struct codec or a runtime, and a lookup a map value whether its map holds a struct, so
+the module that reads it declares a kind of the type, `frame.kind`, a test of the value and the
+handlers it reads by, while the name a refusal gives the value and the join read the type alone.
 
 `emit/init.lua` walks a function's bytecode carrying an abstract state, the type of each register
 and the value the compiler holds for it, if any. Each edge leaves its state at the instruction it
@@ -314,9 +322,9 @@ what `frame.lua` holds:
 * `packet.lua`: the context proxy and the packet proxy read through it. A method of the context
   reads the field its constructor maps it to, after storing there the value a setter is called
   with, and `#skb` reads `len`; a read of the packet is held to its bounds or, on TC, made through
-  `bpf_skb_load_bytes`, and the module holds the packet's length and the dispatch of a method called
-  on either proxy. The context's `packet` method gives the packet, and a read of the packet reads
-  the context struct, so the two proxies are one module.
+  `bpf_skb_load_bytes`, and the module holds the packet's length and what a method called on either
+  proxy, or on a codec, lowers to. The context's `packet` method gives the packet, and a read of the
+  packet reads the context struct, so the two proxies are one module.
 * `map.lua`: a lookup, an update and a delete through the kernel's helpers, the test that narrows
   a lookup, and the value or the struct field a lookup found.
 * `runtime.lua`: the `run` method of a runtime, which `SELF` hands it, a call into the kernel Lua

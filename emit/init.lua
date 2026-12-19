@@ -16,7 +16,9 @@
 -- numeric `for` jumps backwards; the code of the last walk is what is kept.
 --
 -- Each instruction is lowered by the module beside this one whose member carries its opcode's
--- name, over what `luaebpf.emit.frame` holds.
+-- name, over what `luaebpf.emit.frame` holds. An opcode that reads a value, a field of it, a method off
+-- it, a call or the length of it, runs the handler the value's type declares for it
+-- (`luaebpf.emit.frame.handler`), and does its own only with a value whose type declares none.
 -- @module luaebpf.emit
 
 local config     = require("lunatik.config")

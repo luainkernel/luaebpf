@@ -9,19 +9,23 @@
 -- field out at, and a setter stores there first; the packet's reads are those the kernel's data object
 -- publishes, each held to the packet's bounds or copied out of the packet by the call the context
 -- names, its length, the view of a struct a codec lays out over it, read a field at a time by the same
--- reads, and the dispatch of a method called on either proxy or on a codec.
+-- reads, and what a method called on either proxy or on a codec lowers to.
 -- @module luaebpf.emit.packet
 
 local insn    = require("luaebpf.insn")
 local vmlinux = require("bpf.vmlinux")
 local frame   = require("luaebpf.emit.frame")
 
+-- what each opcode that reads a value does, of the context, of the packet, of a view and of a struct
+-- codec the body holds, declared in place below
+local contextreads, packetreads, viewreads, codecreads = {}, {}, {}, {}
+
 local BYTE   <const> = frame.BYTE
-local CTX    <const> = frame.type("context", "proxy")
+local CTX    <const> = frame.type("context", "proxy", contextreads)
 local INT    <const> = frame.INT
-local PACKET <const> = frame.type("packet", "proxy")
+local PACKET <const> = frame.type("packet", "proxy", packetreads)
 local VALUE  <const> = frame.VALUE
-local VIEW   <const> = frame.type("view", "proxy")
+local VIEW   <const> = frame.type("view", "proxy", viewreads)
 
 -- MAX_PACKET_OFF: the verifier refuses arithmetic between a packet pointer and a register whose
 -- range it does not know, and find_good_pkt_pointers leaves a pointer no range at all once the
@@ -55,7 +59,7 @@ local VIEWARGS <const> = 3
 -- a setter is called with the receiver and the value, both of which OP_CALL counts
 local VALUEARGS <const> = 2
 
-local packet = {CTX = CTX, PACKET = PACKET, VIEW = VIEW}
+local packet = {CTX = CTX, PACKET = PACKET}
 
 -- the kernel's own layout of the context struct, from its BTF, read once per program
 local function layout(f)
@@ -78,7 +82,14 @@ local function contextfield(f, pc, key)
 	end
 	frame.refuse(f, pc, "the context has no field '%s'", key)
 end
-packet.contextfield = contextfield
+
+function contextreads.GETFIELD(f, pc, _, _, _, key)
+	contextfield(f, pc, key)
+end
+
+function contextreads.SETFIELD(f, pc, ins)
+	contextfield(f, pc, tostring(frame.constant(f, pc, ins.b)))
+end
 
 -- every field a context proxy exposes is an unsigned word, so the load needs no extension
 local function contextload(f, state, a, ctx, field)
@@ -94,7 +105,7 @@ local function contextlen(f, pc, ins, state)
 	end
 	contextload(f, state, ins.a, ins.b, layout(f)[length])
 end
-packet.contextlen = contextlen
+contextreads.LEN = contextlen
 
 -- the value a setter is called with, held to its field as the kernel's own setter holds it: one
 -- the compiler holds is refused at its line
@@ -213,7 +224,7 @@ local function packetlen(f, pc, ins, state)
 	frame.setreg(f, ins.a, span(f, frame.fetch(f, ins.b, insn.reg.R3)))
 	state[ins.a] = {t = INT}
 end
-packet.packetlen = packetlen
+packetreads.LEN = packetlen
 
 -- a method that takes a layer is called with the receiver and the layer, both of which OP_CALL counts
 local LAYERARGS <const> = 2
@@ -230,7 +241,7 @@ local function contextpacket(f, pc, ins, state, name)
 	state[ins.a] = {t = PACKET, name = name}
 end
 
-local function contextmethod(f, pc, ins, state, callee)
+function contextreads.method(f, pc, ins, state, callee)
 	if callee.name == f.unit.context.packet.method then
 		return contextpacket(f, pc, ins, state, callee.name)
 	end
@@ -240,13 +251,13 @@ end
 -- whether a value the body holds is a struct codec, whose view a compiled function makes
 local function iscodec(value)
 	local codec = value.k
-	return value.t == frame.OTHER and type(codec) == "table" and codec.layout ~= nil and codec.view ~= nil
+	return type(codec) == "table" and codec.layout ~= nil and codec.view ~= nil
 end
-packet.iscodec = iscodec
+frame.kind(frame.OTHER, iscodec, codecreads)
 
 -- a view of the struct a codec lays out, from an offset into the packet: its register holds the
 -- offset, and its state the codec, whose layout a field is read at
-local function view(f, pc, ins, state, callee)
+function codecreads.method(f, pc, ins, state, callee)
 	if callee.name ~= "view" then
 		frame.refuse(f, pc, "a codec's '%s' cannot be called in a compiled function", callee.name)
 	end
@@ -264,12 +275,17 @@ local function view(f, pc, ins, state, callee)
 	state[ins.a] = {t = VIEW, codec = callee.recv.k}
 end
 
+-- the refusal of a method its receiver does not have
+local function nomethod(f, pc, _, _, callee)
+	frame.refuse(f, pc, "the %s has no method '%s'", frame.typename(callee.recv), callee.name)
+end
+packet.nomethod = nomethod
+
 -- a read the kernel's data object publishes, called on the packet
-local function accessor(f, pc, ins, state, callee)
-	local recv = callee.recv
-	local access = recv.t == PACKET and accessors[callee.name]
-	if not access then
-		frame.refuse(f, pc, "the %s has no method '%s'", frame.typename(recv), callee.name)
+function packetreads.method(f, pc, ins, state, callee)
+	local access = accessors[callee.name]
+	if access == nil then
+		return nomethod(f, pc, ins, state, callee)
 	end
 	-- getreg takes any word, so an unchecked offset reads where the interpreter would raise
 	if ins.b - 1 < ACCESSARGS then
@@ -281,18 +297,6 @@ local function accessor(f, pc, ins, state, callee)
 	end
 	packetread(f, pc, ins, state, access, callee.name)
 end
-
-local function method(f, pc, ins, state, callee)
-	local recv = callee.recv
-	if recv.t == CTX then
-		return contextmethod(f, pc, ins, state, callee)
-	end
-	if iscodec(recv) then
-		return view(f, pc, ins, state, callee)
-	end
-	accessor(f, pc, ins, state, callee)
-end
-packet.method = method
 
 -- the field or the bitfield a codec's layout names key, or nil
 local function fieldof(codec, key)
@@ -336,7 +340,7 @@ local function viewfield(f, pc, ins, state, value, key)
 	packetload(f, pc, holder(f, pc, state), ins.b, field.offset, field, string.format("field '%s'", key))
 	frame.decode(f, state, ins.a, field, key)
 end
-packet.viewfield = viewfield
+viewreads.GETFIELD = viewfield
 
 return packet
 

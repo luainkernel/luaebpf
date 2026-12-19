@@ -135,7 +135,11 @@ function runreads.CALL(f, pc, ins, state, callee)
 	end
 end
 
--- whether a register holds what a call answered, alone or joined with another type
+---
+-- Whether a register holds what a call into the runtime answered, alone or joined with another type.
+-- @function luaebpf.emit.runtime.answers
+-- @tparam[opt] table value the value in the abstract state
+-- @treturn boolean
 function runtime.answers(value)
 	return value ~= nil and (value.t & ANSWER) ~= 0
 end
@@ -145,8 +149,18 @@ local function number(_, _, state, i, value)
 	state[i] = {t = frame.INT, name = value.name}
 end
 
--- 'if v then' and 'v == nil' compare the answer with the kfunc's -1; taken is whether the opcode's
--- jump is the arm that found a number
+---
+-- Narrows the answer of a call into the runtime where the program tests it: `if v then` and `v == nil`
+-- compare it with the kfunc's -1.
+-- @function luaebpf.emit.runtime.test
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam table ins the instruction, as `luaebpf.proto` decodes it
+-- @tparam table state the abstract state, a value per Lua register
+-- @tparam boolean taken whether the opcode's jump is the arm that found a number
+-- @treturn boolean `false`, the state carried
+-- @raise `<chunk>:<line>: '<name>' joined another value here, whose nil is 0 and not -1; test it before
+--   the paths join`, and what `luaebpf.emit.frame.narrow` raises
 function runtime.test(f, pc, ins, state, taken)
 	local value = state[ins.a]
 	if value.t ~= ANSWER then

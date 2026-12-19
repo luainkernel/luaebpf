@@ -233,7 +233,8 @@ $ sudo lunatik bpf --errors protocols
 ```
 
 The count takes every stop, those the rate limit keeps out of the trace ring among them, on every
-CPU, and lasts while the script runs: each run starts it at zero, and `lunatik stop` takes it down
+CPU, and lasts while the script runs: each run starts it at zero, as a replacement of its object
+does, and `lunatik stop` takes it down
 with the program. The trace ring says when a stop happened and on which CPU, and laps; the count
 says how many there were. The object keeps the counts in a map of its own, `luaebpf_errors`, an
 entry per place and CPU, which `lunatik run` pins beside the maps the file declares, at

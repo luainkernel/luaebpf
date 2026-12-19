@@ -22,7 +22,10 @@ local proto    = require("luaebpf.proto")
 local map_type = proto.script("linux.bpf").map_type
 
 -- the map types a program file may declare, under the name of the constructor that declares them
-local kinds = {hash = map_type.HASH, array = map_type.ARRAY, lru_hash = map_type.LRU_HASH}
+local kinds = {hash = map_type.HASH, array = map_type.ARRAY, lru_hash = map_type.LRU_HASH,
+	percpu_hash = map_type.PERCPU_HASH, percpu_array = map_type.PERCPU_ARRAY}
+-- the kinds whose maps array_map_alloc_check creates, keyed by INDEX bytes alone
+local indexed = {array = true, percpu_array = true}
 
 local MAXENTRIES <const> = 0xffffffff -- max_entries is a __u32
 local INDEX      <const> = 4          -- array_map_alloc_check refuses any other key_size
@@ -123,7 +126,7 @@ local function readable(spec, key, value)
 end
 
 local function sized(kind, key, entries)
-	if kind == "array" and key.size ~= INDEX then
+	if indexed[kind] and key.size ~= INDEX then
 		error(("an array map is keyed by %d bytes, not %d"):format(INDEX, key.size), CHECK)
 	end
 	if entries < 1 or entries > MAXENTRIES then
@@ -142,6 +145,12 @@ local function declare(kind, name, spec)
 		error(("'%s' is declared twice"):format(name), CALLER)
 	end
 	return declared
+end
+
+for kind in pairs(kinds) do
+	map[kind] = function(name, spec)
+		return declare(kind, name, spec)
+	end
 end
 
 ---
@@ -166,6 +175,17 @@ end
 -- the layout's names, and a bitfield, `v.ihl`, as the codec's view reads it; an index into it is
 -- refused, and so is a field wider than a byte on a kernel without efficient unaligned access, as a
 -- packet read is.
+--
+-- A per-CPU map, `percpu_hash` or `percpu_array`, holds a value for each CPU under one key. In a
+-- compiled function `m[k]` gives the running CPU's own value and `m[k] = v` writes it alone; a key a
+-- `percpu_hash` does not hold is inserted with `v` on that CPU and 0 on every other. `m[k] = nil`
+-- deletes the key from every CPU of a `percpu_hash`, and stops the program on a `percpu_array`, as on
+-- an array. A program counts with no add lost, `m[k] = (m[k] or 0) + 1`, since XDP and TC run with
+-- bottom halves off and no other run of the program reaches that CPU's value between the lookup and
+-- the update; on a `PREEMPT_RT` kernel from v6.18 without `PREEMPT_RT_NEEDS_BH_LOCK`, its default,
+-- two runs on one CPU may interleave there and lose an add. Whoever reads the count sums each CPU's
+-- value, as `bpftool map lookup` prints them; the kernel's `bpf.map` has no constructor of either
+-- name.
 -- @section declare
 
 ---
@@ -180,9 +200,6 @@ end
 --   map is read in the kernel's byte order, not '<spec>'`, `a map reads 1, 2, 4 or 8 bytes at a
 --   time, not <n>`, `a map holds between 1 and 4294967295 entries, not <n>`, `'<name>' is
 --   declared twice`, or `'luaebpf_errors' is the map a program's errors are counted in`
-function map.hash(name, spec)
-	return declare("hash", name, spec)
-end
 
 ---
 -- Declares an array map in a program file, whose keys are its `u32` indices.
@@ -191,9 +208,6 @@ end
 -- @tparam table spec `{key, value, entries}`, as `hash` takes, the key four bytes wide
 -- @treturn table the declared map
 -- @raise as `hash` raises, plus `an array map is keyed by 4 bytes, not <n>`
-function map.array(name, spec)
-	return declare("array", name, spec)
-end
 
 ---
 -- Declares an LRU hash map in a program file.
@@ -202,9 +216,22 @@ end
 -- @tparam table spec `{key, value, entries}`, as `hash` takes
 -- @treturn table the declared map
 -- @raise as `hash` raises
-function map.lru_hash(name, spec)
-	return declare("lru_hash", name, spec)
-end
+
+---
+-- Declares a per-CPU hash map in a program file, a value for each CPU under one key.
+-- @function bpf.map.percpu_hash
+-- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam table spec `{key, value, entries}`, as `hash` takes
+-- @treturn table the declared map
+-- @raise as `hash` raises
+
+---
+-- Declares a per-CPU array map in a program file, a value for each CPU under each `u32` index.
+-- @function bpf.map.percpu_array
+-- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam table spec `{key, value, entries}`, as `hash` takes, the key four bytes wide
+-- @treturn table the declared map
+-- @raise as `array` raises
 
 return map
 

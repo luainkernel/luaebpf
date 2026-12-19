@@ -5,10 +5,10 @@
 
 ---
 -- What every lowering shares: the declaration of a type a Lua register may hold, and the four
--- `resolve` gives, the words each frame reserves, the abstract state the walk carries along each
--- edge, where a Lua register lives, the loops whose iterator a jump out of them destroys, the
--- jumps, and the way out of a check that stops the program, which counts the stop at its place and
--- logs the error Lua raises there.
+-- `resolve` gives, the words each frame reserves and those a lowering holds, the abstract state the
+-- walk carries along each edge, where a Lua register lives, the loops whose iterator a jump out of
+-- them destroys, the jumps, and the way out of a check that stops the program, which counts the stop
+-- at its place and logs the error Lua raises there.
 -- @module luaebpf.emit.frame
 
 local insn  = require("luaebpf.insn")
@@ -231,26 +231,63 @@ frame.aligned = aligned
 
 --- @section the abstract state
 
--- the join of two abstract values: the types of both, the compile-time value only where every
--- path agrees on it, the map a lookup came from where the other path agrees on it or is nil, and the
--- codec a view reads with where every path agrees on it
-local function join(a, b)
+-- whether every field of a map key one set names, the other names with the same value
+local function subset(a, b)
+	for name, value in pairs(a) do
+		if b[name] ~= value then
+			return false
+		end
+	end
+	return true
+end
+
+-- whether two sets of a map key's fields name the same fields with the same values
+local function samefields(a, b)
 	if a == nil or b == nil then
-		return a or b
+		return a == b
 	end
-	if a.t == b.t and a.k == b.k and a.map == b.map and a.codec == b.codec then
-		return a
-	end
-	local map = a.map == b.map and a.map or a.t == NIL and b.map or b.t == NIL and a.map or nil
-	return {t = a.t | b.t, k = a.k == b.k and a.k or nil, name = a.name == b.name and a.name or nil,
-		map = map, codec = a.codec == b.codec and a.codec or nil}
+	return subset(a, b) and subset(b, a)
 end
 
 local function same(a, b)
 	if a == nil or b == nil then
 		return a == b
 	end
-	return a.t == b.t and a.k == b.k and a.map == b.map and a.codec == b.codec
+	return a.t == b.t and a.k == b.k and a.map == b.map and a.codec == b.codec and a.site == b.site
+		and samefields(a.given, b.given)
+end
+
+-- the fields of a map key every path gave, each with the value the compiler holds where every path
+-- agrees on it, and true where it does not
+local function meet(a, b)
+	if a == nil or b == nil then
+		return nil
+	end
+	local given = {}
+	for name, value in pairs(a) do
+		if b[name] ~= nil then
+			given[name] = b[name] == value and value or true
+		end
+	end
+	return given
+end
+
+-- the join of two abstract values: the types of both, the compile-time value only where every
+-- path agrees on it, the map a lookup came from where the other path agrees on it or is nil, the
+-- codec a view reads with, and the constructor a map key comes from, where every path agrees on it,
+-- and the fields of that key every path gave
+local function join(a, b)
+	if a == nil or b == nil then
+		return a or b
+	end
+	if same(a, b) then
+		return a
+	end
+	local map = a.map == b.map and a.map or a.t == NIL and b.map or b.t == NIL and a.map or nil
+	local site = a.site == b.site and a.site or nil
+	return {t = a.t | b.t, k = a.k == b.k and a.k or nil, name = a.name == b.name and a.name or nil,
+		map = map, codec = a.codec == b.codec and a.codec or nil, site = site,
+		given = site ~= nil and meet(a.given, b.given) or nil}
 end
 
 ---
@@ -304,14 +341,19 @@ local function offset(i)
 	return -SLOT * (i - NREGS + 1 + RESERVED)
 end
 
+-- the words above those the lowerings hold: the ones every frame reserves and the Lua registers that spill
+local function above(f)
+	return math.max(f.proto.maxstacksize - NREGS, 0) + RESERVED
+end
+
 ---
--- The bytes a frame holds: the words it reserves, the Lua registers that spill below them, and the
--- iterator of each loop the code being emitted is in.
+-- The bytes a frame holds: the words it reserves, the Lua registers that spill below them, the words
+-- its lowerings hold, and the iterator of each loop the code being emitted is in.
 -- @function luaebpf.emit.frame.depth
 -- @tparam table f the frame of the function being lowered
 -- @treturn integer
 local function depth(f)
-	return (math.max(f.proto.maxstacksize - NREGS, 0) + RESERVED + #f.loops) * SLOT
+	return (above(f) + f.holds + #f.loops) * SLOT
 end
 frame.depth = depth
 
@@ -329,6 +371,30 @@ local function stack(f, pc, bytes)
 	end
 end
 frame.stack = stack
+
+---
+-- The word of the frame a lowering keeps a value in from one instruction to another, one per `owner`:
+-- below the Lua registers that spill and above the iterators of the loops, at the same offset at every
+-- walk. The frame takes a word where `owner` first asks for one, which walks the function again, since
+-- the code of a walk that deepened the frame laid out its loops above that word.
+-- @function luaebpf.emit.frame.hold
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @param owner what the word is kept for, a string the same at every walk
+-- @treturn integer the offset of the word from the frame pointer
+-- @raise what `stack` raises, where the word takes the frame past what eBPF allows
+local function hold(f, pc, owner)
+	local word = f.held[owner]
+	if word == nil then
+		f.holds = f.holds + 1
+		word = f.holds
+		f.held[owner] = word
+		f.changed = true
+		stack(f, pc, depth(f))
+	end
+	return -SLOT * (above(f) + word)
+end
+frame.hold = hold
 
 ---
 -- The word a Lua register holds, whatever its type: the eBPF register it lives in, or `scratch`, loaded

@@ -10,7 +10,6 @@
 -- @module luaebpf.emit.loads
 
 local insn    = require("luaebpf.insn")
-local maps    = require("luaebpf.maps")
 local proto   = require("luaebpf.proto")
 local frame   = require("luaebpf.emit.frame")
 local context = require("luaebpf.emit.context")
@@ -115,7 +114,7 @@ end
 function loads.GETTABUP(f, pc, ins, state)
 	local env, upname = upvalue(f, pc, ins.b)
 	local key = tostring(frame.constant(f, pc, ins.c))
-	if maps.declares(env) then
+	if map.keyed(f, pc, {k = env}) then
 		map.mapnumber(f, pc, "key")
 	end
 	local value = lookup(f, pc, {k = env}, key, upname)
@@ -138,7 +137,7 @@ function loads.GETFIELD(f, pc, ins, state)
 	if container ~= nil and container.t == packet.VIEW then
 		return packet.viewfield(f, pc, ins, state, container, key)
 	end
-	if container ~= nil and maps.declares(container.k) then
+	if map.keyed(f, pc, container) then
 		map.mapnumber(f, pc, "key")
 	end
 	local name = container ~= nil and container.name or "a table"
@@ -160,7 +159,7 @@ end
 -- a global is a field of the _ENV upvalue, and so is any other upvalue table's
 function loads.SETTABUP(f, pc, ins, _)
 	local env, upname = upvalue(f, pc, ins.a)
-	if maps.declares(env) then
+	if map.keyed(f, pc, {k = env}) then
 		map.mapnumber(f, pc, "key")
 	end
 	frame.refuse(f, pc, upname == "_ENV" and "a global cannot be assigned in a compiled function"
@@ -182,10 +181,11 @@ end
 function loads.GETI(f, pc, ins, state)
 	local container = state[ins.b]
 	indexable(f, pc, container)
-	if container ~= nil and maps.declares(container.k) then
-		map.packable(f, pc, container.k.key, "key", ins.c)
+	local target = map.keyed(f, pc, container)
+	if target ~= nil then
+		map.packable(f, pc, target.key, "key", ins.c)
 		f.code:set(insn.reg.R3, ins.c)
-		return map.maplookup(f, ins, state, container.k, insn.reg.R3)
+		return map.maplookup(f, ins, state, target, insn.reg.R3)
 	end
 	local name = container ~= nil and container.name or "a table"
 	frame.resolve(f, pc, state, ins.a, lookup(f, pc, container, ins.c, name))
@@ -195,8 +195,9 @@ function loads.GETTABLE(f, pc, ins, state)
 	local key = state[ins.c]
 	local container = state[ins.b]
 	indexable(f, pc, container)
-	if container ~= nil and maps.declares(container.k) then
-		return map.mapread(f, pc, ins, state, container.k)
+	local target = map.keyed(f, pc, container)
+	if target ~= nil then
+		return map.mapread(f, pc, ins, state, target)
 	end
 	local name = container ~= nil and container.name or "a table"
 	if key == nil or key.k == nil then
@@ -215,6 +216,9 @@ function loads.SELF(f, pc, ins, state)
 	local recv = state[ins.b]
 	if recv ~= nil and runtime.isproxy(recv.k) then
 		return runtime.self(f, pc, ins, state)
+	end
+	if recv ~= nil and map.isqueue(recv.k) then
+		return map.queueself(f, pc, ins, state)
 	end
 	if not receiver(recv) then
 		frame.refuse(f, pc, "a method call cannot be compiled")

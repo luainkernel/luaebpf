@@ -5,13 +5,14 @@
 
 ---
 -- The returns, CALL and the invocation of a subprogram: a call is a method of a proxy, a call into the
--- kernel Lua runtime, or a BPF-to-BPF call to a Lua function the file declares, whose abort comes back
--- through a flag in the caller's frame.
+-- kernel Lua runtime, a push to a queue, or a BPF-to-BPF call to a Lua function the file declares,
+-- whose abort comes back through a flag in the caller's frame.
 -- @module luaebpf.emit.call
 
 local insn    = require("luaebpf.insn")
 local frame   = require("luaebpf.emit.frame")
 local loads   = require("luaebpf.emit.loads")
+local map     = require("luaebpf.emit.map")
 local packet  = require("luaebpf.emit.packet")
 local runtime = require("luaebpf.emit.runtime")
 
@@ -165,6 +166,8 @@ function call.CALL(f, pc, ins, state)
 		packet.method(f, pc, ins, state, callee)
 	elseif callee ~= nil and runtime.isproxy(callee.k) then
 		runtime.call(f, pc, ins, state, callee)
+	elseif callee ~= nil and callee.t == map.PUSH then
+		map.queuepush(f, pc, ins, state, callee)
 	else
 		subprogram(f, pc, ins, state, callee)
 	end

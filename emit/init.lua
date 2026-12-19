@@ -23,7 +23,7 @@ local config     = require("lunatik.config")
 local insn       = require("luaebpf.insn")
 local proto      = require("luaebpf.proto")
 local frame      = require("luaebpf.emit.frame")
-local context    = require("luaebpf.emit.context")
+local packet     = require("luaebpf.emit.packet")
 local loads      = require("luaebpf.emit.loads")
 local arithmetic = require("luaebpf.emit.arithmetic")
 local branch     = require("luaebpf.emit.branch")
@@ -35,7 +35,7 @@ local NAMELEN  <const> = 15  -- BPF_OBJ_NAME_LEN - 1
 local MAYGOTO  <const> = 6 << 16 | 9 << 8 -- KERNEL_VERSION(6, 9, 0): v6.9 and later take may_goto
 
 local CALLER   <const> = frame.CALLER
-local CTX      <const> = context.CTX
+local CTX      <const> = packet.CTX
 
 local opnames = {}
 for name, op in pairs(proto.opcodes) do

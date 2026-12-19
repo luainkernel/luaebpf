@@ -4,17 +4,20 @@
 --
 
 ---
--- The packet proxy: the reads the kernel's data object publishes, each held to the packet's bounds
--- or copied out of the packet by the call the context names, its length, the view of a struct a codec
--- lays out over it, read a field at a time by the same reads, and the dispatch of a method called on
--- either proxy or on a codec.
+-- The context proxy and the packet proxy read through it: a method of the context reads the field of
+-- the context struct its program's constructor maps it to, at the offset the kernel's BTF lays that
+-- field out at, and a setter stores there first; the packet's reads are those the kernel's data object
+-- publishes, each held to the packet's bounds or copied out of the packet by the call the context
+-- names, its length, the view of a struct a codec lays out over it, read a field at a time by the same
+-- reads, and the dispatch of a method called on either proxy or on a codec.
 -- @module luaebpf.emit.packet
 
 local insn    = require("luaebpf.insn")
+local vmlinux = require("bpf.vmlinux")
 local frame   = require("luaebpf.emit.frame")
-local context = require("luaebpf.emit.context")
 
-local CTX    <const> = context.CTX
+local BYTE   <const> = frame.BYTE
+local CTX    <const> = frame.type("context", "proxy")
 local INT    <const> = frame.INT
 local PACKET <const> = frame.type("packet", "proxy")
 local VALUE  <const> = frame.VALUE
@@ -49,11 +52,85 @@ local ACCESSARGS <const> = 2
 -- a view is made with the receiver, the packet and the offset, each of which OP_CALL counts
 local VIEWARGS <const> = 3
 
-local packet = {PACKET = PACKET, VIEW = VIEW}
+-- a setter is called with the receiver and the value, both of which OP_CALL counts
+local VALUEARGS <const> = 2
+
+local packet = {CTX = CTX, PACKET = PACKET, VIEW = VIEW}
+
+-- the kernel's own layout of the context struct, from its BTF, read once per program
+local function layout(f)
+	local unit = f.unit
+	if unit.layout == nil then
+		unit.layout = {}
+		for _, field in ipairs(vmlinux.layout(unit.context.struct).fields) do
+			unit.layout[field.name] = field
+		end
+	end
+	return unit.layout
+end
+
+-- the context is read through its methods, as the kernel's own objects are, so a name read or
+-- assigned on it is refused, and a packet bound is named for what it is
+local function contextfield(f, pc, key)
+	local packet = f.unit.context.packet
+	if key == packet.base or key == packet.limit then
+		frame.refuse(f, pc, "'%s' is a packet bound, not a number; '#' on the packet is its length", key)
+	end
+	frame.refuse(f, pc, "the context has no field '%s'", key)
+end
+packet.contextfield = contextfield
+
+-- every field a context proxy exposes is an unsigned word, so the load needs no extension
+local function contextload(f, state, a, ctx, field)
+	f.code:load(insn.reg.R2, frame.fetch(f, ctx, insn.reg.R1), field.offset, field.size)
+	frame.setreg(f, a, insn.reg.R2)
+	state[a] = {t = INT, name = field.name}
+end
+
+local function contextlen(f, pc, ins, state)
+	local length = f.unit.context.length
+	if length == nil then
+		frame.refuse(f, pc, "the context has no length; '#' on the packet is its length")
+	end
+	contextload(f, state, ins.a, ins.b, layout(f)[length])
+end
+packet.contextlen = contextlen
+
+-- the value a setter is called with, held to its field as the kernel's own setter holds it: one
+-- the compiler holds is refused at its line
+local function contextstore(f, pc, ins, state, field)
+	local value = state[ins.a + 2]
+	if not frame.isinteger(value) then
+		frame.refuse(f, pc, "'%s' takes a number, not a %s", field.name, frame.typename(value))
+	end
+	local src = frame.getreg(f, pc, state, ins.a + 2, insn.reg.R2)
+	local bits = field.size * BYTE
+	if value.k == nil then
+		frame.fitsunsigned(f, pc, src, field.size, "out of bounds")
+	elseif value.k >> bits ~= 0 then
+		frame.refuse(f, pc, "'%s' takes 0 to %d, not %d", field.name, (1 << bits) - 1, value.k)
+	end
+	f.code:store(frame.fetch(f, ins.a + 1, insn.reg.R1), field.offset, src, field.size)
+end
+
+-- a method reads the field its context maps it to, after storing there the value a setter is
+-- called with
+local function contextcall(f, pc, ins, state, name)
+	local context = f.unit.context
+	local member = context.methods[name]
+	if not member then
+		frame.refuse(f, pc, "the context has no method '%s'", name)
+	end
+	local field = layout(f)[member]
+	if context.writable[name] and ins.b > VALUEARGS then
+		contextstore(f, pc, ins, state, field)
+	end
+	contextload(f, state, ins.a, ins.a + 1, field)
+end
 
 -- data and data_end, which the kernel rewrites a four-byte context load of into a full pointer
 local function bounds(f)
-	local packet, fields = f.unit.context.packet, context.layout(f)
+	local packet, fields = f.unit.context.packet, layout(f)
 	return fields[packet.base], fields[packet.limit]
 end
 
@@ -131,7 +208,7 @@ end
 -- off the same bytes: the distance between the bounds, or the skb's own where a read copies them
 local function packetlen(f, pc, ins, state)
 	if f.unit.context.packet.loadbytes ~= nil then
-		return context.contextlen(f, pc, ins, state)
+		return contextlen(f, pc, ins, state)
 	end
 	frame.setreg(f, ins.a, span(f, frame.fetch(f, ins.b, insn.reg.R3)))
 	state[ins.a] = {t = INT}
@@ -157,7 +234,7 @@ local function contextmethod(f, pc, ins, state, callee)
 	if callee.name == f.unit.context.packet.method then
 		return contextpacket(f, pc, ins, state, callee.name)
 	end
-	context.contextcall(f, pc, ins, state, callee.name)
+	contextcall(f, pc, ins, state, callee.name)
 end
 
 -- whether a value the body holds is a struct codec, whose view a compiled function makes

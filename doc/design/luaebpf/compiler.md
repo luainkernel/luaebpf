@@ -291,7 +291,7 @@ what `frame.lua` holds:
 * `loads.lua`: `MOVE`, the `LOAD` opcodes, `GETUPVAL`, the table and field opcodes, `SELF` and
   `LEN`. A global or an upvalue resolves to the value the body left, a field of a table the
   compiler holds to that field's value, read when the function is compiled, and an index into a
-  map to the map's helpers; a field of the context or of a struct map value goes to `context.lua`
+  map to the map's helpers; a field of the context or of a struct map value goes to `packet.lua`
   or `map.lua`, and a method call on a proxy is read back by `CALL`.
 * `arithmetic.lua`: the arithmetic and bitwise opcodes and their forms with a constant, `UNM`,
   `BNOT` and `NOT`, with Lua's semantics over 64-bit integers. `MMBIN` and its kin, which the VM
@@ -311,10 +311,12 @@ what `frame.lua` holds:
   verdict is one of its type's actions: a boolean, or a value the compiler holds outside them, is
   refused, and a value the program computes is tested against the first and the last, two jumps to
   the abort tail. A subprogram's return is not a verdict.
-* `context.lua`: a method of the context reads the field its constructor maps it to, after storing
-  there the value a setter is called with, and `#skb` reads `len`.
-* `packet.lua`: the reads of the packet proxy, each held to the packet's bounds or, on TC, made
-  through `bpf_skb_load_bytes`, its length, and the dispatch of a method called on either proxy.
+* `packet.lua`: the context proxy and the packet proxy read through it. A method of the context
+  reads the field its constructor maps it to, after storing there the value a setter is called
+  with, and `#skb` reads `len`; a read of the packet is held to its bounds or, on TC, made through
+  `bpf_skb_load_bytes`, and the module holds the packet's length and the dispatch of a method called
+  on either proxy. The context's `packet` method gives the packet, and a read of the packet reads
+  the context struct, so the two proxies are one module.
 * `map.lua`: a lookup, an update and a delete through the kernel's helpers, the test that narrows
   a lookup, and the value or the struct field a lookup found.
 * `runtime.lua`: the `run` method of a runtime, which `SELF` hands it, a call into the kernel Lua

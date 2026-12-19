@@ -11,7 +11,7 @@
 
 local insn    = require("luaebpf.insn")
 local frame   = require("luaebpf.emit.frame")
-local context = require("luaebpf.emit.context")
+local packet  = require("luaebpf.emit.packet")
 
 local ANSWER <const> = frame.type("runtime answer", "word", "untested")
 local RUN    <const> = frame.type("runtime method")
@@ -77,7 +77,7 @@ local function placed(f, pc, state, callee)
 		frame.refuse(f, pc, "%s can only be called from the program's own function", frame.named(callee, "a runtime"))
 	end
 	local ctx = state[CTXREG]
-	if ctx == nil or ctx.t ~= context.CTX then
+	if ctx == nil or ctx.t ~= packet.CTX then
 		frame.refuse(f, pc, "a call into the runtime passes the context, which the program's parameter does not hold")
 	end
 end

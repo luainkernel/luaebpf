@@ -13,12 +13,11 @@ local insn    = require("luaebpf.insn")
 local maps    = require("luaebpf.maps")
 local proto   = require("luaebpf.proto")
 local frame   = require("luaebpf.emit.frame")
-local context = require("luaebpf.emit.context")
 local packet  = require("luaebpf.emit.packet")
 local map     = require("luaebpf.emit.map")
 local runtime = require("luaebpf.emit.runtime")
 
-local CTX    <const> = context.CTX
+local CTX    <const> = packet.CTX
 local MAYBE  <const> = map.MAYBE
 local METHOD <const> = frame.type("method")
 local PACKET <const> = packet.PACKET
@@ -130,7 +129,7 @@ function loads.GETFIELD(f, pc, ins, state)
 	local key = tostring(frame.constant(f, pc, ins.c))
 	local container = state[ins.b]
 	if container ~= nil and container.t == CTX then
-		return context.contextfield(f, pc, key)
+		return packet.contextfield(f, pc, key)
 	end
 	if isrecord(container) then
 		return map.mapfield(f, pc, ins, state, container, key)
@@ -148,7 +147,7 @@ end
 function loads.SETFIELD(f, pc, ins, state)
 	local container = state[ins.a]
 	if container ~= nil and container.t == CTX then
-		return context.contextfield(f, pc, tostring(frame.constant(f, pc, ins.b)))
+		return packet.contextfield(f, pc, tostring(frame.constant(f, pc, ins.b)))
 	end
 	if isrecord(container) then
 		frame.refuse(f, pc, "a struct map value is read-only in a compiled function")
@@ -226,7 +225,7 @@ end
 function loads.LEN(f, pc, ins, state)
 	local value = state[ins.b]
 	if value ~= nil and value.t == CTX then
-		return context.contextlen(f, pc, ins, state)
+		return packet.contextlen(f, pc, ins, state)
 	end
 	if value == nil or value.t ~= PACKET then
 		frame.refuse(f, pc, "'#' cannot be applied in a compiled function")

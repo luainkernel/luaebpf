@@ -33,6 +33,7 @@ local arithmetic = require("luaebpf.emit.arithmetic")
 local branch     = require("luaebpf.emit.branch")
 local forloop    = require("luaebpf.emit.forloop")
 local call       = require("luaebpf.emit.call")
+local map        = require("luaebpf.emit.map")
 
 local ROUNDS   <const> = 16
 local NAMELEN  <const> = 15  -- BPF_OBJ_NAME_LEN - 1
@@ -92,7 +93,6 @@ emit.counts = frame.counts
 
 local refusals = {
 	SETUPVAL = "an upvalue cannot be assigned in a compiled function",
-	NEWTABLE = "a table constructor cannot run in the kernel; build it in the file body",
 	SETLIST = "a table constructor cannot run in the kernel; build it in the file body",
 	CONCAT = "'..' cannot be applied in a compiled function",
 	CLOSE = "a to-be-closed variable cannot be compiled",
@@ -111,7 +111,7 @@ local refusals = {
 
 local handlers = {}
 for name, op in pairs(proto.opcodes) do
-	handlers[op] = loads[name] or arithmetic[name] or branch[name] or forloop[name] or call[name]
+	handlers[op] = loads[name] or arithmetic[name] or branch[name] or forloop[name] or call[name] or map[name]
 end
 
 local function walk(f)
@@ -180,6 +180,7 @@ end
 -- @tparam table f the frame: `fn`, `proto`, `chunk`, `params`, `default`, `isprogram`, `drop`
 -- @raise `<file>:<line>: <reason>` for every construct the subset refuses
 local function lower(f)
+	f.held, f.holds = {}, 0
 	frame.stack(f, 1, frame.depth(f))
 	if f.proto.isvararg then
 		frame.refuse(f, 1, "a vararg function cannot be compiled")

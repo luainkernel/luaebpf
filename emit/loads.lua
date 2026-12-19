@@ -21,6 +21,14 @@ local METHOD <const> = frame.type("method", methodreads)
 
 local loads = {}
 
+---
+-- Lua register `a` := Lua register `b`: the word where the kernel holds one, and the value in the
+-- state.
+-- @function luaebpf.emit.loads.moveslot
+-- @tparam table f the frame of the function being lowered
+-- @tparam table state the abstract state, a value per Lua register
+-- @tparam integer a the Lua register written
+-- @tparam integer b the Lua register read
 local function moveslot(f, state, a, b)
 	local value = state[b]
 	if value ~= nil and (value.t & (frame.classes.word | frame.classes.proxy)) ~= 0 then

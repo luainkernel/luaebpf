@@ -275,7 +275,16 @@ function codecreads.method(f, pc, ins, state, callee)
 	state[ins.a] = {t = VIEW, codec = callee.recv.k}
 end
 
--- the refusal of a method its receiver does not have
+---
+-- Refuses the call of a method its receiver does not have, the `method` handler of a receiver's type
+-- that declares none, as it is called.
+-- @function luaebpf.emit.packet.nomethod
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @param ins the `CALL`
+-- @param state the abstract state
+-- @tparam table callee the method, which carries its receiver as `recv`
+-- @raise `<chunk>:<line>: the <type> has no method '<name>'`
 local function nomethod(f, pc, _, _, callee)
 	frame.refuse(f, pc, "the %s has no method '%s'", frame.typename(callee.recv), callee.name)
 end

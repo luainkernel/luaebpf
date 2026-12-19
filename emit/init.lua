@@ -19,6 +19,8 @@
 -- name, over what `luaebpf.emit.frame` holds. An opcode that reads a value, a field of it, a method off
 -- it, a call or the length of it, runs the handler the value's type declares for it
 -- (`luaebpf.emit.frame.handler`), and does its own only with a value whose type declares none.
+-- A lowering is called as `lower(f, pc, ins, state)`, and answers `false` where it carried the state to
+-- the instructions that follow itself; its refusals are those `luaebpf.emit.frame.refuse` raises.
 -- @module luaebpf.emit
 
 local config     = require("lunatik.config")

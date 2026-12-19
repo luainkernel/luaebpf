@@ -223,8 +223,16 @@ function arithmetic.BNOT(f, pc, ins, state)
 	state[ins.a] = {t = INT}
 end
 
--- the truth of a register as Lua reads it: 0 is true, and only false and nil are not. nil when
--- the types leave it to a test at run time.
+---
+-- The truth of a register as Lua reads it: 0 is true, and only false and nil are not. `nil` where the
+-- types leave it to a test at run time.
+-- @function luaebpf.emit.arithmetic.truth
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam table state the abstract state, a value per Lua register
+-- @tparam integer i the Lua register
+-- @treturn boolean|nil
+-- @raise `<chunk>:<line>: a <type> has no truth value in a compiled function`
 local function truth(f, pc, state, i)
 	local value = state[i]
 	local mask = value ~= nil and value.t or 0

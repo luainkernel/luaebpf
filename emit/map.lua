@@ -243,8 +243,17 @@ local function mapvalue(f, pc, state, i, value)
 	frame.decode(f, state, i, spec, value.name)
 end
 
--- a lookup is narrowed where the program tests it, and the read goes on the branch that found
--- it good: the verifier refuses it anywhere else, and the other branch carries a nil
+---
+-- Narrows a lookup where the program tests it, and the read goes on the branch that found it good: the
+-- verifier refuses it anywhere else, and the other branch carries a nil.
+-- @function luaebpf.emit.map.testlookup
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam table ins the `TEST`
+-- @tparam table state the abstract state, a value per Lua register
+-- @treturn boolean `false`, the state carried
+-- @raise `<chunk>:<line>: a map value here comes from more than one map`, and what
+--   `luaebpf.emit.frame.narrow` raises
 local function testlookup(f, pc, ins, state)
 	return frame.narrow(f, pc, ins, state, NULL, ins.k, mapvalue)
 end

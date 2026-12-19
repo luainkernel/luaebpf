@@ -163,7 +163,14 @@ local function joinname(t)
 	return string.format("%s that may be %s", typenames[first], table.concat(others, " or "))
 end
 
-local function typename(value)
+---
+-- The name a refusal gives a value: the Lua type of one the compiler holds, its type's name, a join's
+-- as the type it holds first and what else it may be, nil last, so that a refusal never names it as
+-- one type, or `undefined value`.
+-- @function luaebpf.emit.frame.typename
+-- @tparam[opt] table value the value in the abstract state
+-- @treturn string
+function frame.typename(value)
 	if value == nil then
 		return "undefined value"
 	end
@@ -172,29 +179,47 @@ local function typename(value)
 	end
 	return typenames[value.t] or joinname(value.t)
 end
-frame.typename = typename
 
--- whether the type names one Lua type. A join widens a register to several, and the bits say
+---
+-- Whether a value's type names one Lua type. A join widens a register to several, and the bits say
 -- which for none of them: false, nil and the integer zero are one word.
-local function exact(value)
+-- @function luaebpf.emit.frame.exact
+-- @tparam[opt] table value the value in the abstract state
+-- @treturn boolean
+function frame.exact(value)
 	local mask = value ~= nil and value.t or 0
 	return mask ~= 0 and (mask & (mask - 1)) == 0
 end
-frame.exact = exact
 
 -- the chunk and the line a refusal names, and a stop logs, as Lua's own error spells them
 local function where(f, pc)
 	return string.format("%s:%d: ", f.chunk, f.proto.lines[pc] or f.proto.linedefined)
 end
 
+---
+-- Refuses a construct at its line, as Lua's own error spells one.
+-- @function luaebpf.emit.frame.refuse
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam string reason a format of `string.format`
+-- @param ... its arguments
+-- @raise `<chunk>:<line>: <reason>`, always
 local function refuse(f, pc, reason, ...)
 	error(where(f, pc) .. string.format(reason, ...), 0)
 end
 frame.refuse = refuse
 
--- the verifier of a kernel without efficient unaligned access refuses a read wider than a byte at
--- an offset it cannot prove aligned, and the compiler refuses every one there rather than prove
--- which it would take
+---
+-- Refuses a read wider than a byte where the kernel lacks efficient unaligned access: its verifier
+-- refuses such a read at an offset it cannot prove aligned, and the compiler refuses every one there
+-- rather than prove which it would take.
+-- @function luaebpf.emit.frame.aligned
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam string what the read, as the refusal names it
+-- @tparam integer size the bytes it reads
+-- @raise `<chunk>:<line>: <what> reads more than a byte, and this kernel lacks efficient unaligned
+--   access`
 local function aligned(f, pc, what, size)
 	if size > 1 and not f.unit.unaligned then
 		refuse(f, pc, "%s reads more than a byte, and this kernel lacks efficient unaligned access", what)
@@ -202,7 +227,8 @@ local function aligned(f, pc, what, size)
 end
 frame.aligned = aligned
 
---- @section the abstract state
+--- The abstract state.
+-- @section state
 
 -- the join of two abstract values: the types of both, the compile-time value only where every
 -- path agrees on it, the map a lookup came from where the other path agrees on it or is nil, and the
@@ -226,23 +252,33 @@ local function same(a, b)
 	return a.t == b.t and a.k == b.k and a.map == b.map and a.codec == b.codec
 end
 
-local function copy(state)
+---
+-- A copy of an abstract state, which the arm of a branch changes and the other arm does not see.
+-- @function luaebpf.emit.frame.copy
+-- @tparam table state the abstract state
+-- @treturn table
+function frame.copy(state)
 	local out = {}
 	for i, value in pairs(state) do
 		out[i] = value
 	end
 	return out
 end
-frame.copy = copy
 
--- records the state an edge carries into pc, and notes whether that widened what was there
+---
+-- Records the state an edge carries into an instruction, joined with what other edges carried there,
+-- and notes in `f.changed` whether that widened it. An edge past the last instruction carries nothing.
+-- @function luaebpf.emit.frame.reach
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction the edge reaches
+-- @tparam table state the abstract state the edge carries
 local function reach(f, pc, state)
 	if pc > #f.proto.code then
 		return
 	end
 	local entry = f.entry[pc]
 	if entry == nil then
-		f.entry[pc] = copy(state)
+		f.entry[pc] = frame.copy(state)
 		f.changed = true
 		return
 	end
@@ -256,7 +292,8 @@ local function reach(f, pc, state)
 end
 frame.reach = reach
 
---- @section Lua registers
+--- Lua registers.
+-- @section registers
 
 local function spilled(i)
 	return i >= NREGS
@@ -266,14 +303,24 @@ local function offset(i)
 	return -SLOT * (i - NREGS + 1 + RESERVED)
 end
 
--- the bytes a frame holds: the words it reserves, the Lua registers that spill below them, and the
--- iterator of each loop the code being emitted is in
+---
+-- The bytes a frame holds: the words it reserves, the Lua registers that spill below them, and the
+-- iterator of each loop the code being emitted is in.
+-- @function luaebpf.emit.frame.depth
+-- @tparam table f the frame of the function being lowered
+-- @treturn integer
 local function depth(f)
 	return (math.max(f.proto.maxstacksize - NREGS, 0) + RESERVED + #f.loops) * SLOT
 end
 frame.depth = depth
 
--- a frame deeper than eBPF allows is refused at the line that needs it
+---
+-- Refuses a frame deeper than eBPF allows, at the line that needs it.
+-- @function luaebpf.emit.frame.stack
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam integer bytes the depth the line needs
+-- @raise `<chunk>:<line>: the function needs <bytes> bytes of stack, over the <limit> eBPF allows`
 local function stack(f, pc, bytes)
 	local limit = f.unit.maxstack
 	if bytes > limit then
@@ -282,7 +329,14 @@ local function stack(f, pc, bytes)
 end
 frame.stack = stack
 
--- the word a Lua register holds, whatever its type
+---
+-- The word a Lua register holds, whatever its type: the eBPF register it lives in, or `scratch`, loaded
+-- from the frame, where it spills.
+-- @function luaebpf.emit.frame.fetch
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer i the Lua register
+-- @tparam integer scratch the eBPF register a spilled one is loaded into
+-- @treturn integer the eBPF register holding the word
 local function fetch(f, i, scratch)
 	if spilled(i) then
 		f.code:load(scratch, insn.reg.FP, offset(i))
@@ -292,31 +346,59 @@ local function fetch(f, i, scratch)
 end
 frame.fetch = fetch
 
--- the value's name quoted, or what the caller says of one with none
-local function named(value, otherwise)
+---
+-- The value's name quoted, or what the caller says of one with none.
+-- @function luaebpf.emit.frame.named
+-- @tparam table value the value in the abstract state
+-- @tparam string otherwise what a value with no name reads as
+-- @treturn string
+function frame.named(value, otherwise)
 	return value.name and string.format("'%s'", value.name) or otherwise
 end
-frame.named = named
 
--- the verifier lets a lookup's pointer be used only where the program has tested it
+---
+-- Refuses a value the program must test before the kernel reads it: the verifier lets a lookup's
+-- pointer be used only where the program has tested it.
+-- @function luaebpf.emit.frame.tested
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam[opt] table value the value in the abstract state
+-- @raise `<chunk>:<line>: '<name>' may be nil here; test it first`, `a value` for one with no name
 local function tested(f, pc, value)
 	if value ~= nil and (value.t & classes.untested) ~= 0 then
-		refuse(f, pc, "%s may be nil here; test it first", named(value, "a value"))
+		refuse(f, pc, "%s may be nil here; test it first", frame.named(value, "a value"))
 	end
 end
 frame.tested = tested
 
+---
+-- The word a Lua register holds where its type is a word the kernel holds, as `fetch` reads it.
+-- @function luaebpf.emit.frame.getreg
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam table state the abstract state, a value per Lua register
+-- @tparam integer i the Lua register
+-- @tparam integer scratch the eBPF register a spilled one is loaded into
+-- @treturn integer the eBPF register holding the word
+-- @raise `<chunk>:<line>: '<name>' may be nil here; test it first`, and `<chunk>:<line>: a <type> has
+--   no value in the kernel here` for a register whose type holds no word or that no path set
 local function getreg(f, pc, state, i, scratch)
 	local value = state[i]
 	local mask = value ~= nil and value.t or 0
 	tested(f, pc, value)
 	if mask == 0 or (mask & ~classes.word) ~= 0 then
-		refuse(f, pc, "a %s has no value in the kernel here", typename(value))
+		refuse(f, pc, "a %s has no value in the kernel here", frame.typename(value))
 	end
 	return fetch(f, i, scratch)
 end
 frame.getreg = getreg
 
+---
+-- Lua register `i` := eBPF register `src`.
+-- @function luaebpf.emit.frame.setreg
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer i the Lua register
+-- @tparam integer src the eBPF register
 local function setreg(f, i, src)
 	if spilled(i) then
 		f.code:store(insn.reg.FP, offset(i), src)
@@ -326,6 +408,12 @@ local function setreg(f, i, src)
 end
 frame.setreg = setreg
 
+---
+-- Lua register `i` := an integer, which R1 carries on its way where the register spills.
+-- @function luaebpf.emit.frame.setimm
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer i the Lua register
+-- @tparam integer value
 local function setimm(f, i, value)
 	if spilled(i) then
 		f.code:set(insn.reg.R1, value)
@@ -336,13 +424,25 @@ local function setimm(f, i, value)
 end
 frame.setimm = setimm
 
--- dst := the address of the frame's bytes at `at`, which a call reads through a pointer
+---
+-- `dst` := the address of the frame's bytes at `at`, which a call reads through a pointer.
+-- @function luaebpf.emit.frame.address
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer dst the eBPF register
+-- @tparam integer at the offset from the frame pointer
 local function address(f, dst, at)
 	f.code:alu(insn.alu.MOV, dst, insn.reg.FP)
 	f.code:alui(insn.alu.ADD, dst, at)
 end
 frame.address = address
 
+---
+-- `scratch` := `from`, where they are two eBPF registers.
+-- @function luaebpf.emit.frame.move
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer from the eBPF register read
+-- @tparam integer scratch the eBPF register written
+-- @treturn integer `scratch`
 local function move(f, from, scratch)
 	if from ~= scratch then
 		f.code:alu(insn.alu.MOV, scratch, from)
@@ -351,19 +451,42 @@ local function move(f, from, scratch)
 end
 frame.move = move
 
--- reads a Lua register into a scratch register the caller may then destroy
+---
+-- Reads a Lua register into a scratch register the caller may then destroy, as `getreg` reads it.
+-- @function luaebpf.emit.frame.into
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam table state the abstract state, a value per Lua register
+-- @tparam integer i the Lua register
+-- @tparam integer scratch the eBPF register
+-- @treturn integer `scratch`
+-- @raise what `getreg` raises
 local function into(f, pc, state, i, scratch)
 	return move(f, getreg(f, pc, state, i, scratch), scratch)
 end
 frame.into = into
 
-local function isinteger(value)
+---
+-- Whether a value is a number and nothing else.
+-- @function luaebpf.emit.frame.isinteger
+-- @tparam[opt] table value the value in the abstract state
+-- @treturn boolean
+function frame.isinteger(value)
 	return value ~= nil and value.t == INT
 end
-frame.isinteger = isinteger
 
--- a value the file body computed becomes a constant of the program; only what the kernel can
--- hold takes a register, and a float, which the body's Lua has and the kernel's does not, is not one
+---
+-- Lua register `i` := a value the file body computed, a constant of the program: only what the kernel
+-- can hold takes a register, and a float, which the body's Lua has and the kernel's does not, is not
+-- one.
+-- @function luaebpf.emit.frame.resolve
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam table state the abstract state, a value per Lua register
+-- @tparam integer i the Lua register
+-- @param value the value
+-- @tparam[opt] string name what the source calls it, which a refusal names
+-- @raise `<chunk>:<line>: '<name>' is a <type>, which a compiled function cannot hold`
 local function resolve(f, pc, state, i, value, name)
 	local kind = math.type(value) or type(value)
 	if kind == "integer" then
@@ -383,6 +506,14 @@ local function resolve(f, pc, state, i, value, name)
 end
 frame.resolve = resolve
 
+---
+-- A constant of the function, numbered from 0 as an instruction numbers it.
+-- @function luaebpf.emit.frame.constant
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam integer i the constant's number
+-- @return the constant
+-- @raise `<chunk>:<line>: constant #<n> does not exist`
 local function constant(f, pc, i)
 	if i >= f.proto.nk then
 		refuse(f, pc, "constant #%d does not exist", i + 1)
@@ -391,7 +522,13 @@ local function constant(f, pc, i)
 end
 frame.constant = constant
 
--- a shift pair rather than BPF_MEMSX, which the s390 JIT of v6.6 does not take
+---
+-- Sign-extends the low bytes of `dst` over the register, by a shift pair rather than BPF_MEMSX, which
+-- the s390 JIT of v6.6 does not take.
+-- @function luaebpf.emit.frame.extend
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer dst the eBPF register
+-- @tparam integer size the bytes it holds
 local function extend(f, dst, size)
 	local shift = NBITS - size * BYTE
 	f.code:alui(insn.alu.LSH, dst, shift)
@@ -426,7 +563,14 @@ local function whole(f, dst, field)
 	end
 end
 
--- Lua register a := the number a codec reads out of a field's load in R1, named name
+---
+-- Lua register `a` := the number a codec reads out of a field's load in R1, named `name`.
+-- @function luaebpf.emit.frame.decode
+-- @tparam table f the frame of the function being lowered
+-- @tparam table state the abstract state, a value per Lua register
+-- @tparam integer a the Lua register
+-- @tparam table field the field, `{size, signed, bigendian}`, or a bitfield, `{shift, mask, signed}`
+-- @tparam[opt] string name what the register is called
 local function decode(f, state, a, field, name)
 	if field.mask ~= nil then
 		bitfield(f, insn.reg.R1, field)
@@ -438,17 +582,31 @@ local function decode(f, state, a, field, name)
 end
 frame.decode = decode
 
---- @section loops
+--- Loops.
+-- @section loops
 
--- R1 := the address of the loop's iterator, which every kfunc of the iterator takes first
+---
+-- Calls a kfunc of a loop's iterator, R1 the address of the iterator, which every one of them takes
+-- first.
+-- @function luaebpf.emit.frame.iterate
+-- @tparam table f the frame of the function being lowered
+-- @tparam string kfunc the kfunc, of `luaebpf.emit.frame.iterator`
+-- @tparam table loop the loop, as `enter` gives it
 local function iterate(f, kfunc, loop)
 	address(f, insn.reg.R1, loop.slot)
 	f.code:kfunc(kfunc)
 end
 frame.iterate = iterate
 
--- the loop of the FORPREP at pc and the FORLOOP at last, whose iterator takes the word below every
--- other the frame holds while the code between them is emitted
+---
+-- Enters the loop of the FORPREP at `pc` and the FORLOOP at `last`, whose iterator takes the word below
+-- every other the frame holds while the code between them is emitted.
+-- @function luaebpf.emit.frame.enter
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam integer last the FORLOOP
+-- @treturn table the loop
+-- @raise what `stack` raises, where the iterator's word takes the frame past what eBPF allows
 local function enter(f, pc, last)
 	local loop = {first = pc, last = last, line = f.proto.lines[pc], exits = {}}
 	table.insert(f.entered, loop)
@@ -459,7 +617,11 @@ local function enter(f, pc, last)
 end
 frame.enter = enter
 
--- the loops the code at pc is in, outermost first
+---
+-- Takes as `f.loops` the loops the code at `pc` is in, outermost first.
+-- @function luaebpf.emit.frame.within
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
 local function within(f, pc)
 	local loops = {}
 	for _, loop in ipairs(f.entered) do
@@ -471,7 +633,11 @@ local function within(f, pc)
 end
 frame.within = within
 
--- a return leaves every loop: what it emits after the destroys is in none
+---
+-- Leaves every loop, as a return does: the destroy of each iterator, innermost first, and what is
+-- emitted after them is in none.
+-- @function luaebpf.emit.frame.leave
+-- @tparam table f the frame of the function being lowered
 local function leave(f)
 	for i = #f.loops, 1, -1 do
 		iterate(f, iterator.destroy, f.loops[i])
@@ -496,7 +662,10 @@ local function route(f, level, target, label)
 	return exit.label
 end
 
--- the destroys a jump out of a loop goes through, each on to the next loop out or to its target
+---
+-- Emits the destroys a jump out of a loop goes through, each on to the next loop out or to its target.
+-- @function luaebpf.emit.frame.exits
+-- @tparam table f the frame of the function being lowered
 local function exits(f)
 	for _, exit in ipairs(f.exits) do
 		f.code:source(exit.loop.line)
@@ -507,8 +676,17 @@ local function exits(f)
 end
 frame.exits = exits
 
---- @section control flow
+--- Control flow.
+-- @section flow
 
+---
+-- The label a jump to an instruction takes from the code being emitted: the instruction's own, or the
+-- destroy of the iterator of each loop the jump leaves.
+-- @function luaebpf.emit.frame.labelof
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the target
+-- @treturn integer the label
+-- @raise `<chunk>:<line>: a jump leaves the function`
 local function labelof(f, pc)
 	local label = f.labels[pc]
 	if label == nil then
@@ -518,8 +696,13 @@ local function labelof(f, pc)
 end
 frame.labelof = labelof
 
--- the tail taken where the interpreter would raise: the error verdict of the program's type in its
--- own frame, and the flag that carries the stop one frame up everywhere else
+---
+-- The tail taken where the interpreter would raise, through the destroys of the loops the code is in:
+-- the error verdict of the program's type in its own frame, and the flag that carries the stop one
+-- frame up everywhere else.
+-- @function luaebpf.emit.frame.abort
+-- @tparam table f the frame of the function being lowered
+-- @treturn integer the label
 local function abort(f)
 	if f.aborted == nil then
 		f.aborted = f.code:label()
@@ -528,9 +711,16 @@ local function abort(f)
 end
 frame.abort = abort
 
--- the way out of a check where Lua would raise: a block of its own, which counts the stop and logs
--- the error Lua raises there, `<chunk>:<line>: <reason>`, and then takes the tail abort gives the
--- loops the check is in
+---
+-- The way out of a check where Lua would raise: a block of its own, which counts the stop and logs the
+-- error Lua raises there, `<chunk>:<line>: <reason>`, and then takes the tail `abort` gives the loops the
+-- check is in.
+-- @function luaebpf.emit.frame.stop
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam string reason a format of `string.format`
+-- @param ... its arguments
+-- @treturn integer the label of the block
 local function stop(f, pc, reason, ...)
 	local site = {label = f.code:label(), line = f.proto.lines[pc], after = abort(f),
 		message = where(f, pc) .. string.format(reason, ...) .. "\0"}
@@ -585,9 +775,14 @@ local function count(f, func, index)
 	code:place(counted)
 end
 
--- each stop's block, after the function's tail: the stop counted at its place, and then its line to
--- the trace ring under the kernel's default rate limit, as luakfunc_err logs a callback's error,
--- since bpf_trace_printk limits nothing; the count comes first, so the limit drops no stop from it
+---
+-- Emits each stop's block, after the function's tail: the stop counted at its place, and then its line
+-- to the trace ring under the kernel's default rate limit, as luakfunc_err logs a callback's error,
+-- since bpf_trace_printk limits nothing; the count comes first, so the limit drops no stop from it.
+-- @function luaebpf.emit.frame.stops
+-- @tparam table f the frame of the function being lowered
+-- @raise what `luaebpf.proto.script` raises, where `linux.bpf` or `linux.ratelimit` is not a kernel
+--   script the compiler reads
 local function stops(f)
 	if #f.stops == 0 then
 		return
@@ -608,16 +803,28 @@ local function stops(f)
 end
 frame.stops = stops
 
--- the map the object's stops count in: a u64 per place and CPU, each CPU adding to its own, so two
--- that stop at one place at once lose neither (Documentation/bpf/map_array.rst)
-local function counts(places)
+---
+-- The map the object's stops count in: a u64 per place and CPU, each CPU adding to its own, so two
+-- that stop at one place at once lose neither (Documentation/bpf/map_array.rst).
+-- @function luaebpf.emit.frame.counts
+-- @tparam table places the line of each place, in the order of its entry
+-- @treturn table the map, `{name, type, entries, key, value}`, as `luaebpf.maps` holds one
+-- @raise what `luaebpf.proto.script` raises, where `linux.bpf` is not a kernel script the compiler
+--   reads
+function frame.counts(places)
 	return {name = ERRORS, type = proto.script("linux.bpf").map_type.PERCPU_ARRAY, entries = #places,
 		key = {size = INDEX}, value = {size = SLOT}}
 end
-frame.counts = counts
 
--- a value the program computes past `size` unsigned bytes, fewer than a register holds, stops
--- the program where Lua raises `reason`
+---
+-- Stops the program where a value it computes passes `size` unsigned bytes, fewer than a register
+-- holds, as Lua raises `reason` there.
+-- @function luaebpf.emit.frame.fitsunsigned
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam integer src the eBPF register holding the value
+-- @tparam integer size the bytes
+-- @tparam string reason what the stop logs
 local function fitsunsigned(f, pc, src, size, reason)
 	local code = f.code
 	code:alu(insn.alu.MOV, insn.reg.R5, src)
@@ -626,6 +833,14 @@ local function fitsunsigned(f, pc, src, size, reason)
 end
 frame.fitsunsigned = fitsunsigned
 
+---
+-- The target of the JMP at `pc`, which a test's instruction is followed by.
+-- @function luaebpf.emit.frame.jumptarget
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the JMP
+-- @treturn integer the target
+-- @raise `<chunk>:<line>: a test is not followed by a jump`, at the test's line, and
+--   `<chunk>:<line>: 'while', 'repeat' and a 'goto' backwards are not compiled yet`
 local function jumptarget(f, pc)
 	local ins = f.proto.code[pc]
 	if ins == nil or ins.op ~= proto.opcodes.JMP then
@@ -639,9 +854,20 @@ local function jumptarget(f, pc)
 end
 frame.jumptarget = jumptarget
 
--- the test of a word the kernel answered against `word`, its nil: `found` narrows the register on the
+---
+-- The test of a word the kernel answered against `word`, its nil: `found` narrows the register on the
 -- arm that found another, the other arm holds nil's zero word, and `taken` is whether the opcode's
--- jump is the former
+-- jump is the former. Each arm carries its state to its target.
+-- @function luaebpf.emit.frame.narrow
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam table ins the instruction, as `luaebpf.proto` decodes it
+-- @tparam table state the abstract state, a value per Lua register
+-- @tparam integer word what the kernel answers where Lua has nil
+-- @tparam boolean taken whether the opcode's jump is the arm that found a value
+-- @tparam function found `found(f, pc, state, i, value)`, the narrowing of register `i` on that arm
+-- @treturn boolean `false`, the state carried
+-- @raise what `jumptarget` and `labelof` raise
 local function narrow(f, pc, ins, state, word, taken, found)
 	local code, value = f.code, state[ins.a]
 	local target = jumptarget(f, pc + 1)
@@ -649,7 +875,7 @@ local function narrow(f, pc, ins, state, word, taken, found)
 	local miss = taken and pc + 2 or target
 	local absent = code:label()
 	code:branchi(insn.jump.JEQ, fetch(f, ins.a, insn.reg.R1), word, absent)
-	local narrowed = copy(state)
+	local narrowed = frame.copy(state)
 	found(f, pc, narrowed, ins.a, value)
 	code:jump(labelof(f, hit))
 	reach(f, hit, narrowed)

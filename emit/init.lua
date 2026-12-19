@@ -19,6 +19,8 @@
 -- name, over what `luaebpf.emit.frame` holds. An opcode that reads a value, a field of it, a method off
 -- it, a call or the length of it, runs the handler the value's type declares for it
 -- (`luaebpf.emit.frame.handler`), and does its own only with a value whose type declares none.
+-- A lowering is called as `lower(f, pc, ins, state)`, and answers `false` where it carried the state to
+-- the instructions that follow itself; its refusals are those `luaebpf.emit.frame.refuse` raises.
 -- @module luaebpf.emit
 
 local config     = require("lunatik.config")
@@ -86,7 +88,8 @@ emit.ERRORS = frame.ERRORS
 -- @treturn table the map, `{name, type, entries, key, value}`, as `luaebpf.maps` holds one
 emit.counts = frame.counts
 
---- @section the walk
+--- The walk.
+-- @section walk
 
 local refusals = {
 	SETUPVAL = "an upvalue cannot be assigned in a compiled function",
@@ -195,7 +198,8 @@ local function lower(f)
 	frame.refuse(f, 1, "the compiler did not settle on the types of this function")
 end
 
---- @section the program
+--- The program.
+-- @section program
 
 -- the object names functions, so two Lua locals of the same name get one name each
 local function identifier(unit, name)

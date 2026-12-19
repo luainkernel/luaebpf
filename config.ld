@@ -9,6 +9,7 @@ title = 'luaebpf API Documentation'
 sort_modules = true
 file = {
 	'./init.lua',
+	'./emit',
 	'./lib/bpf/map.lua',
 	'./lib/bpf/tc.lua',
 	'./lib/bpf/vmlinux.lua',
@@ -48,6 +49,9 @@ vars = {
 		{'compiler', 'Compiler', 'Compiling a program file into a BPF object.',
 			{'^luaebpf$'},
 			'M8 6l-6 6 6 6M16 6l6 6-6 6'},
+		{'internals', 'Compiler internals', 'The modules the compiler lowers a program with, for whoever extends it.',
+			{'^luaebpf%.emit'},
+			'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3'},
 		{'declarations', 'Program file', 'The modules a program file\'s body requires to declare what the object carries.',
 			{},
 			'M4 4h16v16H4zM8 9h8M8 13h8M8 17h5'},

@@ -149,8 +149,22 @@ under `sudo`.
   removes a previous run's root and makes the new one with `mkdir -p`.
 * **bpffs refuses a dot in a name.** `bpf_lookup` answers `-EPERM` for any name holding one
   ([kernel/bpf/inode.c#L415-L422](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/inode.c#L415-L422)),
-  so a link pins as `<program>-link`, which no map name, a C identifier, can spell, and a script
-  name with a dot has no root.
+  so a link pins as `<program>-<device>-link`, which no map name, a C identifier, can spell, and
+  a script name with a dot has no root. A device's name may hold a dot (`dev_valid_name` refuses
+  only `/`, `:` and whitespace,
+  [net/core/dev.c#L1038-L1053](https://github.com/torvalds/linux/blob/v6.6/net/core/dev.c#L1038-L1053)),
+  so the pin spells each dot `%`, which no device's final name holds: `__dev_alloc_name` reads a
+  `%` only as its `%d` format
+  ([#L1082-L1089](https://github.com/torvalds/linux/blob/v6.6/net/core/dev.c#L1082-L1089)).
+* **A running script's programs attach again from its links.** A link's info names its program,
+  `prog_id`, and a tcx link's its direction, `tcx.attach_type`, which `tcx_link_fill_info` fills
+  even once the device is gone
+  ([kernel/bpf/tcx.c#L267-L281](https://github.com/torvalds/linux/blob/v6.6/kernel/bpf/tcx.c#L267-L281)),
+  where a program's info carries no expected attach type. So `attach` takes the program by its id
+  and links it with `BPF_LINK_CREATE`, as libbpf's own attach of an object's program does
+  (`bpf_program_attach_fd`), and the same programs run over the same maps on every device. The
+  host's uapi headers may predate tcx, so the loader reads that direction where a netns link's
+  `attach_type` sits, the two members laid out alike.
 * **Removing a link's pin detaches it later; `BPF_LINK_DETACH` detaches it now.** The pin's put
   ([inode.c#L73-L83](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/inode.c#L73-L83))
   reaches `bpf_link_put`, which frees the link from a work item

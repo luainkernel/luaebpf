@@ -289,9 +289,15 @@ When `<script>.bpf.o` exists, `run`:
 1. opens the object with libbpf, resolves the tree's kfuncs through the module BTF, creates the
    maps and pins them under `/sys/fs/bpf/lunatik/<script>/`;
 2. starts the runtime, as today, so the kernel script finds its maps;
-3. attaches every program the object declares to the device named on the command line
-   (`--dev=`) and pins each link at `/sys/fs/bpf/lunatik/<script>/<program>-link`: bpffs
-   refuses a dot in a name, and a map name cannot carry a hyphen.
+3. attaches every program the object declares to each device named on the command line, a
+   `--dev=` for each, and pins each link at
+   `/sys/fs/bpf/lunatik/<script>/<program>-<device>-link`, the device's name with each dot spelled
+   `%`: bpffs refuses a dot in a name, a map name cannot carry a hyphen, and a program's name
+   holds none, so the first one ends it.
+
+The object is loaded once, so every device runs the same programs over one set of maps, and a
+value a script writes into a map is seen on every device at once. Naming a device twice is a
+misuse.
 
 The order matters: the maps exist before the script opens them, and the program attaches after
 the runtime is up, so its first packet finds a callback if it calls one. `stop` runs it backwards:
@@ -306,6 +312,21 @@ and removes the tree before it stops the runtimes. A program outlives its runtim
 kernel script has none, and one that calls a kfunc holds the module that registers it for as long
 as the program lives (`btf_try_get_module` in `__find_kfunc_desc_btf`), so a shutdown of the runtimes
 alone would leave the program on the device and its module loaded.
+
+A running script's devices change without a new run:
+
+    sudo lunatik attach --dev=eth1 examples/sniclassify/sni
+    sudo lunatik detach --dev=eth0 examples/sniclassify/sni
+
+`attach` links the programs the run loaded, which its links hold, never the object as it is now
+on disk, to each device it names, and pins their links as `run` does; a device the run holds
+already, live or gone from the host, is refused, and a failure takes back the links this command
+made and leaves the others. `detach` detaches the named devices' links, as `stop` does, and
+removes their pins, found by the device's name, so a device that has left the host is detached
+too; a device the run does not hold, and a detach that would leave the run on no device, are
+refused before anything is detached, since `stop` is what takes a run down. Neither takes a
+context or `-p`, and neither touches the runtime or the maps. A script with no link pinned is
+not running on any device, and `attach` refuses it.
 
 What the command line owes is read before anything is created: a missing `--dev`, a `--dev` for a
 script with no object, and a context for a program with no kernel script are refused as misuses.

@@ -59,20 +59,41 @@ local classes = {
 	untested = 0, -- a word the program must test before the kernel reads it
 }
 
+-- what each type does under the opcodes that read a value of it, by its bit, and the kinds of its
+-- values a lowering tells apart by what the state holds of one
+local declared = {}
+
 local nextbit = 1
 
--- what a Lua register may hold, a bit each, declared by the lowering whose code first gives a
--- register that type, so a construct adds its own without editing a list every lowering shares
+---
+-- Declares what a Lua register may hold, a bit each, by the lowering whose code first gives a register
+-- that type, so a construct adds its own without editing a list every lowering shares, with what a
+-- value of it does under each opcode that reads it. A handler is keyed by the opcode's name and called
+-- as `handler(f, pc, ins, state, value)`, `value` the one the opcode reads: the container of
+-- `GETTABUP`, `SETTABUP`, `GETFIELD`, `SETFIELD`, `GETI`, `GETTABLE`, `SETI` and `SETTABLE`, a field's
+-- name following it for `GETTABUP` and `GETFIELD`, the receiver of `SELF`, the operand of `LEN` and the
+-- callee of `CALL`; `method`, the call of a method `SELF` read off the value, is called with the
+-- method, which carries the value as `recv`. An opcode does its own with a value whose type declares
+-- no handler for it.
+-- @function luaebpf.emit.frame.type
+-- @tparam string name what a refusal calls a value of the type
+-- @param ... the names of the classes the type joins, of `luaebpf.emit.frame.classes`, and last, if
+-- the type declares any, its handlers, a table by opcode
+-- @treturn integer the type's bit
+-- @raise `'<class>' is not a class the frame reads`, at the caller's line
 local function newtype(name, ...)
+	local among = {...}
+	local reads = type(among[#among]) == "table" and table.remove(among) or {}
 	local bit = nextbit
 	nextbit = bit << 1
 	typenames[bit] = name
-	for _, class in ipairs({...}) do
+	for _, class in ipairs(among) do
 		if classes[class] == nil then
 			error(string.format("'%s' is not a class the frame reads", class), 2)
 		end
 		classes[class] = classes[class] | bit
 	end
+	declared[bit] = {reads = reads, kinds = {}}
 	return bit
 end
 
@@ -88,6 +109,41 @@ local frame = {
 	CALLER = CALLER, KEY = KEY, VALUE = VALUE, INT = INT, BOOL = BOOL, NIL = NIL, OTHER = OTHER,
 	ERRORS = ERRORS, classes = classes, type = newtype, typenames = typenames, iterator = iterator,
 }
+
+---
+-- Tells apart, among the values of a type, those a lowering reads in a way of its own: a value of the
+-- type that `is` answers true for reads by `reads` in place of its type's handlers. A table the body
+-- holds is a compile-time value whether it is a map, a codec or a runtime, and a lookup is a map value
+-- whether or not its map holds a struct, while the name a refusal gives the value, and the join, read
+-- the type alone. The kinds of a type are tried in the order they were declared.
+-- @function luaebpf.emit.frame.kind
+-- @tparam integer bit the type
+-- @tparam function is whether a value of the type is of the kind, handed the value
+-- @tparam table reads the handlers of the kind, as `luaebpf.emit.frame.type` takes them
+function frame.kind(bit, is, reads)
+	table.insert(declared[bit].kinds, {is = is, reads = reads})
+end
+
+---
+-- The handler a value's type, or its kind, declares for an opcode that reads the value: `nil` for an
+-- undefined value, for a register a join left with several types, and for a type or a kind that
+-- declares none, where the opcode does what it does with any other value.
+-- @function luaebpf.emit.frame.handler
+-- @tparam[opt] table value the value in the abstract state
+-- @tparam string op the opcode's name, `GETFIELD`, or `method` for the call of a method read off it
+-- @treturn function|nil the handler
+function frame.handler(value, op)
+	local of = value ~= nil and declared[value.t] or nil
+	if of == nil then
+		return nil
+	end
+	for _, kind in ipairs(of.kinds) do
+		if kind.is(value) then
+			return kind.reads[op]
+		end
+	end
+	return of.reads[op]
+end
 
 -- a join reads as the type it holds first and what else it may be, nil last, so that a refusal never
 -- names it as one type, e.g. "number that may be nil"

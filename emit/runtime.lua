@@ -13,8 +13,12 @@ local insn    = require("luaebpf.insn")
 local frame   = require("luaebpf.emit.frame")
 local packet  = require("luaebpf.emit.packet")
 
+-- what each opcode that reads a value does, of a runtime the body holds and of the method SELF reads off
+-- one, declared in place below
+local runtimereads, runreads = {}, {}
+
 local ANSWER <const> = frame.type("runtime answer", "word", "untested")
-local RUN    <const> = frame.type("runtime method")
+local RUN    <const> = frame.type("runtime method", runreads)
 
 local CTXREG  <const> = 0  -- the program's parameter, which the call passes as the context
 local NUL     <const> = 1  -- the byte key__sz counts past the key, which the kfunc writes in place
@@ -26,10 +30,11 @@ local proxy = {} -- no method: it marks what lunatik.runtime returns, which SELF
 
 local runtime = {proxy = proxy}
 
--- whether a value the file body computed is a runtime lunatik.runtime returned
-function runtime.isproxy(value)
-	return getmetatable(value) == proxy
+-- whether a value the compiler holds is a runtime lunatik.runtime returned
+local function isproxy(value)
+	return getmetatable(value.k) == proxy
 end
+frame.kind(frame.OTHER, isproxy, runtimereads)
 
 -- the key's bytes NUL-padded to whole words, each read in the byte order a store writes it in
 local function keywords(f, key)
@@ -50,8 +55,7 @@ end
 
 -- 'r:run' reads the one method a runtime has, the kfunc's own verb; r goes to A+1, as SELF puts any
 -- receiver, a value the kernel never sees
-function runtime.self(f, pc, ins, state)
-	local recv = state[ins.b]
+function runtimereads.SELF(f, pc, ins, state, recv)
 	local name = frame.constant(f, pc, ins.c)
 	if name ~= "run" then
 		frame.refuse(f, pc, "a runtime has no method '%s'; write %s", name, written(recv))
@@ -113,10 +117,11 @@ local function pass(f, key, at, args, nargs)
 	code:set(insn.reg.R5, nargs * frame.SLOT)
 end
 
-function runtime.call(f, pc, ins, state, callee)
-	if callee.t ~= RUN then
-		frame.refuse(f, pc, "a runtime is called through its method; write %s", written(callee))
-	end
+function runtimereads.CALL(f, pc, _, _, callee)
+	frame.refuse(f, pc, "a runtime is called through its method; write %s", written(callee))
+end
+
+function runreads.CALL(f, pc, ins, state, callee)
 	placed(f, pc, state, callee)
 	local code, key, nargs = f.code, callee.k.key, arguments(f, pc, ins, state)
 	local at, args = stage(f, pc, ins, state, key, nargs)

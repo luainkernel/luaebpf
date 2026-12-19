@@ -11,10 +11,14 @@
 
 local insn    = require("luaebpf.insn")
 local frame   = require("luaebpf.emit.frame")
-local context = require("luaebpf.emit.context")
+local packet  = require("luaebpf.emit.packet")
+
+-- what each opcode that reads a value does, of a runtime the body holds and of the method SELF reads off
+-- one, declared in place below
+local runtimereads, runreads = {}, {}
 
 local ANSWER <const> = frame.type("runtime answer", "word", "untested")
-local RUN    <const> = frame.type("runtime method")
+local RUN    <const> = frame.type("runtime method", runreads)
 
 local CTXREG  <const> = 0  -- the program's parameter, which the call passes as the context
 local NUL     <const> = 1  -- the byte key__sz counts past the key, which the kfunc writes in place
@@ -26,10 +30,11 @@ local proxy = {} -- no method: it marks what lunatik.runtime returns, which SELF
 
 local runtime = {proxy = proxy}
 
--- whether a value the file body computed is a runtime lunatik.runtime returned
-function runtime.isproxy(value)
-	return getmetatable(value) == proxy
+-- whether a value the compiler holds is a runtime lunatik.runtime returned
+local function isproxy(value)
+	return getmetatable(value.k) == proxy
 end
+frame.kind(frame.OTHER, isproxy, runtimereads)
 
 -- the key's bytes NUL-padded to whole words, each read in the byte order a store writes it in
 local function keywords(f, key)
@@ -50,8 +55,7 @@ end
 
 -- 'r:run' reads the one method a runtime has, the kfunc's own verb; r goes to A+1, as SELF puts any
 -- receiver, a value the kernel never sees
-function runtime.self(f, pc, ins, state)
-	local recv = state[ins.b]
+function runtimereads.SELF(f, pc, ins, state, recv)
 	local name = frame.constant(f, pc, ins.c)
 	if name ~= "run" then
 		frame.refuse(f, pc, "a runtime has no method '%s'; write %s", name, written(recv))
@@ -77,7 +81,7 @@ local function placed(f, pc, state, callee)
 		frame.refuse(f, pc, "%s can only be called from the program's own function", frame.named(callee, "a runtime"))
 	end
 	local ctx = state[CTXREG]
-	if ctx == nil or ctx.t ~= context.CTX then
+	if ctx == nil or ctx.t ~= packet.CTX then
 		frame.refuse(f, pc, "a call into the runtime passes the context, which the program's parameter does not hold")
 	end
 end
@@ -113,10 +117,11 @@ local function pass(f, key, at, args, nargs)
 	code:set(insn.reg.R5, nargs * frame.SLOT)
 end
 
-function runtime.call(f, pc, ins, state, callee)
-	if callee.t ~= RUN then
-		frame.refuse(f, pc, "a runtime is called through its method; write %s", written(callee))
-	end
+function runtimereads.CALL(f, pc, _, _, callee)
+	frame.refuse(f, pc, "a runtime is called through its method; write %s", written(callee))
+end
+
+function runreads.CALL(f, pc, ins, state, callee)
 	placed(f, pc, state, callee)
 	local code, key, nargs = f.code, callee.k.key, arguments(f, pc, ins, state)
 	local at, args = stage(f, pc, ins, state, key, nargs)
@@ -130,7 +135,11 @@ function runtime.call(f, pc, ins, state, callee)
 	end
 end
 
--- whether a register holds what a call answered, alone or joined with another type
+---
+-- Whether a register holds what a call into the runtime answered, alone or joined with another type.
+-- @function luaebpf.emit.runtime.answers
+-- @tparam[opt] table value the value in the abstract state
+-- @treturn boolean
 function runtime.answers(value)
 	return value ~= nil and (value.t & ANSWER) ~= 0
 end
@@ -140,8 +149,18 @@ local function number(_, _, state, i, value)
 	state[i] = {t = frame.INT, name = value.name}
 end
 
--- 'if v then' and 'v == nil' compare the answer with the kfunc's -1; taken is whether the opcode's
--- jump is the arm that found a number
+---
+-- Narrows the answer of a call into the runtime where the program tests it: `if v then` and `v == nil`
+-- compare it with the kfunc's -1.
+-- @function luaebpf.emit.runtime.test
+-- @tparam table f the frame of the function being lowered
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam table ins the instruction, as `luaebpf.proto` decodes it
+-- @tparam table state the abstract state, a value per Lua register
+-- @tparam boolean taken whether the opcode's jump is the arm that found a number
+-- @treturn boolean `false`, the state carried
+-- @raise `<chunk>:<line>: '<name>' joined another value here, whose nil is 0 and not -1; test it before
+--   the paths join`, and what `luaebpf.emit.frame.narrow` raises
 function runtime.test(f, pc, ins, state, taken)
 	local value = state[ins.a]
 	if value.t ~= ANSWER then

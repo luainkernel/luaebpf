@@ -184,8 +184,9 @@ sudo lunatik stop protocols
 
    where the program computes a value that is no action, and where
    Lua would raise, at a read past the packet or x // 0, the
-   program stops: XDP_ABORTED in XDP, TC_ACT_SHOT in TC, either one
-   dropping the packet; where it returns no value, its default verdict
+   program stops: its error verdict, where it names none XDP_ABORTED
+   in XDP and TC_ACT_SHOT in TC, either one dropping the packet;
+   where it returns no value, its default verdict
 </code></pre>
 
 <p>A program returns its verdict, which tells the kernel what to do with the packet: a value of
@@ -217,15 +218,29 @@ an action, and a constructor that names none is refused at the line of the progr
 
 
 <p>A program that stops, where Lua would raise, where the verdict it computed is no action or where a
-<code>for</code> outruns the budget the kernel gives it, does not return its default. An XDP program returns
-<code>XDP_ABORTED</code>, the kernel&rsquo;s verdict for a program error, which drops the packet and, in the generic
-path and in most drivers, fires the tracepoint <code>xdp:xdp_exception</code>; a TC program, whose type has no
-such verdict, returns <code>TC_ACT_SHOT</code>, which
-drops the packet. A packet the program cannot read is dropped, whatever its default: a program that
-must let it through tests <code>#p</code> before it reads. A default that is not an action is refused:
-&ldquo;xdp.program&rsquo;s default verdict is not an XDP action&rdquo;. A value the program computes reaches a kernel
-script through a map, or as the argument of a <a href="#calls-into-a-kernel-lua-runtime">call into a runtime</a>,
-not through the verdict.</p>
+<code>for</code> outruns the budget the kernel gives it, returns its error verdict, which the constructor names
+as <a href="https://www.lua.org/manual/5.5/manual.html#pdf-error">error</a>, an action of the program&rsquo;s type. A program that names none returns <code>XDP_ABORTED</code> in
+XDP, the kernel&rsquo;s verdict for a program error, which drops the packet and, in the generic path and
+in most drivers, fires the tracepoint <code>xdp:xdp_exception</code>, and <code>TC_ACT_SHOT</code> in TC, whose type has
+no such verdict, which drops the packet. A program that must let a packet through where it stops,
+as a filter that is to fail open, names the action that does:</p>
+
+<pre>
+<span class="keyword">return</span> xdp.<span class="function-name">program</span>(filter, {default = action.DROP, <span class="global">error</span> = action.PASS})
+</pre>
+
+
+<p>A stop that is to return the default names the same action in both,
+<code>{default = action.PASS, error = action.PASS}</code>. The verdict is the program&rsquo;s, so two programs of one
+file may name two, and a function both call stops each with its own. A stop returns at once and
+undoes nothing: what the program wrote before it, a map entry or <code>skb:priority</code>, stays written, and
+the packet goes on with it under a verdict that lets it. The kernel fires the tracepoint for the
+verdict <code>XDP_ABORTED</code>, and for an <code>XDP_TX</code> or an <code>XDP_REDIRECT</code> it fails to carry out, so the stops
+of an XDP program whose error verdict is another action are not read there, but in the trace ring
+and with <code>lunatik bpf --errors</code>. A default or an error verdict that is not an action
+is refused: &ldquo;xdp.program&rsquo;s default verdict is not an XDP action&rdquo;, &ldquo;tc.program&rsquo;s error verdict is
+not a TC action&rdquo;. A value the program computes reaches a kernel script through a map, or as the
+argument of a <a href="#calls-into-a-kernel-lua-runtime">call into a runtime</a>, not through the verdict.</p>
 
 <p><a name="When_a_program_cannot_be_compiled_or_computed"></a></p>
 
@@ -236,10 +251,12 @@ not through the verdict.</p>
          | lunatik bpf            | lunatik run --dev      | on the device
          v                        v                        v
    REFUSED                  REFUSED AT LOAD          STOPS
-   lunatik: file:line:      the verifier log,        XDP_ABORTED or
-   reason; exit 1, no       which quotes the Lua     TC_ACT_SHOT: the packet
-   object written           line; exit 1, nothing    is dropped,
-                            attached                 file:line: reason goes
+   lunatik: file:line:      the verifier log,        its error verdict,
+   reason; exit 1, no       which quotes the Lua     XDP_ABORTED or
+   object written           line; exit 1, nothing    TC_ACT_SHOT where it
+                            attached                 names none, which drop
+                                                     the packet;
+                                                     file:line: reason goes
                                                      to the trace ring, and
                                                      the stop is counted at
                                                      that line
@@ -259,7 +276,8 @@ fails in one of three places.</p>
 <li><strong>Refused.</strong> <code>lunatik bpf</code> prints <code>lunatik: &lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, exits 1 and writes no
 object. What the subset does not compile is refused, and so is an operation the compiler can see
 is wrong because it knows the value: a <code>for</code> step of 0, a map key or value its spec cannot pack,
-a <code>skb:priority</code> outside 0 to 4294967295, a verdict that is no action of its program type.</li>
+a <code>skb:priority</code> outside 0 to 4294967295, a verdict that is no action of its program type, the
+default and the error verdict a constructor names among them.</li>
 <li><strong>Refused at load.</strong> The kernel&rsquo;s verifier checks the object again when <code>lunatik run</code> loads it.
 A program past the verifier&rsquo;s limits, most often a loop of many passes, is refused there:
 <code>lunatik run</code> prints the verifier&rsquo;s log, which quotes the Lua lines, exits 1 and leaves nothing
@@ -268,10 +286,11 @@ whose warning names the kfunc
 (<a href="#calls-into-a-kernel-lua-runtime">Calls into a kernel Lua runtime</a>), and so are a program that
 may stop and one that calls into a runtime under a license the kernel does not count as
 GPL-compatible (<a href="#the-license">The license</a>).</li>
-<li><strong>Stops.</strong> In the kernel, on a packet, the program returns at once <code>XDP_ABORTED</code> in XDP or
-<code>TC_ACT_SHOT</code> in TC, which drop the packet, logs the error the kernel&rsquo;s Lua raises there and
-counts the stop at its line; a tracer reads an XDP program&rsquo;s stops at the tracepoint
-<code>xdp:xdp_exception</code> too. A program stops
+<li><strong>Stops.</strong> In the kernel, on a packet, the program returns at once its error verdict,
+<code>XDP_ABORTED</code> in XDP or <code>TC_ACT_SHOT</code> in TC where it names none, which drop the packet, logs the
+error the kernel&rsquo;s Lua raises there and counts the stop at its line; a tracer reads the stops of
+an XDP program that returns <code>XDP_ABORTED</code> at the tracepoint <code>xdp:xdp_exception</code> too. A program
+stops
 at a read past the packet, a division or a modulo by 0, a <code>for</code> step of 0 it computed, a <code>for</code>
 whose passes outrun the budget the kernel gives it, a map key or value its spec cannot pack, a
 map update or delete the map refuses, a <code>skb:priority</code> it computed outside 0 to 4294967295, a
@@ -332,7 +351,8 @@ add before its line is logged; where the program does not stop, nothing changes.
 <h2 id="the-lua-a-program-may-use">The Lua a program may use</h2>
 
 <p>A compiled function computes what the kernel&rsquo;s Lua computes, or stops, or is refused. &ldquo;Stops&rdquo;
-means the program returns <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code>, which drop the packet; &ldquo;refused&rdquo; means
+means the program returns its error verdict, <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code>, which drop the packet,
+where it names none; &ldquo;refused&rdquo; means
 <code>lunatik bpf</code> refuses the file at that line. Each construct links to its listing.</p>
 
 <table>
@@ -1093,18 +1113,18 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 </tr>
 <tr>
 <td> xdp.program&rsquo;s default verdict is not an XDP action </td>
-<td> <code>{default = 5}</code> </td>
-<td> <code>{default = action.DROP}</code> </td>
+<td> <code>xdp.program(fn)</code>, <code>{default = 5}</code>, <code>{default = &quot;drop&quot;}</code> </td>
+<td> <code>{default = action.DROP}</code>, and <code>tc.program</code> alike </td>
+</tr>
+<tr>
+<td> xdp.program&rsquo;s error verdict is not an XDP action </td>
+<td> <code>{error = 5}</code>, <code>{error = &quot;pass&quot;}</code>, <code>{error = true}</code> </td>
+<td> <code>{error = action.PASS}</code>, or no <a href="https://www.lua.org/manual/5.5/manual.html#pdf-error">error</a>, and <code>tc.program</code> alike </td>
 </tr>
 <tr>
 <td> &lsquo;luaebpf_errors&rsquo; is the map a program&rsquo;s errors are counted in </td>
 <td> <code>map.hash(&quot;luaebpf_errors&quot;, spec)</code> </td>
 <td> another name </td>
-</tr>
-<tr>
-<td> xdp.program&rsquo;s default verdict is not an integer </td>
-<td> <code>xdp.program(fn)</code>, <code>{default = &quot;drop&quot;}</code> </td>
-<td> <code>xdp.program(fn, {default = action.PASS})</code>, and <code>tc.program</code> alike </td>
 </tr>
 <tr>
 <td> xdp.program&rsquo;s license is not a string </td>
@@ -1233,7 +1253,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 04:20:48</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 13:28:00</span>
 </div>
 </footer>
 </body>

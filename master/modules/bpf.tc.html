@@ -77,7 +77,8 @@
  sends. It takes one argument, the context, and returns a verdict, a value of <code>linux.tc.action</code>,
  as a kernel script&rsquo;s tc callback does: <code>OK</code>, <code>SHOT</code> and <code>REDIRECT</code> act, and the rest decides
  nothing. Where it computes a verdict that is no action, and where Lua would raise, at a read past
- the packet or a division by 0, the program stops and returns <code>TC_ACT_SHOT</code>, which drops the
+ the packet or a division by 0, the program stops and returns the error verdict its constructor
+ names, where it names none <code>TC_ACT_SHOT</code>, which drops the
  packet, since TC has no verdict for a program error, and logs the error Lua raises there,
  <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, to the kernel&rsquo;s trace ring through <code>bpf_trace_printk</code>, ten lines every
  five seconds at most, and counts every stop at that line, which <code>lunatik bpf --errors</code> reports;
@@ -136,7 +137,8 @@ end, {egress = true, default = action.OK})
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
          <code>egress</code>, which attaches the program on the way out rather than in,
    <code>default</code>, required, the verdict the program returns where its function returns no value, an
-   action, <code>name</code>, what the program is called in the object, cut to the fifteen characters
+   action, <a href="https://www.lua.org/manual/5.5/manual.html#pdf-error">error</a>, the verdict it returns where it stops, an action, <code>TC_ACT_SHOT</code> where it names
+   none, <code>name</code>, what the program is called in the object, cut to the fifteen characters
    <code>BPF_OBJ_NAME_LEN</code> leaves and made unique against the names already taken, and <code>license</code>, a
    string, the license the object declares for every program of the file, <code>Dual MIT/GPL</code> where it
    names none.
@@ -152,7 +154,7 @@ end, {egress = true, default = action.OK})
 
     <h3>Raises</h3>
      <code>tc.program takes a Lua function</code>, or <code>&lt;file&gt;:&lt;line&gt;: tc.program&apos;s default verdict is not
-   an integer</code>, which a missing <code>default</code> raises too, or <code>is not a TC action</code>, or
+   a TC action</code>, which a missing <code>default</code> raises too, and its error verdict alike, or
    <code>&lt;file&gt;:&lt;line&gt;: tc.program&apos;s license is not a string</code> or <code>&apos;&lt;license&gt;&apos; is not &apos;&lt;before&gt;&apos;, the
    license of the programs before it</code>, the line where <code>fn</code> is defined
 
@@ -175,7 +177,7 @@ end, {egress = true, default = action.OK})
 <span>luaebpf master ·
 <a href="../../modules/bpf.tc.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 04:20:48</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 13:28:00</span>
 </div>
 </footer>
 </body>

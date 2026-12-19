@@ -76,7 +76,8 @@
  <a href="../modules/bpf.xdp.html#bpf.xdp.program">program</a> is compiled to eBPF and runs in the kernel on each packet the device receives. It takes
  one argument, the context, and returns a verdict, a value of <code>linux.xdp.action</code>, as a kernel
  script&rsquo;s xdp callback does. Where it computes a verdict that is no action, and where Lua would
- raise, at a read past the packet or a division by 0, the program stops and returns <code>XDP_ABORTED</code>,
+ raise, at a read past the packet or a division by 0, the program stops and returns the error
+ verdict its constructor names, where it names none <code>XDP_ABORTED</code>,
  the kernel&rsquo;s verdict for a program error, which drops the packet, and logs the error Lua raises
  there, <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, to the kernel&rsquo;s trace ring through <code>bpf_trace_printk</code>, ten
  lines every five seconds at most, and counts every stop at that line, which
@@ -139,7 +140,8 @@ end, {default = action.PASS})
         <li><span class="parameter">opts</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
          <code>default</code>, required, the verdict the program returns where its function
-   returns no value, an action, <code>name</code>, what the program is called in the object, cut to the
+   returns no value, an action, <a href="https://www.lua.org/manual/5.5/manual.html#pdf-error">error</a>, the verdict it returns where it stops, an action,
+   <code>XDP_ABORTED</code> where it names none, <code>name</code>, what the program is called in the object, cut to the
    fifteen characters <code>BPF_OBJ_NAME_LEN</code> leaves and made unique against the names already taken,
    and <code>license</code>, a string, the license the object declares for every program of the file,
    <code>Dual MIT/GPL</code> where it names none.
@@ -155,7 +157,7 @@ end, {default = action.PASS})
 
     <h3>Raises</h3>
      <code>xdp.program takes a Lua function</code>, or <code>&lt;file&gt;:&lt;line&gt;: xdp.program&apos;s default verdict is not
-   an integer</code>, which a missing <code>default</code> raises too, or <code>is not an XDP action</code>, or
+   an XDP action</code>, which a missing <code>default</code> raises too, and its error verdict alike, or
    <code>&lt;file&gt;:&lt;line&gt;: xdp.program&apos;s license is not a string</code> or <code>&apos;&lt;license&gt;&apos; is not &apos;&lt;before&gt;&apos;, the
    license of the programs before it</code>, the line where <code>fn</code> is defined
 
@@ -178,7 +180,7 @@ end, {default = action.PASS})
 <span>luaebpf master ·
 <a href="../../modules/bpf.xdp.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 04:20:48</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 13:28:00</span>
 </div>
 </footer>
 </body>

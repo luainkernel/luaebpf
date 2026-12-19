@@ -85,8 +85,9 @@ these sections.</p>
 <h2 id="what-the-compiler-emits">What the compiler emits</h2>
 
 <p>A construct the compiler lowers computes what the kernel&rsquo;s Lua computes, stops the program where Lua
-would raise or where a <code>for</code> outruns the budget the kernel gives it, with <code>XDP_ABORTED</code> in XDP and
-<code>TC_ACT_SHOT</code> in TC, logging the error Lua raises there, or is refused at its line. Where the eBPF
+would raise or where a <code>for</code> outruns the budget the kernel gives it, with the program&rsquo;s error
+verdict, <code>XDP_ABORTED</code> in XDP and <code>TC_ACT_SHOT</code> in TC where it names none, logging the error Lua
+raises there, or is refused at its line. Where the eBPF
 instruction alone computes something else, the compiler emits what lies between:</p>
 
 <table>
@@ -326,8 +327,9 @@ each loop whose bound the program computes.</li>
 </ul>
 
 
-<p>Every listing ends with the instructions where the function stops: <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code>,
-and the exit, under the line that closes the function, whatever default verdict it names. After
+<p>Every listing ends with the instructions where the function stops: the program&rsquo;s error verdict,
+<code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code> in every listing here, whose programs name none, and the exit, under
+the line that closes the function, whatever default verdict it names. After
 them comes a block for each check that stops it, under the check&rsquo;s line, which counts the stop at
 the place of the line the check stands for, <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, logs that line and jumps to
 them. <a href="#the-packet">The packet</a> shows one whole, and the other listings one line each, whose
@@ -1824,7 +1826,7 @@ and <code>r3</code> holds the <code>__sk_buff</code>.</p>
 <span>luaebpf master ·
 <a href="../../topics/09-luaebpf-by-example.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 04:20:48</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 13:28:00</span>
 </div>
 </footer>
 </body>

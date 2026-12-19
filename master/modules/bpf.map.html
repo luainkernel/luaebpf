@@ -113,7 +113,8 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
  &ldquo;&lsquo;<name>&rsquo; may be nil here; test it first&rdquo;. A lookup in an array within its entries always finds
  a value, 0 where nothing was written. A key or a value its spec cannot pack, and an update or a
  delete the map refuses, a full hash map, an index past an array, a delete from an array, stop
- the program, which returns <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code>. A <code>struct</code> value spec gives a read-only
+ the program, which returns its error verdict, <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code> where it names none.
+ A <code>struct</code> value spec gives a read-only
  value read by field name, <code>v.ttl</code>, as the kernel module decodes such a value into a table keyed by
  the layout&rsquo;s names, and a bitfield, <code>v.ihl</code>, as the codec&rsquo;s view reads it; an index into it is
  refused, and so is a field wider than a byte on a kernel without efficient unaligned access, as a
@@ -231,7 +232,7 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 <span>luaebpf master ·
 <a href="../../modules/bpf.map.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 04:20:48</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 13:28:00</span>
 </div>
 </footer>
 </body>

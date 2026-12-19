@@ -8,10 +8,12 @@
 * script's compiled program, pins the maps the program declares under the script's root, attaches
 * every program to a device, a TC one at the place the CLI names, and pins each link, which keeps
 * the program attached once the command has exited, and reads back a pinned map's entry, a pinned
-* link's id and a device's tcx chain. Every function answers nil and a message rather than raising,
-* so the CLI decides what to undo.
+* link's id and a device's tcx chain. A new object of a running script replaces the programs of
+* its pinned links in place, keeping the maps that match the running ones. Every function answers
+* nil and a message rather than raising, so the CLI decides what to undo.
 */
 
+#include <dirent.h>
 #include <errno.h>
 #include <net/if.h>
 #include <stdarg.h>
@@ -36,12 +38,14 @@
 
 /* bpffs refuses a dot in a name (bpf_lookup), and a map name is a C identifier, so a hyphen tells
  * a link's pin from a map's */
-#define LUALOADER_LINK		"%s/%s-link"
+#define LUALOADER_LINKSUFFIX	"-link"
+#define LUALOADER_LINK		"%s/%s" LUALOADER_LINKSUFFIX
 
 /* the section the compiler lays the line of each place a stop counts at in, whose map is pinned
  * beside the map of the counts under a name of a link's kind */
-#define LUALOADER_PLACES	".data.luaebpf_errors"
-#define LUALOADER_LINES		"%s/luaebpf_errors-lines"
+#define LUALOADER_ERRORS	"luaebpf_errors"
+#define LUALOADER_PLACES	".data." LUALOADER_ERRORS
+#define LUALOADER_LINES		"%s/" LUALOADER_ERRORS "-lines"
 
 #define LUALOADER_TCX		"tcx/"
 
@@ -63,6 +67,20 @@
 static const char *const lualoader_wheres[] = {"before", "after", NULL};
 static const __u32 lualoader_flags[] = {BPF_F_BEFORE, BPF_F_AFTER};
 
+/* BPF_LINK_TYPE_TCX and the head of struct bpf_link_info as uapi 6.6 lays it out for a tcx link
+ * (include/uapi/linux/bpf.h), which the host's <linux/bpf.h> can predate */
+#define LUALOADER_LINKTCX	11
+
+typedef struct lualoader_linkinfo_s {
+	__u32 type;
+	__u32 id;
+	__u32 prog_id;
+	struct {
+		__u32 ifindex;
+		__u32 attach_type;
+	} tcx __attribute__((aligned(8)));
+} lualoader_linkinfo_t;
+
 typedef struct lualoader_s {
 	struct bpf_object *object;
 	char log[LUALOADER_LOGSIZE];
@@ -74,6 +92,15 @@ typedef struct lualoader_place_s {
 	__u32 relative;
 	const struct bpf_program *previous[2];
 } lualoader_place_t;
+
+/* a link pinned under a script's root, the program it runs, which a failed update gives back to it,
+ * and the program of the new object that replaces that one */
+typedef struct lualoader_link_s {
+	const char *path;
+	int fd;
+	int old;
+	struct bpf_program *program;
+} lualoader_link_t;
 
 static int lualoader_fail(lua_State *L, const char *format, ...)
 {
@@ -163,31 +190,44 @@ static int lualoader_gc(lua_State *L)
 	return 0;
 }
 
+/* the path the root pins a map at, pushed, or NULL for an internal map other than the lines */
+static const char *lualoader_pinpath(lua_State *L, lualoader_t *loader, struct bpf_map *map, const char *root)
+{
+	if (map == bpf_object__find_map_by_name(loader->object, LUALOADER_PLACES))
+		return lua_pushfstring(L, LUALOADER_LINES, root);
+	/* .data, which no script opens, and whose dotted name bpffs refuses */
+	if (bpf_map__is_internal(map))
+		return NULL;
+	return lua_pushfstring(L, "%s/%s", root, bpf_map__name(map));
+}
+
+/* with a buffer and no log level, libbpf retries a failed load verbosely into the buffer */
+static const char *lualoader_loadobject(lualoader_t *loader)
+{
+	if (bpf_object__load(loader->object) == 0)
+		return NULL;
+	return loader->log[0] != '\0' ? loader->log : lualoader_strerror(errno);
+}
+
 static int lualoader_load(lua_State *L)
 {
 	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
 	const char *root = luaL_checkstring(L, 2);
-	struct bpf_map *lines = bpf_object__find_map_by_name(loader->object, LUALOADER_PLACES);
 	struct bpf_map *map;
+	const char *err;
 
 	/* the emitter writes no pinning attribute, so pin_root_path would reach no map */
 	bpf_object__for_each_map(map, loader->object) {
-		const char *path;
+		const char *path = lualoader_pinpath(L, loader, map, root);
 
-		if (map == lines)
-			path = lua_pushfstring(L, LUALOADER_LINES, root);
-		/* .data, which no script opens, and whose dotted name bpffs refuses */
-		else if (bpf_map__is_internal(map))
+		if (path == NULL)
 			continue;
-		else
-			path = lua_pushfstring(L, "%s/%s", root, bpf_map__name(map));
 		if (bpf_map__set_pin_path(map, path) != 0)
 			return lualoader_fail(L, "couldn't pin %s: %s", path, lualoader_strerror(errno));
 		lua_pop(L, 1);
 	}
-	/* with a buffer and no log level, libbpf retries a failed load verbosely into the buffer */
-	if (bpf_object__load(loader->object) != 0)
-		return lualoader_fail(L, "%s", loader->log[0] != '\0' ? loader->log : lualoader_strerror(errno));
+	if ((err = lualoader_loadobject(loader)) != NULL)
+		return lualoader_fail(L, "%s", err);
 	lua_pushboolean(L, 1);
 	return 1;
 }
@@ -337,6 +377,248 @@ static int lualoader_chain(lua_State *L)
 }
 #endif
 
+static inline int lualoader_islink(const char *name)
+{
+	size_t length = strlen(name), suffix = strlen(LUALOADER_LINKSUFFIX);
+
+	return length > suffix && strcmp(name + length - suffix, LUALOADER_LINKSUFFIX) == 0;
+}
+
+/* the paths of the links pinned under the root, in a table on the top of the stack, and their count */
+static int lualoader_scan(lua_State *L, const char *root)
+{
+	DIR *dir = opendir(root);
+	struct dirent *entry;
+	int n = 0;
+
+	if (dir == NULL)
+		return -1;
+	lua_newtable(L);
+	/* a directory under a root is another script's root */
+	while ((entry = readdir(dir)) != NULL)
+		if (entry->d_type != DT_DIR && lualoader_islink(entry->d_name)) {
+			lua_pushfstring(L, "%s/%s", root, entry->d_name);
+			lua_rawseti(L, -2, ++n);
+		}
+	closedir(dir);
+	return n;
+}
+
+/* tcx_link_update @ kernel/bpf/tcx.c compares no attach type, and either kind of link refuses a program of
+ * another type only once the links before it took their new programs */
+static int lualoader_athook(const struct bpf_program *program, const lualoader_linkinfo_t *info)
+{
+	if (lualoader_istcx(program))
+		return info->type == LUALOADER_LINKTCX &&
+			info->tcx.attach_type == bpf_program__expected_attach_type(program);
+	return info->type == BPF_LINK_TYPE_XDP;
+}
+
+/* the program of the object that the pin of the link names, the old program the link runs, and its hook */
+static const char *lualoader_match(lua_State *L, lualoader_t *loader, lualoader_link_t *link)
+{
+	const char *pin = strrchr(link->path, '/') + 1;
+	const char *name = lua_pushlstring(L, pin, strcspn(pin, "-")); /* a program's name is a C identifier */
+	lualoader_linkinfo_t info;
+	__u32 size = sizeof(info);
+
+	link->program = bpf_object__find_program_by_name(loader->object, name);
+	if (link->program == NULL)
+		return lua_pushfstring(L, "the object has no %s", name);
+	memset(&info, 0, sizeof(info));
+	if ((link->fd = bpf_obj_get(link->path)) < 0 || bpf_obj_get_info_by_fd(link->fd, &info, &size) != 0 ||
+	    (link->old = bpf_prog_get_fd_by_id(info.prog_id)) < 0)
+		return lua_pushfstring(L, "couldn't open %s: %s", link->path, lualoader_strerror(errno));
+	if (!lualoader_athook(link->program, &info))
+		return lua_pushfstring(L, "the link of %s is at another hook", name);
+	lua_pop(L, 1);
+	return NULL;
+}
+
+static int lualoader_haslink(const lualoader_link_t *links, int n, const struct bpf_program *program)
+{
+	int i;
+
+	for (i = 0; i < n; i++)
+		if (links[i].program == program)
+			return 1;
+	return 0;
+}
+
+/* adding or removing a program takes a stop and a run */
+static const char *lualoader_check(lua_State *L, lualoader_t *loader, lualoader_link_t *links, int n)
+{
+	struct bpf_program *program;
+	const char *err;
+	int i;
+
+	for (i = 0; i < n; i++)
+		if ((err = lualoader_match(L, loader, &links[i])) != NULL)
+			return err;
+	bpf_object__for_each_program(program, loader->object)
+		if (!lualoader_haslink(links, n, program))
+			return lua_pushfstring(L, "%s has no link", bpf_program__name(program));
+	return NULL;
+}
+
+/* based on map_is_reuse_compat() @ tools/lib/bpf/libbpf.c, which the load checks again */
+static int lualoader_matches(const struct bpf_map *map, int fd)
+{
+	struct bpf_map_info info;
+	__u32 size = sizeof(info);
+
+	memset(&info, 0, sizeof(info));
+	return bpf_obj_get_info_by_fd(fd, &info, &size) == 0 && info.type == bpf_map__type(map) &&
+		info.key_size == bpf_map__key_size(map) && info.value_size == bpf_map__value_size(map) &&
+		info.max_entries == bpf_map__max_entries(map) && info.map_flags == bpf_map__map_flags(map);
+}
+
+/* a running kernel script holds the maps it opened, so a declared map the root pins is kept, and one
+ * that does not match refuses the replacement */
+static const char *lualoader_keep(lua_State *L, lualoader_t *loader, const char *root)
+{
+	struct bpf_map *map;
+
+	bpf_object__for_each_map(map, loader->object) {
+		const char *path;
+		int fd, matches;
+
+		/* the errors pair counts the old object's places, and is pinned once the links run the new one */
+		if (bpf_map__is_internal(map) || strcmp(bpf_map__name(map), LUALOADER_ERRORS) == 0)
+			continue;
+		path = lualoader_pinpath(L, loader, map, root);
+		if ((fd = bpf_obj_get(path)) < 0 && errno == ENOENT) {
+			lua_pop(L, 1);
+			continue;
+		}
+		if (fd < 0)
+			return lua_pushfstring(L, "couldn't open %s: %s", path, lualoader_strerror(errno));
+		matches = lualoader_matches(map, fd);
+		close(fd);
+		if (!matches)
+			return lua_pushfstring(L, "map %s does not match the running one", bpf_map__name(map));
+		if (bpf_map__set_pin_path(map, path) != 0)
+			return lua_pushfstring(L, "couldn't pin %s: %s", path, lualoader_strerror(errno));
+		lua_pop(L, 1);
+	}
+	return NULL;
+}
+
+/* the links updated before one the kernel refuses, as one whose device went away, run their old programs
+ * again, and the message names any whose old program the kernel refuses too */
+static const char *lualoader_update(lua_State *L, lualoader_link_t *links, int n)
+{
+	int i, err;
+
+	for (i = 0; i < n; i++)
+		if ((err = bpf_link_update(links[i].fd, bpf_program__fd(links[i].program), NULL)) != 0) {
+			const char *message = lua_pushfstring(L, "couldn't update %s: %s", links[i].path,
+				lualoader_strerror(err));
+
+			while (i-- > 0)
+				if ((err = bpf_link_update(links[i].fd, links[i].old, NULL)) != 0) {
+					message = lua_pushfstring(L, "%s, and %s keeps the new program: %s", message,
+						links[i].path, lualoader_strerror(err));
+					lua_replace(L, -2);
+				}
+			return message;
+		}
+	return NULL;
+}
+
+static int lualoader_kept(lualoader_t *loader, const char *path)
+{
+	struct bpf_map *map;
+
+	bpf_object__for_each_map(map, loader->object)
+		if (bpf_map__pin_path(map) != NULL && strcmp(bpf_map__pin_path(map), path) == 0)
+			return 1;
+	return 0;
+}
+
+/* the root unpins what no kept map is, the old errors pair among it, and pins the rest of the object's maps */
+static const char *lualoader_repin(lua_State *L, lualoader_t *loader, const char *root)
+{
+	DIR *dir = opendir(root);
+	struct dirent *entry;
+	struct bpf_map *map;
+	const char *path;
+
+	if (dir == NULL)
+		return lua_pushfstring(L, "couldn't open %s: %s", root, lualoader_strerror(errno));
+	while ((entry = readdir(dir)) != NULL) {
+		if (entry->d_type == DT_DIR || lualoader_islink(entry->d_name))
+			continue;
+		path = lua_pushfstring(L, "%s/%s", root, entry->d_name);
+		if (!lualoader_kept(loader, path) && unlink(path) != 0) {
+			closedir(dir);
+			return lua_pushfstring(L, "couldn't unpin %s: %s", path, lualoader_strerror(errno));
+		}
+		lua_pop(L, 1);
+	}
+	closedir(dir);
+	bpf_object__for_each_map(map, loader->object) {
+		int err;
+
+		if ((path = lualoader_pinpath(L, loader, map, root)) == NULL)
+			continue;
+		if (!bpf_map__is_pinned(map) && (err = bpf_map__pin(map, path)) != 0)
+			return lua_pushfstring(L, "couldn't pin %s: %s", path, lualoader_strerror(err));
+		lua_pop(L, 1);
+	}
+	return NULL;
+}
+
+/* every check that can refuse, the verifier's included, runs before the first link is updated */
+static const char *lualoader_swap(lua_State *L, lualoader_t *loader, const char *root, lualoader_link_t *links, int n)
+{
+	const char *err;
+
+	if ((err = lualoader_check(L, loader, links, n)) != NULL || (err = lualoader_keep(L, loader, root)) != NULL ||
+	    (err = lualoader_loadobject(loader)) != NULL)
+		return err;
+	return lualoader_update(L, links, n);
+}
+
+/* the program of each link pinned under the root becomes the program of this object its pin names, in
+ * place, so a packet at the link's hook meets the old program or the new one; a refusal answers nil and
+ * its reason alone, which the CLI prefixes with the script it replaces, and links that run the new object
+ * where the root could not pin its maps answer true and the reason */
+static int lualoader_replace(lua_State *L)
+{
+	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
+	const char *root = luaL_checkstring(L, 2);
+	int n = lualoader_scan(L, root), i;
+	lualoader_link_t *links;
+	const char *err;
+
+	if (n < 0)
+		return lualoader_fail(L, "couldn't open %s: %s", root, lualoader_strerror(errno));
+	links = lua_newuserdatauv(L, n * sizeof(lualoader_link_t), 0);
+	for (i = 0; i < n; i++) {
+		lua_rawgeti(L, -2, i + 1);
+		links[i].path = lua_tostring(L, -1); /* the table keeps it */
+		lua_pop(L, 1);
+		links[i].fd = links[i].old = -1;
+		links[i].program = NULL;
+	}
+	err = lualoader_swap(L, loader, root, links, n);
+	for (i = 0; i < n; i++) {
+		if (links[i].fd >= 0)
+			close(links[i].fd);
+		if (links[i].old >= 0)
+			close(links[i].old);
+	}
+	if (err != NULL)
+		return lualoader_fail(L, "%s", err);
+	err = lualoader_repin(L, loader, root);
+	lua_pushboolean(L, 1);
+	if (err == NULL)
+		return 1;
+	lua_pushstring(L, err);
+	return 2;
+}
+
 static inline int lualoader_ispercpu(__u32 type)
 {
 	return type == BPF_MAP_TYPE_PERCPU_ARRAY || type == BPF_MAP_TYPE_PERCPU_HASH ||
@@ -399,6 +681,7 @@ static int lualoader_lookup(lua_State *L)
 static const luaL_Reg lualoader_mt[] = {
 	{"load", lualoader_load},
 	{"attach", lualoader_attach},
+	{"replace", lualoader_replace},
 	{"__gc", lualoader_gc},
 	{NULL, NULL}
 };

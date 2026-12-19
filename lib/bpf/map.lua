@@ -18,10 +18,14 @@
 local insn     = require("luaebpf.insn")
 local maps     = require("luaebpf.maps")
 local emit     = require("luaebpf.emit")
-local map_type = require("linux.bpf").map_type
+local proto    = require("luaebpf.proto")
 
--- the map types a program file may declare, under the name of the constructor that declares them
-local kinds = {hash = map_type.HASH, array = map_type.ARRAY, lru_hash = map_type.LRU_HASH}
+-- proto.script: a type older kernel scripts lack raises that they predate the compiler, not a nil in the BTF
+local map_type = proto.script("linux.bpf").map_type
+
+-- the name in map_type of each type a program file may declare, under the constructor that declares it
+local kinds = {hash = "HASH", array = "ARRAY", lru_hash = "LRU_HASH", percpu_hash = "PERCPU_HASH",
+	percpu_array = "PERCPU_ARRAY"}
 
 local MAXENTRIES <const> = 0xffffffff -- max_entries is a __u32
 local INDEX      <const> = 4          -- array_map_alloc_check refuses any other key_size
@@ -122,7 +126,7 @@ local function readable(spec, key, value)
 end
 
 local function sized(kind, key, entries)
-	if kind == "array" and key.size ~= INDEX then
+	if (kind == "array" or kind == "percpu_array") and key.size ~= INDEX then
 		error(("an array map is keyed by %d bytes, not %d"):format(INDEX, key.size), CHECK)
 	end
 	if entries < 1 or entries > MAXENTRIES then
@@ -135,7 +139,7 @@ local function declare(kind, name, spec)
 	local key, value = codecs(spec)
 	readable(spec, key, value)
 	sized(kind, key, spec.entries)
-	local declared = maps.declare{name = name, type = kinds[kind], entries = spec.entries,
+	local declared = maps.declare{name = name, type = map_type[kinds[kind]], entries = spec.entries,
 		key = key, value = value}
 	if declared == nil then
 		error(("'%s' is declared twice"):format(name), CALLER)
@@ -164,6 +168,15 @@ end
 -- the layout's names, and a bitfield, `v.ihl`, as the codec's view reads it; an index into it is
 -- refused, and so is a field wider than a byte on a kernel without efficient unaligned access, as a
 -- packet read is.
+--
+-- A per-CPU map, `percpu_hash` or `percpu_array`, holds a value for each CPU under one key. In a
+-- compiled function `m[k]` gives the running CPU's own value and `m[k] = v` writes it alone; a key a
+-- `percpu_hash` does not hold is inserted with `v` on that CPU and 0 on every other. `m[k] = nil`
+-- deletes the key from every CPU of a `percpu_hash`, and stops the program on a `percpu_array`, as on
+-- an array. A program counts with no add lost, `local n = m[k]; if n then m[k] = n + 1 else m[k] = 1
+-- end`, since XDP and TC run with bottom halves off and no other run of the program reaches that
+-- CPU's value between the lookup and the update. Whoever reads the count sums each CPU's value, as
+-- `bpftool map lookup` prints them; the kernel's `bpf.map` has no constructor of either name.
 -- @section declare
 
 ---
@@ -202,6 +215,28 @@ end
 -- @raise as `hash` raises
 function map.lru_hash(name, spec)
 	return declare("lru_hash", name, spec)
+end
+
+---
+-- Declares a per-CPU hash map in a program file, a value for each CPU under one key.
+-- @function bpf.map.percpu_hash
+-- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam table spec `{key, value, entries}`, as `hash` takes
+-- @treturn table the declared map
+-- @raise as `hash` raises
+function map.percpu_hash(name, spec)
+	return declare("percpu_hash", name, spec)
+end
+
+---
+-- Declares a per-CPU array map in a program file, a value for each CPU under each `u32` index.
+-- @function bpf.map.percpu_array
+-- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam table spec `{key, value, entries}`, as `hash` takes, the key four bytes wide
+-- @treturn table the declared map
+-- @raise as `array` raises
+function map.percpu_array(name, spec)
+	return declare("percpu_array", name, spec)
 end
 
 return map

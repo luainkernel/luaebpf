@@ -78,7 +78,7 @@ logs `protocols.bpf.lua:18: out of bounds` to the kernel's trace ring, which
 `sudo lunatik bpf --errors protocols` reports
 ([When a program cannot be compiled or computed](#when-a-program-cannot-be-compiled-or-computed)).
 The lookup and the update are two steps, so two CPUs that count the same protocol at once can lose
-one of the increments.
+one of the increments; a `percpu_array` or a `percpu_hash` counts with none lost ([Maps](#maps)).
 
 ```Shell
 sudo lunatik stop protocols
@@ -346,12 +346,12 @@ unaligned access"; a TC read is not, since it copies its bytes before it reads t
 
 ## Maps
 
-The body declares a map with `bpf.map`: `map.hash(name, spec)`, `map.array(name, spec)` or
-`map.lru_hash(name, spec)`. The spec is `{key = ..., value = ..., entries = ...}`: the key is a
-`string.pack` format of one integer, four bytes wide in an array, the value one of those or a
-`struct` codec, both in the kernel's byte order but for a field the codec's layout marks
-`bigendian`, and `entries` the map's capacity. `lunatik run`
-creates the map and pins it at `/sys/fs/bpf/lunatik/<script>/<name>`, where a kernel script opens
+The body declares a map with `bpf.map`: `map.hash(name, spec)`, `map.array(name, spec)`,
+`map.lru_hash(name, spec)`, `map.percpu_hash(name, spec)` or `map.percpu_array(name, spec)`. The
+spec is `{key = ..., value = ..., entries = ...}`: the key is a `string.pack` format of one integer,
+four bytes wide in an array, the value one of those or a `struct` codec, both in the kernel's byte
+order but for a field the codec's layout marks `bigendian`, and `entries` the map's capacity.
+`lunatik run` creates the map and pins it at `/sys/fs/bpf/lunatik/<script>/<name>`, where a kernel script opens
 it with the constructor of the same name of the kernel's `bpf.map`, which takes the path and the
 two specs: `map.hash(path, "I4", "I8")`. A map takes any name but `luaebpf_errors`, which the
 compiler gives the map it counts the errors in
@@ -373,6 +373,31 @@ In a compiled function a map reads as a table.
   bitfield the layout lists, `v.ihl`, is taken out of the load that covers it, as the codec's view
   takes it. A field wider than a byte, or a bitfield whose load is, is refused on a kernel without
   efficient unaligned access, as a packet read is.
+
+A per-CPU map, `percpu_hash` or `percpu_array`, holds a value for each CPU under one key, and a
+compiled function reaches the value of the CPU it runs on alone:
+
+* `m[k]` is that CPU's value, and `m[k] = v` writes it and no other. A key a `percpu_hash` does
+  not hold is inserted with `v` on that CPU and 0 on every other.
+* `m[k] = nil` deletes the key from every CPU of a `percpu_hash`, and stops the program on a
+  `percpu_array`, as on an array.
+* A count loses no add: XDP and TC run with bottom halves off, so no other run of the program
+  reaches the CPU's value between the lookup and the update.
+
+```Lua
+local counts = map.percpu_hash("counts", {key = "I4", value = "I8", entries = 1024})
+
+-- in the compiled function, k the key it counts under
+local n = counts[k]
+if n then
+	counts[k] = n + 1
+else
+	counts[k] = 1
+end
+```
+
+A reader sums each CPU's value under the key, which `bpftool map lookup` prints one by one. The
+kernel's `bpf.map` has no constructor of either name, so a kernel script does not open a per-CPU map.
 
 ## Calls
 

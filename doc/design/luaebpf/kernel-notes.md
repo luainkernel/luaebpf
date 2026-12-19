@@ -279,7 +279,18 @@ under `sudo`.
   [arch/x86/net/bpf_jit_comp32.c#L2461-L2463](https://github.com/torvalds/linux/blob/v6.8/arch/x86/net/bpf_jit_comp32.c#L2461-L2463)).
   User space reads a value per possible CPU, each `round_up(value_size, 8)` bytes
   ([kernel/bpf/syscall.c#L136](https://github.com/torvalds/linux/blob/v6.8/kernel/bpf/syscall.c#L136)),
-  and sums them.
+  and sums them. A `BPF_MAP_TYPE_PERCPU_HASH`, which `bpf.map.percpu_hash` declares, answers
+  the slot of the running CPU too
+  ([kernel/bpf/hashtab.c#L2296-L2304](https://github.com/torvalds/linux/blob/v6.8/kernel/bpf/hashtab.c#L2296-L2304)),
+  and an update from a program writes that slot alone
+  ([#L1386-L1390](https://github.com/torvalds/linux/blob/v6.8/kernel/bpf/hashtab.c#L1386-L1390),
+  [#L948-L963](https://github.com/torvalds/linux/blob/v6.8/kernel/bpf/hashtab.c#L948-L963))
+  or, for a key the map does not hold, that slot and zeros in every other CPU's
+  ([#L965-L986](https://github.com/torvalds/linux/blob/v6.8/kernel/bpf/hashtab.c#L965-L986)); a
+  delete takes the key from every CPU
+  ([#L1400](https://github.com/torvalds/linux/blob/v6.8/kernel/bpf/hashtab.c#L1400)), and one from a
+  `BPF_MAP_TYPE_PERCPU_ARRAY` fails, as from any array
+  ([kernel/bpf/arraymap.c#L389-L392](https://github.com/torvalds/linux/blob/v6.8/kernel/bpf/arraymap.c#L389-L392)).
 * **A signed division divides the magnitudes.** `BPF_SDIV` and `BPF_SMOD`, `BPF_DIV` and `BPF_MOD`
   with `off` 1, exist from v6.6, whose verifier takes them
   ([kernel/bpf/verifier.c#L13254-L13259](https://github.com/torvalds/linux/blob/v6.6/kernel/bpf/verifier.c#L13254-L13259)),

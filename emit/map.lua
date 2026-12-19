@@ -5,11 +5,13 @@
 
 ---
 -- The maps a program file declares: a read, a write and a delete through the kernel's helpers, the
--- test that narrows a lookup, and the value or the struct fields the lookup found.
+-- test that narrows a lookup, the value or the struct fields the lookup found, and the push of a
+-- record to a queue.
 -- @module luaebpf.emit.map
 
 local insn  = require("luaebpf.insn")
 local maps  = require("luaebpf.maps")
+local proto = require("luaebpf.proto")
 local frame = require("luaebpf.emit.frame")
 
 local BYTE   <const> = frame.BYTE
@@ -17,6 +19,7 @@ local KEY    <const> = frame.KEY
 local MAYBE  <const> = frame.type("map value", "proxy", "untested") -- a map value the program has not tested yet
 local NBITS  <const> = frame.NBITS
 local NIL    <const> = frame.NIL
+local PUSH   <const> = frame.type("queue method") -- the push SELF reads off a queue, which CALL lowers
 local RECORD <const> = frame.type("struct map value", "proxy") -- a struct map value, read a field at a time
 local VALUE  <const> = frame.VALUE
 
@@ -27,7 +30,7 @@ local ANY    <const> = 0 -- BPF_ANY, the flags an unconditional update takes
 local ENOENT <const> = -2 -- what a delete of a key the map does not hold answers
 local NULL   <const> = 0  -- what a lookup of a key the map does not hold answers
 
-local map = {MAYBE = MAYBE, RECORD = RECORD}
+local map = {MAYBE = MAYBE, PUSH = PUSH, RECORD = RECORD}
 
 -- a map holds what its spec packs, and a compiled function has only numbers to pack
 local function mapnumber(f, pc, what)
@@ -175,13 +178,32 @@ local function mapfield(f, pc, ins, state, value, key)
 end
 map.mapfield = mapfield
 
--- the map a write names, or the refusal for a table that is not one
-local function mapof(f, pc, state, i)
-	local container = state[i]
+-- a queue is declared without a key, and a compiled function reaches it only through 'push'
+local function isqueue(value)
+	return maps.declares(value) and value.key == nil
+end
+map.isqueue = isqueue
+
+-- the map a table access names, or nil for a table that is not one; a queue, which has no key, is
+-- refused
+local function keyed(f, pc, container)
 	if container == nil or not maps.declares(container.k) then
-		frame.refuse(f, pc, "a table cannot be written in a compiled function")
+		return nil
+	end
+	if isqueue(container.k) then
+		frame.refuse(f, pc, "'%s' is a queue, which a compiled function only pushes to", container.k.name)
 	end
 	return container.k
+end
+map.keyed = keyed
+
+-- the map a write names, or the refusal for a table that is not one
+local function mapof(f, pc, state, i)
+	local target = keyed(f, pc, state[i])
+	if target == nil then
+		frame.refuse(f, pc, "a table cannot be written in a compiled function")
+	end
+	return target
 end
 map.mapof = mapof
 
@@ -205,6 +227,81 @@ local function testlookup(f, pc, ins, state)
 	return frame.narrow(f, pc, ins, state, NULL, ins.k, mapvalue)
 end
 map.testlookup = testlookup
+
+-- 'q:push' reads the one method a queue has; q goes to A+1, as SELF puts any receiver, a value the
+-- kernel never sees
+local function queueself(f, pc, ins, state)
+	local recv = state[ins.b]
+	local name = frame.constant(f, pc, ins.c)
+	if name ~= "push" then
+		frame.refuse(f, pc, "a queue has no method '%s' in a compiled function, which only pushes to it", name)
+	end
+	state[ins.a + 1] = recv
+	state[ins.a] = {t = PUSH, k = recv.k, name = recv.name}
+end
+map.queueself = queueself
+
+-- one value of the record at its offset: the verifier takes a store to the stack only at an offset
+-- its width divides, and a field the layout marks bigendian goes most significant byte first
+local function stagevalue(f, pc, state, i, value, bottom)
+	local offset = value.offset or 0
+	if offset % value.size ~= 0 then
+		frame.refuse(f, pc, "a push stores a field whole, and %d is not a multiple of its %d bytes", offset,
+			value.size)
+	end
+	local src = packed(f, pc, state, i, value, "value", insn.reg.R1)
+	if value.bigendian and value.size > 1 then
+		src = frame.move(f, src, insn.reg.R1)
+		f.code:swap(src, value.size)
+	end
+	f.code:store(insn.reg.FP, bottom + offset, src, value.size)
+end
+
+-- the record goes below the frame, where no Lua register lives and nothing outlives the call, zeroed
+-- whole first, as pack zeroes the padding and every bitfield
+local function stage(f, pc, ins, state, spec, values)
+	local words = (spec.size + frame.SLOT - 1) // frame.SLOT
+	local bottom = frame.depth(f) + words * frame.SLOT
+	frame.stack(f, pc, bottom)
+	for i = 1, words do
+		f.code:storei(insn.reg.FP, -bottom + (i - 1) * frame.SLOT, 0)
+	end
+	for i, value in ipairs(values) do
+		stagevalue(f, pc, state, ins.a + 1 + i, value, -bottom)
+	end
+	return -bottom
+end
+
+-- push answers true where the helper queued the record, and false where it answered an error
+local function queued(f, ins, state)
+	local code, done = f.code, f.code:label()
+	code:set(insn.reg.R1, 1)
+	code:branchi(insn.jump.JEQ, insn.reg.R0, 0, done)
+	code:set(insn.reg.R1, 0)
+	code:place(done)
+	frame.setreg(f, ins.a, insn.reg.R1)
+	state[ins.a] = {t = frame.BOOL}
+end
+
+-- the values pack takes, after the receiver: one integer for a scalar spec, one per field of a codec
+local function queuepush(f, pc, ins, state, callee)
+	local queue = callee.k
+	local values = queue.value.values or {queue.value}
+	local nargs = ins.b - 2
+	if nargs ~= #values then
+		frame.refuse(f, pc, "a push to '%s' is called with %d values, and its spec packs %d", queue.name, nargs,
+			#values)
+	end
+	local at = stage(f, pc, ins, state, queue.value, values)
+	f.code:map(insn.reg.R1, queue.name)
+	frame.address(f, insn.reg.R2, at)
+	f.code:set(insn.reg.R3, ANY)
+	f.code:helper(proto.script("linux.bpf").func.map_push_elem)
+	if ins.c > 1 then
+		queued(f, ins, state)
+	end
+end
+map.queuepush = queuepush
 
 return map
 

@@ -275,6 +275,7 @@ means the program returns `XDP_ABORTED` or `TC_ACT_SHOT`, which drop the packet;
 | [`m[k]`](09-luaebpf-by-example.md#maps) | the value, or nil | `k` does not fit the key's spec | a known `k` does not fit it; the value is used before `if v then` tests it |
 | [`m[k] = v`, `m[k] = nil`](09-luaebpf-by-example.md#maps) | the entry inserted or replaced, or deleted | the map refuses; `k` or `v` does not fit its spec | a known `k` or `v` does not fit it |
 | [`v.field`, `v` a struct value](09-luaebpf-by-example.md#maps) | the field, or the bitfield taken out of its load | never | the field does not exist; a write |
+| [`q:push(a, b)`, `q` a queue](09-luaebpf-by-example.md#queues) | `true` with the record queued, or `false` where the queue is full | a value does not fit its field's spec | another count of values than the spec packs; a value is not a number; a known value does not fit its field; a field of a `struct` value at an offset its width does not divide; `q[k]`, `q[k] = v`, another method |
 | [`return v`, the verdict](09-luaebpf-by-example.md#the-verdict) | `v`, an action of the program's type | `v` is no action of it | `v` may be nil or a boolean; a known `v` is no action |
 
 Besides what the table refuses, these are refused: a table constructor, `..`, a closure, an
@@ -346,8 +347,8 @@ unaligned access"; a TC read is not, since it copies its bytes before it reads t
 
 ## Maps
 
-The body declares a map with `bpf.map`: `map.hash(name, spec)`, `map.array(name, spec)` or
-`map.lru_hash(name, spec)`. The spec is `{key = ..., value = ..., entries = ...}`: the key is a
+The body declares a map with `bpf.map`: `map.hash(name, spec)`, `map.array(name, spec)`,
+`map.lru_hash(name, spec)` or `map.queue(name, spec)`. The spec is `{key = ..., value = ..., entries = ...}`: the key is a
 `string.pack` format of one integer, four bytes wide in an array, the value one of those or a
 `struct` codec, both in the kernel's byte order but for a field the codec's layout marks
 `bigendian`, and `entries` the map's capacity. `lunatik run`
@@ -373,6 +374,43 @@ In a compiled function a map reads as a table.
   bitfield the layout lists, `v.ihl`, is taken out of the load that covers it, as the codec's view
   takes it. A field wider than a byte, or a bitfield whose load is, is refused on a kernel without
   efficient unaligned access, as a packet read is.
+
+A queue carries records from a program to a kernel script, first in first out. Its spec is
+`{value = ..., entries = ...}`, with no key: one that carries a key is refused, "a queue map has no
+key". A kernel script opens it with `map.queue(path, valuespec)` of the kernel's `bpf.map` and
+pops the records in the order they were pushed, `nil` once the queue is empty. A compiled function
+only appends to it, `q:push(...)`, with the values the spec's `pack` takes: one integer for a
+scalar spec, one per field of a `struct` codec in the order of its `fields`, a bitfield left zero
+as `pack` leaves it. `push` answers `true` when the record was queued and `false` when the queue is
+full, and the program goes on either way; a program that counts what it drops keeps the count in a
+map of its own, where two CPUs that drop at once can lose one of the increments:
+
+```Lua
+local events = map.queue("events", {value = "I4", entries = 1024})
+local drops  = map.array("drops", {key = "I4", value = "I8", entries = 1})
+
+local function report(ctx)
+	local p = ctx:packet()
+	local port = p:getuint16(36)
+	if not events:push(port) then
+		local n = drops[0]
+		if n then
+			drops[0] = n + 1
+		end
+	end
+	return action.PASS
+end
+```
+
+* A value its field cannot pack stops the program, as `m[k] = v` does, and one the compiler knows is
+  refused: "the map value -1 does not fit 'I4'".
+* A push with another number of values than the spec packs is refused: "a push to 'events' is
+  called with 2 values, and its spec packs 1". So is a field of a `struct` value whose offset is not
+  a multiple of its width, which a push stores whole: "a push stores a field whole, and 2 is not a
+  multiple of its 4 bytes".
+* Any other use of a queue is refused: an index or a write, "'events' is a queue, which a compiled
+  function only pushes to", and a method other than `push`, "a queue has no method 'pop' in a
+  compiled function, which only pushes to it".
 
 ## Calls
 

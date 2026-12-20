@@ -227,7 +227,7 @@ instruction alone computes something else, the compiler emits what lies between:
 <td> the context register, which the reads hand to <code>bpf_skb_load_bytes</code> </td>
 </tr>
 <tr>
-<td> <code>skb:priority(v)</code> </td>
+<td> <code>skb:mark(v)</code>, <code>skb:priority(v)</code> </td>
 <td> raises outside 0 to <code>U32_MAX</code> </td>
 <td> a four-byte store keeps the low 32 bits </td>
 <td> a value the compiler holds checked against the field&rsquo;s width, and one the program computes tested, which stops the program </td>
@@ -1159,7 +1159,7 @@ bytes past the head.</p>
   20  r2 = *(u64 *)(r10 -48)        class
   21  r5 = r2
   22  r5 &gt;&gt;= 32
-  23  if r5 != 0 goto 65            outside 0 to 4294967295: stops
+  23  if r5 != 0 goto 65            outside 0 to U32_MAX: stops
   24  r1 = *(u64 *)(r10 -40)
   25  *(u32 *)(r1 +32) = r2         __sk_buff.priority
   26  r1 = *(u64 *)(r10 -40)
@@ -1826,7 +1826,7 @@ and <code>r3</code> holds the <code>__sk_buff</code>.</p>
 <span>luaebpf master ·
 <a href="../../topics/09-luaebpf-by-example.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 13:28:00</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-20 13:21:11</span>
 </div>
 </footer>
 </body>

@@ -87,13 +87,13 @@
  and &ldquo;the verdict may be a boolean here; return an action&rdquo;.</p>
 
 <p> The program&rsquo;s argument is spelled as the kernel&rsquo;s <code>skb</code> object: <code>#skb</code> is the packet&rsquo;s length,
- <code>skb:ifindex()</code> its device&rsquo;s index, <code>skb:hash()</code> its flow hash and <code>skb:priority()</code> its
- priority, which <code>skb:priority(v)</code> sets to a value from 0 up to <code>U32_MAX</code>, returning it. A value
- outside them is refused where the compiler holds it, and stops the program where the program
- computes it. Any other method is refused, <code>skb:mark()</code> among them. <code>skb.data</code>/<code>skb.data_end</code> are
- the packet&rsquo;s bounds rather than numbers, and <code>skb:data()</code> is the whole packet from <code>skb-&gt;data</code>,
- <code>#skb</code> bytes long, read as <code>ctx:packet()</code> is in <a href="../modules/bpf.xdp.html#">bpf.xdp</a> whether the skb is linear or not; a
- layer is refused.</p>
+ <code>skb:ifindex()</code> its device&rsquo;s index, <code>skb:hash()</code> its flow hash, <code>skb:mark()</code> its mark and
+ <code>skb:priority()</code> its priority, which <code>skb:mark(v)</code> and <code>skb:priority(v)</code> set to a value from 0
+ up to <code>U32_MAX</code>, returning it. A value outside them is refused where the compiler holds it, and
+ stops the program where the program computes it. Any other method is refused, <code>skb:connmark()</code>
+ among them. <code>skb.data</code>/<code>skb.data_end</code> are the packet&rsquo;s bounds rather than numbers, and
+ <code>skb:data()</code> is the whole packet from <code>skb-&gt;data</code>, <code>#skb</code> bytes long, read as <code>ctx:packet()</code> is
+ in <a href="../modules/bpf.xdp.html#">bpf.xdp</a> whether the skb is linear or not; a layer is refused.</p>
 
 <p> A call into a kernel Lua runtime <a href="../modules/lunatik.html#runtime">lunatik.runtime</a> names, <code>r:run(a, b)</code>, lowers to
  <code>bpf_luatc_run</code>: it answers the verdict the callback <code>tc.attach</code> registered returns, or nil, and
@@ -177,7 +177,7 @@ end, {egress = true, default = action.OK})
 <span>luaebpf master ·
 <a href="../../modules/bpf.tc.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 13:28:00</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-20 13:21:11</span>
 </div>
 </footer>
 </body>

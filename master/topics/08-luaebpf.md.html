@@ -276,8 +276,9 @@ fails in one of three places.</p>
 <li><strong>Refused.</strong> <code>lunatik bpf</code> prints <code>lunatik: &lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, exits 1 and writes no
 object. What the subset does not compile is refused, and so is an operation the compiler can see
 is wrong because it knows the value: a <code>for</code> step of 0, a map key or value its spec cannot pack,
-a <code>skb:priority</code> outside 0 to 4294967295, a verdict that is no action of its program type, the
-default and the error verdict a constructor names among them.</li>
+a <code>skb:mark</code> or <code>skb:priority</code> outside 0 to <code>U32_MAX</code>, the largest value of the fields' <code>__u32</code>, a
+verdict that is no action of its program type, the default and the error verdict a constructor
+names among them.</li>
 <li><strong>Refused at load.</strong> The kernel&rsquo;s verifier checks the object again when <code>lunatik run</code> loads it.
 A program past the verifier&rsquo;s limits, most often a loop of many passes, is refused there:
 <code>lunatik run</code> prints the verifier&rsquo;s log, which quotes the Lua lines, exits 1 and leaves nothing
@@ -293,7 +294,8 @@ an XDP program that returns <code>XDP_ABORTED</code> at the tracepoint <code>xdp
 stops
 at a read past the packet, a division or a modulo by 0, a <code>for</code> step of 0 it computed, a <code>for</code>
 whose passes outrun the budget the kernel gives it, a map key or value its spec cannot pack, a
-map update or delete the map refuses, a <code>skb:priority</code> it computed outside 0 to 4294967295, a
+map update or delete the map refuses, a <code>skb:mark</code> or <code>skb:priority</code> it computed outside 0 to
+<code>U32_MAX</code>, a
 verdict it computed that is no action of its program type, and in a function it called that
 stops. A division by a 0 the
 compiler knows is not refused: the program stops on every packet that reaches it.</li>
@@ -303,7 +305,8 @@ compiler knows is not refused: the program stops on every packet that reaches it
 <p>A stop logs <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, the file and the line of the check that stopped it, as a
 refusal names them, and the reason the kernel&rsquo;s Lua raises there: &ldquo;attempt to divide by zero&rdquo;,
 &ldquo;attempt to perform &lsquo;n%0&rsquo;&rdquo;, &ldquo;&lsquo;for&rsquo; step is zero&rdquo;, &ldquo;out of bounds&rdquo; for a read past the packet and
-for a <code>skb:priority</code> outside 0 to 4294967295, as the kernel&rsquo;s <code>data</code> and <code>skb</code> objects raise it,
+for a <code>skb:mark</code> or <code>skb:priority</code> outside 0 to <code>U32_MAX</code>, as the kernel&rsquo;s <code>data</code> and <code>skb</code>
+objects raise it,
 <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a>&rsquo;s &ldquo;unsigned overflow&rdquo; or &ldquo;integer overflow&rdquo; for a map key or value its spec cannot
 pack, and &ldquo;invalid action&rdquo; for a verdict that is no action, as the kernel logs a callback&rsquo;s. A map
 update or delete the map refuses names the map and the write, &ldquo;the map &lsquo;flows&rsquo; refused the
@@ -486,9 +489,15 @@ where it names none; &ldquo;refused&rdquo; means
 <td> a layer is given </td>
 </tr>
 <tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#the-context"><code>skb:mark(v)</code></a> </td>
+<td> <code>v</code>, stored as the packet&rsquo;s mark </td>
+<td> <code>v</code> is outside 0 to <code>U32_MAX</code> </td>
+<td> a known <code>v</code> is outside it </td>
+</tr>
+<tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#the-context"><code>skb:priority(v)</code></a> </td>
 <td> <code>v</code>, stored as the packet&rsquo;s priority </td>
-<td> <code>v</code> is outside 0 to 4294967295 </td>
+<td> <code>v</code> is outside 0 to <code>U32_MAX</code> </td>
 <td> a known <code>v</code> is outside it </td>
 </tr>
 <tr>
@@ -545,13 +554,13 @@ hook, and opens the packet:</p>
 </tr>
 <tr>
 <td> TC </td>
-<td> <code>skb:data()</code>, the packet; <code>#skb</code>, its length; <code>skb:ifindex()</code>, the index of its device; <code>skb:hash()</code>, its flow hash; <code>skb:priority()</code>, its priority, which <code>skb:priority(v)</code> sets and returns </td>
+<td> <code>skb:data()</code>, the packet; <code>#skb</code>, its length; <code>skb:ifindex()</code>, the index of its device; <code>skb:hash()</code>, its flow hash; <code>skb:mark()</code>, its mark, which <code>skb:mark(v)</code> sets and returns; <code>skb:priority()</code>, its priority, which <code>skb:priority(v)</code> sets and returns </td>
 </tr>
 </tbody>
 </table>
 
 
-<p>Any other method is refused: <code>skb:mark()</code> gives &ldquo;the context has no method &lsquo;mark&rsquo;&rdquo;. The packet
+<p>Any other method is refused: <code>skb:connmark()</code> gives &ldquo;the context has no method &lsquo;connmark&rsquo;&rdquo;. The packet
 is a read-only view of its bytes, with the reads of the kernel&rsquo;s <code>data</code> object. An offset counts
 from 0, the first byte of the Ethernet header. On TC the packet is the whole skb, the bytes past
 its linear head included, as the kernel&rsquo;s <code>skb:data()</code> reads it in a tc callback: a segment the
@@ -1027,8 +1036,8 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> the reads of <a href="#the-packet">The packet</a> </td>
 </tr>
 <tr>
-<td> the context has no method &lsquo;mark&rsquo; </td>
-<td> <code>skb:mark()</code>, <code>ctx:argument()</code> </td>
+<td> the context has no method &lsquo;connmark&rsquo; </td>
+<td> <code>skb:connmark()</code>, <code>ctx:argument()</code> </td>
 <td> the methods of <a href="#the-packet">The packet</a> </td>
 </tr>
 <tr>
@@ -1253,7 +1262,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-19 13:28:00</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-20 13:21:11</span>
 </div>
 </footer>
 </body>

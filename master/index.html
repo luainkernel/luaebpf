@@ -57,7 +57,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <a class="btn" href="https://github.com/luainkernel/luaebpf">GitHub</a>
     </div>
     <ul class="facts">
-        <li><strong>6</strong> Lua modules</li>
+        <li><strong>16</strong> Lua modules</li>
     </ul>
 </div>
 </div>
@@ -75,6 +75,19 @@ hand a packet to a kernel script when Lua is what it needs.</p>
 <h3>Compiler</h3>
 <ul class="mono">
   <li><a href="modules/luaebpf.html">luaebpf</a></li>
+</ul>
+<h3>Compiler internals</h3>
+<ul class="mono">
+  <li><a href="modules/luaebpf.emit.html">luaebpf.emit</a></li>
+  <li><a href="modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
+  <li><a href="modules/luaebpf.emit.branch.html">luaebpf.emit.branch</a></li>
+  <li><a href="modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
+  <li><a href="modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
+  <li><a href="modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
+  <li><a href="modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
+  <li><a href="modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
+  <li><a href="modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
+  <li><a href="modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
 </ul>
 <h3>Program file</h3>
 <ul class="mono">
@@ -95,6 +108,19 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <p>Compiling a program file into a BPF object.</p>
         <div class="mods">
             <span>luaebpf</span>
+        </div>
+    </a>
+    <a class="area" href="#api-internals">
+        <span class="area-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span>
+        <h3>Compiler internals</h3>
+        <p>The modules the compiler lowers a program with, for whoever extends it.</p>
+        <div class="mods">
+            <span>luaebpf.emit</span>
+            <span>luaebpf.emit.arithmetic</span>
+            <span>luaebpf.emit.branch</span>
+            <span>luaebpf.emit.call</span>
+            <span>luaebpf.emit.forloop</span>
+            <span class="more">+5</span>
         </div>
     </a>
     <a class="area" href="#api-declarations">
@@ -164,6 +190,69 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 		<td class="summary">Compiles a Lua program file into a BPF ELF object.</td>
 	</tr>
 </table></div>
+<h3 id="api-internals">Compiler internals</h3>
+<div class="tbl"><table class="module_list">
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.html">luaebpf.emit</a></td>
+		<td class="summary">The translator: Lua bytecode in, eBPF instructions out.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></td>
+		<td class="summary">The arithmetic opcodes, with Lua&rsquo;s semantics over 64-bit integers: floor division and modulo, the
+ shifts, the unary operators and NOT, and the truth of a register as Lua reads it.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.branch.html">luaebpf.emit.branch</a></td>
+		<td class="summary">The comparisons, TEST, TESTSET and JMP: a test whose outcome the types decide is the jump or
+ nothing, and any other a conditional jump.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.call.html">luaebpf.emit.call</a></td>
+		<td class="summary">The returns, CALL and the invocation of a subprogram: a call is a method of a proxy, a call into the
+ kernel Lua runtime, or a BPF-to-BPF call to a Lua function the file declares, whose abort comes back
+ through a flag in the caller&rsquo;s frame.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></td>
+		<td class="summary">The numeric for: its iterations counted up front, as lvm.c&rsquo;s forprep counts them, and a loop the
+ compiler cannot bound counted by the kernel&rsquo;s iterator, with may_goto in its body where the kernel
+ has it.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></td>
+		<td class="summary">What every lowering shares: the declaration of a type a Lua register may hold, and the four
+ <code>resolve</code> gives, the words each frame reserves, the abstract state the walk carries along each
+ edge, where a Lua register lives, the loops whose iterator a jump out of them destroys, the
+ jumps, and the way out of a check that stops the program, which counts the stop at its place and
+ logs the error Lua raises there.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></td>
+		<td class="summary">MOVE, the LOAD opcodes, GETUPVAL, the table and field opcodes, SELF and LEN: a value the file body
+ computed becomes a constant of the program, and a value of a type that declares a handler for the
+ opcode, a map the body declared, the context or a struct map value among them, is read by it.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.map.html">luaebpf.emit.map</a></td>
+		<td class="summary">The maps a program file declares: a read, a write and a delete through the kernel&rsquo;s helpers, the
+ test that narrows a lookup, and the value or the struct fields the lookup found.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></td>
+		<td class="summary">The context proxy and the packet proxy read through it: a method of the context reads the field of
+ the context struct its program&rsquo;s constructor maps it to, at the offset the kernel&rsquo;s BTF lays that
+ field out at, and a setter stores there first; the packet&rsquo;s reads are those the kernel&rsquo;s data object
+ publishes, each held to the packet&rsquo;s bounds or copied out of the packet by the call the context
+ names, its length, the view of a struct a codec lays out over it, read a field at a time by the same
+ reads, and what a method called on either proxy or on a codec lowers to.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></td>
+		<td class="summary">A call into the kernel Lua runtime, through the run method SELF reads off it: the kfunc of the
+ program&rsquo;s type, handed the runtime&rsquo;s key, the arguments and the context, and the answer it
+ returns, which the program tests before it reads.</td>
+	</tr>
+</table></div>
 <h3 id="api-declarations">Program file</h3>
 <div class="tbl"><table class="module_list">
 	<tr>
@@ -202,7 +291,7 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 <span>luaebpf master ·
 <a href="../index.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-20 16:53:04</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-20 17:47:46</span>
 </div>
 </footer>
 </body>

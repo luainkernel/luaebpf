@@ -67,6 +67,7 @@
   <li><a href="../modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
   <li><a href="../modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
   <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
+  <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
   <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
 </ul>
@@ -950,6 +951,11 @@ view here is of more than one struct&rdquo;. Which struct it views decides where
 <li>A view read in a function that has assigned the parameter its context or its packet came in: &ldquo;a
 view is read through the context or a packet, which no parameter of the function holds here&rdquo;. A
 view keeps the offset it starts at and no packet, and its fields are read through that parameter.</li>
+<li>A method of the packet, the context or a codec called on a variable that a loop sets to nil, or
+to another value, after a pass that called it on its receiver: &ldquo;&lsquo;<method>&rsquo; takes the <receiver>,
+not a <type>&rdquo;, e.g. &ldquo;&lsquo;getbyte&rsquo; takes the packet, not a packet that may be nil&rdquo; for <code>p:getbyte(i)</code>
+in a loop that sets <code>p = nil</code>. Lua raises on the pass where the variable is not the receiver, and
+the method would read through whatever word the register holds there.</li>
 <li>A verdict that may be nil: &ldquo;the verdict may be nil here; test it first&rdquo;. The kernel would read
 nil as 0, which is an action.</li>
 <li>A verdict that may be a boolean: &ldquo;the verdict may be a boolean here; return an action&rdquo;. The
@@ -1121,6 +1127,11 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> part of it in a function it calls </td>
 </tr>
 <tr>
+<td> <code>&apos;&lt;method&gt;&apos; takes the &lt;receiver&gt;, not a &lt;type&gt;</code>, e.g. &lsquo;getbyte&rsquo; takes the packet, not a packet that may be nil </td>
+<td> a method called on a variable a loop sets to another value, e.g. <code>p:getbyte(i)</code> in a loop that sets <code>p = nil</code> </td>
+<td> a variable of its own for the other value </td>
+</tr>
+<tr>
 <td> a number that may be nil cannot be compared with a number here </td>
 <td> <code>==</code> on a variable nil on one path </td>
 <td> <code>local v = 0</code> </td>
@@ -1287,7 +1298,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-20 23:13:37</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-20 23:14:42</span>
 </div>
 </footer>
 </body>

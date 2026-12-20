@@ -57,7 +57,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <a class="btn" href="https://github.com/luainkernel/luaebpf">GitHub</a>
     </div>
     <ul class="facts">
-        <li><strong>16</strong> Lua modules</li>
+        <li><strong>17</strong> Lua modules</li>
     </ul>
 </div>
 </div>
@@ -86,6 +86,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
   <li><a href="modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
   <li><a href="modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
   <li><a href="modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
+  <li><a href="modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
   <li><a href="modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
   <li><a href="modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
 </ul>
@@ -120,7 +121,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
             <span>luaebpf.emit.branch</span>
             <span>luaebpf.emit.call</span>
             <span>luaebpf.emit.forloop</span>
-            <span class="more">+5</span>
+            <span class="more">+6</span>
         </div>
     </a>
     <a class="area" href="#api-declarations">
@@ -238,6 +239,12 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
  test that narrows a lookup, and the value or the struct fields the lookup found.</td>
 	</tr>
 	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.method.html">luaebpf.emit.method</a></td>
+		<td class="summary">A method a compiled function reads off a receiver, <code>x:name(...)</code>: the value <code>SELF</code> leaves in the
+ method&rsquo;s register, which carries the receiver it was read off, and the hold of the <code>CALL</code> that
+ follows to that receiver, which the lowering of the method is made for.</td>
+	</tr>
+	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></td>
 		<td class="summary">The context proxy and the packet proxy read through it: a method of the context reads the field of
  the context struct its program&rsquo;s constructor maps it to, at the offset the kernel&rsquo;s BTF lays that
@@ -291,7 +298,7 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 <span>luaebpf master ·
 <a href="../index.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-20 23:13:37</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-20 23:14:42</span>
 </div>
 </footer>
 </body>

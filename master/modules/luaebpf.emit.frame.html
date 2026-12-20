@@ -67,6 +67,7 @@
   <li><a href="../modules/luaebpf.emit.frame.html" aria-current="page">luaebpf.emit.frame</a></li>
   <li><a href="../modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
   <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
+  <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
   <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
 </ul>
@@ -119,6 +120,10 @@
 	<td class="summary">Refuses a construct at its line, as Lua&rsquo;s own error spells one.</td>
 	</tr>
 	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.refusetype">luaebpf.emit.frame.refusetype (f, pc, name, expected[, value])</a></td>
+	<td class="summary">Refuses a value <code>name</code> does not take, naming what it takes and what the value may be.</td>
+	</tr>
+	<tr>
 	<td class="name"><a href="#luaebpf.emit.frame.type">luaebpf.emit.frame.type (name, ...)</a></td>
 	<td class="summary">Declares what a Lua register may hold, a bit each, by the lowering whose code first gives a register
  that type, so a construct adds its own without editing a list every lowering shares, with what a
@@ -141,6 +146,11 @@
 	<td class="name"><a href="#luaebpf.emit.frame.reach">luaebpf.emit.frame.reach (f, pc, state)</a></td>
 	<td class="summary">Records the state an edge carries into an instruction, joined with what other edges carried there,
  and notes in <code>f.changed</code> whether that widened it.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.same">luaebpf.emit.frame.same ([a[, b]])</a></td>
+	<td class="summary">Whether two values of the abstract state are the same value: the same type, constant, map and
+ codec, or both undefined.</td>
 	</tr>
 </table></div>
 <h2 id="Lua_registers">Lua registers </h2>
@@ -369,7 +379,7 @@
         </li>
         <li><span class="parameter">op</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
-         the opcode&rsquo;s name, <code>GETFIELD</code>, or <code>method</code> for the call of a method read off it
+         the opcode&rsquo;s name, <code>GETFIELD</code>, or <a href="../modules/luaebpf.emit.method.html">method</a> for the call of a method read off it
         </li>
     </ul>
 
@@ -445,6 +455,43 @@
 
 
 </dd>
+    <dt id="luaebpf.emit.frame.refusetype"><a name="luaebpf.emit.frame.refusetype"></a><strong>luaebpf.emit.frame.refusetype (f, pc, name, expected[, value])</strong></dt>
+    <dd>
+    Refuses a value <code>name</code> does not take, naming what it takes and what the value may be.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">f</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the frame
+        </li>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction
+        </li>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what takes the value, a method, a setter or <code>for</code>
+        </li>
+        <li><span class="parameter">expected</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what it takes, <code>a number</code> or <code>the packet</code>
+        </li>
+        <li><span class="parameter">value</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the value it is given
+         (<em>optional</em>)
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    <code>&lt;file&gt;:&lt;line&gt;: &apos;&lt;name&gt;&apos; takes &lt;expected&gt;, not a &lt;type&gt;</code>
+
+
+
+</dd>
     <dt id="luaebpf.emit.frame.type"><a name="luaebpf.emit.frame.type"></a><strong>luaebpf.emit.frame.type (name, ...)</strong></dt>
     <dd>
     Declares what a Lua register may hold, a bit each, by the lowering whose code first gives a register
@@ -453,7 +500,7 @@
  as <code>handler(f, pc, ins, state, value)</code>, <code>value</code> the one the opcode reads: the container of
  <code>GETTABUP</code>, <code>SETTABUP</code>, <code>GETFIELD</code>, <code>SETFIELD</code>, <code>GETI</code>, <code>GETTABLE</code>, <code>SETI</code> and <code>SETTABLE</code>, a field&rsquo;s
  name following it for <code>GETTABUP</code> and <code>GETFIELD</code>, the receiver of <code>SELF</code>, the operand of <code>LEN</code> and the
- callee of <code>CALL</code>; <code>method</code>, the call of a method <code>SELF</code> read off the value, is called with the
+ callee of <code>CALL</code>; <a href="../modules/luaebpf.emit.method.html">method</a>, the call of a method <code>SELF</code> read off the value, is called with the
  method, which carries the value as <code>recv</code>. An opcode does its own with a value whose type declares
  no handler for it.
 
@@ -560,6 +607,37 @@
         </li>
     </ul>
 
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.same"><a name="luaebpf.emit.frame.same"></a><strong>luaebpf.emit.frame.same ([a[, b]])</strong></dt>
+    <dd>
+    Whether two values of the abstract state are the same value: the same type, constant, map and
+ codec, or both undefined.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">a</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         a value in the abstract state
+         (<em>optional</em>)
+        </li>
+        <li><span class="parameter">b</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         another
+         (<em>optional</em>)
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+
+    </ol>
 
 
 
@@ -1478,7 +1556,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.frame.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-20 23:13:37</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-20 23:14:42</span>
 </div>
 </footer>
 </body>

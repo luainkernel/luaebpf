@@ -140,12 +140,16 @@ of `lunatik run` that takes the object to the kernel. It opens the object with a
 verifier's log, gives each map a pin path under the script's root, the map of
 `.data.luaebpf_errors` `luaebpf_errors-lines`, whose hyphen keeps it from the names a program file
 gives a map, loads the object, which creates and pins the maps, attaches every program to the
-device, by XDP or by tcx as its section says, the latter from libbpf 1.3.0, and pins each link.
+device, by XDP or by tcx as its section says, the latter from libbpf 1.3.0, and pins each link as
+`<program>-<device>-link`, so the CLI attaches one loaded object to each device of a run.
 The first TC program at a hook takes the place the CLI names on its chain, first, last, or before
-or after a link by its id, and each later one goes right after the one before; `chain`, which a
-libbpf older than 1.3.0 leaves out, answers the programs of a device's tcx chain at a hook in the
-order it runs them, each with its link's id, and `linkid` the id of a pinned link, which the CLI
-picks the place from. `detach` opens a pinned link
+or after a link by its id, and each later one goes right after the one before; `linkinfo`
+answers the program, the kind and the hook of a pinned link, and `link` links a program by its id
+to a device at a hook and such a place and pins the link, which the CLI puts a running script's
+programs on another device with; `chain`, which a libbpf older than 1.3.0
+leaves out, answers the programs of a device's tcx chain at a hook in the order it runs them, each
+with its link's id, and `linkid` the id of a pinned link, which the CLI picks the place from.
+`detach` opens a pinned link
 and detaches it, and `lookup` answers the bytes of a pinned map's entry, those of each possible CPU
 for a per-CPU map. `luaebpf.errors`, in `errors.lua`, reads a root's
 `luaebpf_errors` and `luaebpf_errors-lines` back through it, each place's line split into its file,

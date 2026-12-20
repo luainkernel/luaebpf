@@ -103,8 +103,8 @@ Three artefacts, none of them a kernel module:
   the metamethod events and the format, are generated from `lua/` at `make`;
 * **the loader**, a libbpf C extension for the CLI's Lua: open, load, pin maps by name under a
   root, attach, pin the link, and the reverse;
-* **the tests**, `tests/luaebpf/`, plus the existing `xdp` and `tc` suites gaining compiled
-  programs.
+* **the tests**, `tests/`, plus Lunatik's `tests/luaebpf/` for the loader's commands and its
+  existing `xdp` and `tc` suites gaining compiled programs.
 
 The kernel modules are unchanged. `lib/luakfunc.h`, `lib/luaxdp.c` and `lib/luatc.c` stay what
 they are and gain a caller: generated code instead of hand-written C. `lib/luabpf.c` and
@@ -212,7 +212,7 @@ recursion), `return`; and an object writer for `.text`, `license`, `.BTF` and `.
 line. The first program type is XDP with a verdict computed from constants and arithmetic; no
 context access yet.
 
-Tests (`tests/luaebpf/`): every emitted program loads through `bpftool prog load`; a corpus of
+Tests (`tests/`): every emitted program loads through `bpftool prog load`; a corpus of
 functions run through `bpftool prog run` agree with the same functions interpreted on the host;
 a refused construct fails with the documented message; a deliberately broken emission (a load
 without its bounds check, injected by a test hook) produces a verifier log that names the Lua line.
@@ -355,11 +355,12 @@ from it on, a user runs one.
 2. LDoc comments on every new compile-time module, listed in `config.ld` in alphabetical order;
 3. a row in the README module table for the compile-time modules, and the XDP usage section
    updated when the loader lands;
-4. a test in `tests/luaebpf/`, wired into that suite's `run.sh`, and described in
-   `tests/README.md`;
+4. a test in `tests/`, wired into `tests/run.sh`, and described in `tests/README.md`, or, for
+   `lunatik run --dev`, `lunatik stop` and `lunatik unload`, in Lunatik's `tests/luaebpf/`;
 5. the test skips (not fails) when the kernel lacks a feature, the toolchain lacks `bpftool` or
    libbpf, or `lunatic` is not built;
-6. the full suite still passes: `sudo lunatik test`;
+6. the full suite still passes: `sudo lunatik test` and
+   `sudo bash /usr/local/share/luaebpf/tests/run.sh`;
 7. every refusal the phase adds has a test asserting its message and line;
 8. commits are small and each one stands alone.
 

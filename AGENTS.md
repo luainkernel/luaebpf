@@ -20,6 +20,7 @@ calls the kernel Lua scripts Lunatik runs.
 | `lib/` | the modules a program file's body requires to declare what the object carries, `bpf.xdp`, `bpf.tc`, `bpf.map` and `bpf.vmlinux`; one named as a kernel module of Lunatik is that module's compile-time twin |
 | `loader.c` | `luaebpf.loader`, the C module over libbpf that loads, attaches and pins an object |
 | `bytecode.c` | the program `make` runs, as `lunatic` is built, to print the tables of the kernel's Lua bytecode the compiler reads |
+| `tests/` | the compiler's suite: a KTAP case per `.sh`, the program files and the host Lua it compiles and runs, and the kernel scripts it calls, each case described in `tests/README.md` |
 | `doc/guide/` | the guide's two pages of the compiler, which Lunatik's site builds |
 | `doc/design/luaebpf/` | the compiler's design notes |
 | `harness/` | the harness luaebpf shares with Lunatik (luainkernel/harness), mounted as a submodule |
@@ -31,8 +32,8 @@ calls the kernel Lua scripts Lunatik runs.
 ## Build, install, test
 
     make LUNATIK=<a Lunatik checkout>    # .. by default
-    sudo make install
-    sudo make uninstall
+    sudo make install tests_install
+    sudo make uninstall tests_uninstall
     make clean
 
 `make` builds the loader against libbpf and the bytecode tables, both over the `lua/` of the Lunatik
@@ -41,10 +42,18 @@ checkout `LUNATIK` names, `..` by default, which is Lunatik's root where it moun
 and the flags Lunatik's Makefile builds `lunatic` with. `sudo make install` puts the compiler under
 the host's `LUA_PATH` as `luaebpf/` and the loader under `LUA_CPATH` as `luaebpf/loader.so`.
 
-The program files of its tests live in Lunatik's `tests/luaebpf/`, and its examples in Lunatik's
-`examples/`. A change is built, installed and run in a Lunatik checkout, with the mount at the
-change's commit, as Lunatik's AGENTS.md says of a build and of its suite; the program files Lunatik's
-suite compiles are the compiler's tests.
+`sudo make tests_install` puts the cases of `tests/`, their program files and their host Lua under
+`/usr/local/share/luaebpf/tests`, and the kernel scripts they call under
+`/lib/modules/lua/tests_luaebpf`, a root whose name does not begin with `luaebpf`, which `init.lua`'s
+searcher claims through the host's `package.path`. The cases source the `tests/lib.sh` Lunatik's
+`make tests_install` puts under `/usr/local/share/lunatik/tests`, and run its CLI and its modules, so a
+run takes Lunatik's `make install` and `make tests_install` first, then this tree's
+`make && sudo make install tests_install`, then the suite:
+
+    bash harness/tools/lunatik-host sudo bash /usr/local/share/luaebpf/tests/run.sh
+
+The cases of `lunatik run --dev`, `lunatik stop` and `lunatik unload` stay in Lunatik's
+`tests/luaebpf/`, beside the commands they test, and the examples in Lunatik's `examples/`.
 
 The compiler reads what Lunatik installs: `lunatic` on the `PATH`, `lunatik.class` and
 `lunatik.config` under the host's `LUA_PATH`, and under `/lib/modules/lua` the kernel scripts a

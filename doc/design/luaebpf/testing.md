@@ -3,11 +3,16 @@
 Lunatik's tests are shell scripts emitting KTAP, driving a kernel Lua script and asserting on what
 it prints to `dmesg` or on what userspace observes. A compiler is tested differently: by what it
 emits, by what the verifier accepts, and by whether the compiled program computes what the
-interpreted one does. `tests/xdp/` and `tests/tc/` are the closest existing suites (they build,
-load and attach a program and drive a ping through it); `tests/bpf/` creates and reads pinned
-maps from the shell. Read both, plus `tests/lib.sh`, before writing anything new.
+interpreted one does. Lunatik's `tests/xdp/` and `tests/tc/` are the closest existing suites (they
+build, load and attach a program and drive a ping through it); its `tests/bpf/` creates and reads
+pinned maps from the shell. Read both, plus its `tests/lib.sh`, which every case here sources,
+before writing anything new.
 
-Run everything with `sudo lunatik test`, one suite with `sudo lunatik test luaebpf`.
+The suite is `tests/`. Once a Lunatik checkout has run `sudo make install tests_install`, this
+tree runs `make && sudo make install tests_install`, then
+`bash harness/tools/lunatik-host sudo bash /usr/local/share/luaebpf/tests/run.sh`. The cases of
+`lunatik run --dev`, `lunatik stop` and `lunatik unload` are Lunatik's, in its `tests/luaebpf/`, and
+run with `sudo lunatik test luaebpf`.
 
 ## What this suite needs that others do not
 
@@ -19,9 +24,9 @@ message naming `make`.
 **Three oracles, in this order.**
 
 1. *The verifier.* Every object the suite produces is loaded on the running kernel, through
-   `bpftool prog load` into a pin under `/sys/fs/bpf/luaebpf/`, and a rejection is a failure that
-   prints the log. This is the test that matters most: the design's claim is that every emitted
-   shape is one the verifier accepts by construction.
+   `bpftool prog load` into a pin under `/sys/fs/bpf/tests_luaebpf/`, and a rejection is a failure
+   that prints the log. This is the test that matters most: the design's claim is that every
+   emitted shape is one the verifier accepts by construction.
 2. *The interpreter.* A compiled program is run with `bpftool prog run` (`BPF_PROG_TEST_RUN`,
    XDP and TC only) over a packet file, and the same Lua function is run on the host, from the
    bytecode `lunatic` compiled, in the CLI's Lua with a `data`-like proxy over the same bytes, so
@@ -42,7 +47,7 @@ message naming `make`.
 3. *The wire.* The existing `xdp` and `tc` harness: a veth pair with its peer in a namespace, a
    ping, and a verdict that either blocks it or lets it through.
 
-**Packet corpora, checked in.** From phase 2, `tests/luaebpf/packets.lua` holds them as hex: an
+**Packet corpora, checked in.** From phase 2, `tests/packets.lua` holds them as hex: an
 ARP, an IPv4 ICMP echo, a TCP SYN to 443, a TLS ClientHello with an SNI, a truncated
 ClientHello. The program file's body writes the bytes beside its oracle, as it already writes
 the oracle itself, so the compiled and the interpreted side read the same bytes and the corpus
@@ -61,9 +66,9 @@ line, that libbpf cannot resolve the kfunc, or that the arithmetic, the read's a
 changes.
 
 **Pinned object cleanup.** Programs, maps and links pinned by a test outlive it. The cleanup
-removes everything under `/sys/fs/bpf/luaebpf/` and under `/sys/fs/bpf/lunatik/tests/luaebpf/`
-(the loader's root for the suite's scripts), in the `trap` and once up front, so a crashed run
-does not poison the next.
+removes everything under `/sys/fs/bpf/tests_luaebpf/` and under
+`/sys/fs/bpf/lunatik/tests_luaebpf/` (the loader's root for the suite's scripts), in the `trap` and
+once up front, so a crashed run does not poison the next.
 
 **Feature skips, not failures.** A kernel without `may_goto` runs the runtime-bound loop tests
 without asserting the header; a libbpf without `bpf_program__attach_tcx` skips the TC attach tests;
@@ -117,6 +122,9 @@ verifier-rejected shape for valid input is a bug, and the user must never see a 
 
 ### Phase 3: the loader
 
+The rows from `load.sh` to `verifierlog.sh` are cases of Lunatik's `tests/luaebpf/`, and the
+compiled `xdp` and `tc` rows cases of its `xdp` and `tc` suites.
+
 | Test | Proves |
 |------|--------|
 | `load.sh` | `lunatik run` on a script with a program file pins the maps, starts the runtime, attaches and pins the link, in that order: the kernel script opens the map by its pin path, which it could only do if the map was pinned before the runtime started. A script with an object and no `.lua` runs the program alone |
@@ -165,7 +173,7 @@ verifier-rejected shape for valid input is a bug, and the user must never see a 
 * `lunatik run` exits 0 even when the script fails to load; assert on output, never on exit
   status. `lunatik run` with a program file exits non-zero when the load fails; that exit is the
   loader's, and the tests assert on the log text as well;
-* one `.sh` per row above, wired into `tests/luaebpf/run.sh` and described in `tests/README.md`
+* one `.sh` per row above, wired into `tests/run.sh` and described in `tests/README.md`
   in the same commit as the code it tests.
 
 ## Verifying on more than one kernel

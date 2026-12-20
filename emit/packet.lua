@@ -285,16 +285,15 @@ end
 -- @param state the abstract state
 -- @tparam table callee the method, which carries its receiver as `recv`
 -- @raise `<chunk>:<line>: the <type> has no method '<name>'`
-local function nomethod(f, pc, _, _, callee)
+function packet.nomethod(f, pc, _, _, callee)
 	f:refuse(pc, "the %s has no method '%s'", frame.typename(callee.recv), callee.name)
 end
-packet.nomethod = nomethod
 
 -- a read the kernel's data object publishes, called on the packet
 function packetreads.method(f, pc, ins, state, callee)
 	local access = accessors[callee.name]
 	if access == nil then
-		return nomethod(f, pc, ins, state, callee)
+		return packet.nomethod(f, pc, ins, state, callee)
 	end
 	-- getreg takes any word, so an unchecked offset reads where the interpreter would raise
 	if ins.b - 1 < ACCESSARGS then

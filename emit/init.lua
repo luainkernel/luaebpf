@@ -302,7 +302,7 @@ function emit.program(program)
 		maygoto = emit.maygoto, unaligned = emit.unaligned, bigendian = emit.bigendian,
 		-- read here, at each compile, so from the directory luaebpf.proto.scripts named for it
 		maxstack = proto.script("linux.bpf").max.STACK,
-		offsets = proto.script("linux.limits").s16,
+		offsets = proto.script("linux.limits").s16, intmax = proto.script("linux.limits").int.MAX,
 		subprogram = subprogram,
 	}
 	local read = proto.read(program.fn)

@@ -18,7 +18,8 @@
 local insn     = require("luaebpf.insn")
 local maps     = require("luaebpf.maps")
 local emit     = require("luaebpf.emit")
-local map_type = require("linux.bpf").map_type
+local proto    = require("luaebpf.proto")
+local map_type = proto.script("linux.bpf").map_type
 
 -- the map types a program file may declare, under the name of the constructor that declares them
 local kinds = {hash = map_type.HASH, array = map_type.ARRAY, lru_hash = map_type.LRU_HASH}

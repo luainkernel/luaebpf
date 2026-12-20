@@ -44,6 +44,7 @@ end
 
 local loaded = {}
 local root = SCRIPTS
+local scripts = {} -- the kernel scripts luaebpf.proto.script read under root, by name
 
 local function quote(word)
 	return "'" .. word:gsub("'", "'\\''") .. "'"
@@ -80,6 +81,7 @@ end
 -- @tparam[opt] string dir the directory, `/lib/modules/lua` when absent
 function proto.scripts(dir)
 	root = dir or SCRIPTS
+	scripts = {}
 end
 
 local function search(name)
@@ -105,7 +107,8 @@ end
 
 ---
 -- Loads the kernel script named `name`, from `/lib/modules/lua` or the directory `luaebpf.proto.scripts`
--- names, past any module the host's path holds under that name.
+-- names, past any module the host's path holds under that name, once until `luaebpf.proto.scripts`
+-- names a directory again: a call in between hands back the same table.
 -- @function luaebpf.proto.script
 -- @tparam string name a module's name, as a kernel script requires it
 -- @treturn table what the script returns
@@ -113,8 +116,13 @@ end
 --   raises; and `<path> carries no '<name>': the kernel scripts under <dir> predate the compiler` where
 --   a read names what the table does not carry, `<name>` dotted from it, as `func.map_lookup_elem`
 function proto.script(name)
-	local path = assert(package.searchpath(name, string.format(MODULES, root, root)))
-	return strict(path, proto.load(path)(name, path), "")
+	local script = scripts[name]
+	if script == nil then
+		local path = assert(package.searchpath(name, string.format(MODULES, root, root)))
+		script = strict(path, proto.load(path)(name, path), "")
+		scripts[name] = script
+	end
+	return script
 end
 
 local function renumber(p)

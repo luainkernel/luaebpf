@@ -63,8 +63,7 @@ local function refuse(constructor, fn, reason)
 end
 
 local function checkverdicts(constructor, fn, program)
-	-- the type's own error verdict is one of its actions, or nil where the kernel scripts lack it
-	for _, verdict in ipairs(program.error == nil and {"default"} or {"default", "error"}) do
+	for _, verdict in ipairs({"default", "error"}) do
 		if not isaction(program[verdict], program.actions) then
 			refuse(constructor, fn, string.format("%s verdict is not %s", verdict, program.actions.name))
 		end

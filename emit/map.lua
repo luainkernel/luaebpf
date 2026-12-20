@@ -254,10 +254,9 @@ end
 -- @treturn boolean `false`, the state carried
 -- @raise `<chunk>:<line>: a map value here comes from more than one map`, and what
 --   `luaebpf.emit.frame.stackframe:narrow` raises
-local function testlookup(f, pc, ins, state)
+function map.testlookup(f, pc, ins, state)
 	return f:narrow(pc, ins, state, NULL, ins.k, mapvalue)
 end
-map.testlookup = testlookup
 
 return map
 

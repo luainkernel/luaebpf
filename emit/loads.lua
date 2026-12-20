@@ -24,17 +24,16 @@ local loads = {}
 -- @tparam table state the abstract state, a value per Lua register
 -- @tparam integer a the Lua register written
 -- @tparam integer b the Lua register read
-local function moveslot(f, state, a, b)
+function loads.moveslot(f, state, a, b)
 	local value = state[b]
 	if value ~= nil and (value.t & (frame.classes.word | frame.classes.proxy)) ~= 0 then
 		f:setreg(a, f:fetch(b, insn.reg.R1))
 	end
 	state[a] = value
 end
-loads.moveslot = moveslot
 
 function loads.MOVE(f, _, ins, state)
-	moveslot(f, state, ins.a, ins.b)
+	loads.moveslot(f, state, ins.a, ins.b)
 end
 
 function loads.LOADI(f, pc, ins, state)
@@ -208,7 +207,7 @@ local function readmethod(f, pc, ins, state, recv)
 	if not receiver(recv) then
 		f:refuse(pc, "a method call cannot be compiled")
 	end
-	moveslot(f, state, ins.a + 1, ins.b)
+	loads.moveslot(f, state, ins.a + 1, ins.b)
 	state[ins.a] = method.new(recv, tostring(f:constant(pc, ins.c)))
 end
 

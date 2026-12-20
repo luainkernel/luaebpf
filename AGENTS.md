@@ -1,12 +1,10 @@
 # Working on luaebpf
 
-Conventions for contributors, and for AI coding assistants working on this repository. What luaebpf
-shares with Lunatik is the harness mounted at `harness/` (luainkernel/harness): `harness/AGENTS.md`,
-which binds here as this file does, its rules, skills and agents, and the scripts under
-`harness/tools/`, where a path that file names under `tools/`, `.agents/` or `.claude/` lies. This file
-holds what speaks of luaebpf alone, under the section names that file uses. An issue or a pull request
-named by its number alone, #N, is this repository's; one of Lunatik's is `luainkernel/lunatik#N`, as the
-history taken from Lunatik names them.
+This file holds what speaks of luaebpf alone, under the section names of `harness/AGENTS.md`, which
+binds here as this file does: the harness luaebpf shares with Lunatik, mounted at `harness/` with its
+rules, skills and checks. An issue or a pull request named by its number alone, #N, is this
+repository's; one of Lunatik's is `luainkernel/lunatik#N`, as the history taken from Lunatik names
+them.
 
 luaebpf compiles Lua to eBPF for Lunatik: a program file, Lua whose functions become eBPF programs, is
 compiled on the host into a BPF object that Lunatik's `lunatik run --dev` attaches to a device and that

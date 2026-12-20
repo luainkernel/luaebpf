@@ -32,14 +32,14 @@ end
 -- a verdict is one of its program type's actions, which no bits of nil or of a boolean are
 local function checkverdict(f, pc, value)
 	if value.t & NIL ~= 0 then -- a register carries nil and 0 as one word
-		frame.refuse(f, pc, "the verdict may be nil here; test it first")
+		f:refuse(pc, "the verdict may be nil here; test it first")
 	end
 	if value.t & BOOL ~= 0 then
-		frame.refuse(f, pc, "the verdict may be a boolean here; return an action")
+		f:refuse(pc, "the verdict may be a boolean here; return an action")
 	end
 	local actions = f.unit.actions
 	if isoutside(actions, value) then
-		frame.refuse(f, pc, "the verdict %d is not %s", value.k, actions.name)
+		f:refuse(pc, "the verdict %d is not %s", value.k, actions.name)
 	end
 end
 
@@ -49,7 +49,7 @@ local function testverdict(f, pc, value)
 	if value.k ~= nil or f.drop == "action" then -- checkverdict held one the compiler knows
 		return
 	end
-	local actions, invalid = f.unit.actions, frame.stop(f, pc, "invalid action")
+	local actions, invalid = f.unit.actions, f:stop(pc, "invalid action")
 	f.code:branchi(insn.jump.JSLT, insn.reg.R0, actions.first, invalid)
 	f.code:branchi(insn.jump.JSGT, insn.reg.R0, actions.last, invalid)
 end
@@ -61,7 +61,7 @@ local function returnvalue(f, pc, state, i)
 	end
 	f.rettype = f.rettype | value.t
 	if f.drop ~= "verdict" then
-		f.code:alu(insn.alu.MOV, insn.reg.R0, frame.getreg(f, pc, state, i, insn.reg.R0))
+		f.code:alu(insn.alu.MOV, insn.reg.R0, f:getreg(pc, state, i, insn.reg.R0))
 		if f.isprogram then
 			testverdict(f, pc, value)
 		end
@@ -69,7 +69,7 @@ local function returnvalue(f, pc, state, i)
 end
 
 local function returns(f, pc, state, i)
-	frame.leave(f)
+	f:leave()
 	if i == nil or state[i].t == NIL then -- the hook reads 'return' and 'return nil' alike
 		f.rettype = f.rettype | NIL
 		if f.drop ~= "verdict" then
@@ -84,7 +84,7 @@ end
 
 function call.RETURN(f, pc, ins, state)
 	if ins.b == 0 or ins.b > 2 then
-		frame.refuse(f, pc, "a compiled function returns at most one value")
+		f:refuse(pc, "a compiled function returns at most one value")
 	end
 	return returns(f, pc, state, ins.b == 2 and ins.a or nil)
 end
@@ -100,30 +100,30 @@ end
 -- a compiled call answers with one value, so Lua fills every further result asked for with nil
 local function filled(f, pc, ins, state)
 	for i = ins.a + 1, ins.a + ins.c - 2 do
-		frame.resolve(f, pc, state, i, nil)
+		f:resolve(pc, state, i, nil)
 	end
 end
 
 local function callable(f, pc, callee)
 	if callee == nil or type(callee.k) ~= "function" then
-		frame.refuse(f, pc, "a call through a value the compiler cannot resolve")
+		f:refuse(pc, "a call through a value the compiler cannot resolve")
 	end
 	if debug.getinfo(callee.k, "S").what == "C" then
-		frame.refuse(f, pc, "'%s' is not a Lua function this program file declares", callee.name or "?")
+		f:refuse(pc, "'%s' is not a Lua function this program file declares", callee.name or "?")
 	end
 end
 
 local function parameters(f, pc, ins, state)
 	local nargs = ins.b - 1
 	if nargs > MAXARGS then
-		frame.refuse(f, pc, "a compiled function takes at most %d arguments, not %d", MAXARGS, nargs)
+		f:refuse(pc, "a compiled function takes at most %d arguments, not %d", MAXARGS, nargs)
 	end
 	local params = {}
 	for i = 1, nargs do
 		local value = state[ins.a + i]
 		local kind = value ~= nil and value.t or 0
 		if kind ~= INT and kind ~= PACKET then
-			frame.refuse(f, pc, "argument #%d is a %s, and a compiled call passes numbers and packets",
+			f:refuse(pc, "argument #%d is a %s, and a compiled call passes numbers and packets",
 				i, frame.typename(value))
 		end
 		params[i] = kind
@@ -133,10 +133,10 @@ end
 
 local function invoke(f, target, nargs)
 	f.code:storei(insn.reg.FP, ABORTED, 0)
-	frame.address(f, insn.reg.R1 + nargs, ABORTED)
+	f:address(insn.reg.R1 + nargs, ABORTED)
 	f.code:call(target.name)
 	f.code:load(insn.reg.R1, insn.reg.FP, ABORTED)
-	f.code:branchi(insn.jump.JNE, insn.reg.R1, 0, frame.abort(f))
+	f.code:branchi(insn.jump.JNE, insn.reg.R1, 0, f:abort())
 end
 
 local function subprogram(f, pc, ins, state, callee)
@@ -144,11 +144,11 @@ local function subprogram(f, pc, ins, state, callee)
 	local params = parameters(f, pc, ins, state)
 	local target = f.unit.subprogram(f, pc, callee.k, callee.name, params)
 	for i = 1, #params do
-		frame.move(f, frame.fetch(f, ins.a + i, insn.reg.R0 + i), insn.reg.R0 + i)
+		f:move(f:fetch(ins.a + i, insn.reg.R0 + i), insn.reg.R0 + i)
 	end
 	invoke(f, target, #params)
 	if ins.c > 1 then
-		frame.setreg(f, ins.a, insn.reg.R0)
+		f:setreg(ins.a, insn.reg.R0)
 		state[ins.a] = {t = target.rettype}
 	end
 end
@@ -156,7 +156,7 @@ end
 function call.CALL(f, pc, ins, state)
 	local callee = state[ins.a]
 	if ins.b == 0 or ins.c == 0 then
-		frame.refuse(f, pc, "a call with a variable number of values cannot be compiled")
+		f:refuse(pc, "a call with a variable number of values cannot be compiled")
 	end
 	local lower = frame.handler(callee, "CALL") or subprogram
 	lower(f, pc, ins, state, callee)

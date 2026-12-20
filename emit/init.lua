@@ -20,7 +20,7 @@
 -- it, a call or the length of it, runs the handler the value's type declares for it
 -- (`luaebpf.emit.frame.handler`), and does its own only with a value whose type declares none.
 -- A lowering is called as `lower(f, pc, ins, state)`, and answers `false` where it carried the state to
--- the instructions that follow itself; its refusals are those `luaebpf.emit.frame.refuse` raises.
+-- the instructions that follow itself; its refusals are those `luaebpf.emit.frame.stackframe:refuse` raises.
 -- @module luaebpf.emit
 
 local config     = require("lunatik.config")
@@ -120,9 +120,9 @@ local function walk(f)
 	f.code = code
 	f.labels = {}
 	f.aborted = nil
-	f.stops = {}
+	f.sites = {}
 	f.entered = {}
-	f.exits = {}
+	f.routes = {}
 	f.rettype = 0
 	for pc = 1, #f.proto.code do
 		f.labels[pc] = code:label()
@@ -134,12 +134,12 @@ local function walk(f)
 		code:store(insn.reg.FP, CALLER, insn.reg.R1 + #f.params)
 	end
 	for i = 0, f.proto.numparams - 1 do
-		frame.setreg(f, i, insn.reg.R1 + i)
+		f:setreg(i, insn.reg.R1 + i)
 		start[i] = {t = f.params[i + 1]}
 	end
 	for pc = 1, #f.proto.code do
 		local entry = f.entry[pc]
-		frame.within(f, pc)
+		f:within(pc)
 		if entry ~= nil then
 			local state, ins = frame.copy(entry), f.proto.code[pc]
 			local handler = handlers[ins.op]
@@ -147,14 +147,14 @@ local function walk(f)
 			code:source(f.proto.lines[pc])
 			if handler == nil then
 				local opname = opnames[ins.op]
-				frame.refuse(f, pc, "%s", refusals[opname] or opname .. " cannot be compiled")
+				f:refuse(pc, "%s", refusals[opname] or opname .. " cannot be compiled")
 			end
 			if handler(f, pc, ins, state) ~= false then
-				frame.reach(f, pc + 1, state)
+				f:reach(pc + 1, state)
 			end
 		end
 	end
-	frame.exits(f)
+	f:exits()
 	if f.aborted ~= nil then
 		code:source(f.proto.lastlinedefined)
 		code:place(f.aborted)
@@ -170,7 +170,7 @@ local function walk(f)
 		end
 		code:exit()
 	end
-	frame.stops(f)
+	f:stops()
 	return code
 end
 
@@ -181,9 +181,9 @@ end
 -- @tparam table f the frame: `fn`, `proto`, `chunk`, `params`, `default`, `isprogram`, `drop`
 -- @raise `<file>:<line>: <reason>` for every construct the subset refuses
 local function lower(f)
-	frame.stack(f, 1, frame.depth(f))
+	f:stack(1, f:depth())
 	if f.proto.isvararg then
-		frame.refuse(f, 1, "a vararg function cannot be compiled")
+		f:refuse(1, "a vararg function cannot be compiled")
 	end
 	f.entry = {}
 	f.bounded = {}
@@ -195,7 +195,7 @@ local function lower(f)
 			return
 		end
 	end
-	frame.refuse(f, 1, "the compiler did not settle on the types of this function")
+	f:refuse(1, "the compiler did not settle on the types of this function")
 end
 
 ---
@@ -209,7 +209,7 @@ end
 local function reachable(f)
 	local offsets = f.unit.offsets
 	if not f.code:reaches(offsets.MIN, offsets.MAX) then
-		frame.refuse(f, nil,
+		f:refuse(nil,
 			"the function compiles to %d instructions, and a jump in it spans more than the %d a jump reaches",
 			f.code:len(), offsets.MAX)
 	end
@@ -231,7 +231,7 @@ local function identifier(unit, name)
 end
 
 local function compile(unit, fn, read, name, params, isprogram)
-	local f = {
+	local f = frame.new{
 		fn = fn, proto = read, unit = unit, params = params, drop = unit.drop,
 		default = unit.default, isprogram = isprogram, name = identifier(unit, name), loops = {},
 	}
@@ -261,17 +261,17 @@ end
 local function subprogram(f, pc, fn, name, params)
 	local unit = f.unit
 	if unit.lowering[fn] then
-		frame.refuse(f, pc, "recursion through '%s'", name or "a function")
+		f:refuse(pc, "recursion through '%s'", name or "a function")
 	end
 	local compiled = unit.functions[fn]
 	if compiled ~= nil then
 		if #compiled.params ~= #params then
-			frame.refuse(f, pc, "'%s' is called with %d arguments and compiled with %d",
+			f:refuse(pc, "'%s' is called with %d arguments and compiled with %d",
 				compiled.name, #params, #compiled.params)
 		end
 		for i = 1, #params do
 			if compiled.params[i] ~= params[i] then
-				frame.refuse(f, pc, "'%s' is called with a %s and compiled with a %s", compiled.name,
+				f:refuse(pc, "'%s' is called with a %s and compiled with a %s", compiled.name,
 					frame.typenames[params[i]], frame.typenames[compiled.params[i]])
 			end
 		end
@@ -280,7 +280,7 @@ local function subprogram(f, pc, fn, name, params)
 	local read = proto.read(fn)
 	-- without this the prologue reads a register the call never set, and the verifier names it
 	if read.numparams > #params then
-		frame.refuse(f, pc, "'%s' takes %d arguments and is called with %d", name or "a function",
+		f:refuse(pc, "'%s' takes %d arguments and is called with %d", name or "a function",
 			read.numparams, #params)
 	end
 	return compile(unit, fn, read, name, params, false)

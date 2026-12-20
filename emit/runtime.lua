@@ -56,9 +56,9 @@ end
 -- 'r:run' reads the one method a runtime has, the kfunc's own verb; r goes to A+1, as SELF puts any
 -- receiver, a value the kernel never sees
 function runtimereads.SELF(f, pc, ins, state, recv)
-	local name = frame.constant(f, pc, ins.c)
+	local name = f:constant(pc, ins.c)
 	if name ~= "run" then
-		frame.refuse(f, pc, "a runtime has no method '%s'; write %s", name, written(recv))
+		f:refuse(pc, "a runtime has no method '%s'; write %s", name, written(recv))
 	end
 	state[ins.a + SELFREG] = recv
 	state[ins.a] = {t = RUN, k = recv.k, name = recv.name}
@@ -69,7 +69,7 @@ local function arguments(f, pc, ins, state)
 	for i = 1, nargs do
 		local value = state[ins.a + SELFREG + i]
 		if not frame.isinteger(value) then
-			frame.refuse(f, pc, "argument #%d is a %s, and a call into the runtime passes numbers", i,
+			f:refuse(pc, "argument #%d is a %s, and a call into the runtime passes numbers", i,
 				frame.typename(value))
 		end
 	end
@@ -78,11 +78,11 @@ end
 
 local function placed(f, pc, state, callee)
 	if not f.isprogram then
-		frame.refuse(f, pc, "%s can only be called from the program's own function", frame.named(callee, "a runtime"))
+		f:refuse(pc, "%s can only be called from the program's own function", frame.named(callee, "a runtime"))
 	end
 	local ctx = state[CTXREG]
 	if ctx == nil or ctx.t ~= packet.CTX then
-		frame.refuse(f, pc, "a call into the runtime passes the context, which the program's parameter does not hold")
+		f:refuse(pc, "a call into the runtime passes the context, which the program's parameter does not hold")
 	end
 end
 
@@ -90,8 +90,8 @@ end
 -- register lives and nothing outlives the call
 local function stage(f, pc, ins, state, key, nargs)
 	local code, words = f.code, keywords(f, key)
-	local bottom = frame.depth(f) + (#words + nargs) * frame.SLOT
-	frame.stack(f, pc, bottom)
+	local bottom = f:depth() + (#words + nargs) * frame.SLOT
+	f:stack(pc, bottom)
 	local at, args = -bottom, -bottom + #words * frame.SLOT
 	for i, word in ipairs(words) do
 		code:set(insn.reg.R1, word)
@@ -99,26 +99,26 @@ local function stage(f, pc, ins, state, key, nargs)
 	end
 	for i = 1, nargs do
 		code:store(insn.reg.FP, args + (i - 1) * frame.SLOT,
-			frame.getreg(f, pc, state, ins.a + SELFREG + i, insn.reg.R1))
+			f:getreg(pc, state, ins.a + SELFREG + i, insn.reg.R1))
 	end
 	return at, args
 end
 
 local function pass(f, key, at, args, nargs)
 	local code = f.code
-	frame.address(f, insn.reg.R1, at)
+	f:address(insn.reg.R1, at)
 	code:set(insn.reg.R2, #key + NUL)
-	frame.move(f, frame.fetch(f, CTXREG, insn.reg.R3), insn.reg.R3)
+	f:move(f:fetch(CTXREG, insn.reg.R3), insn.reg.R3)
 	if nargs == 0 then
 		code:set(insn.reg.R4, 0) -- the verifier takes a null pointer where the size is zero
 	else
-		frame.address(f, insn.reg.R4, args)
+		f:address(insn.reg.R4, args)
 	end
 	code:set(insn.reg.R5, nargs * frame.SLOT)
 end
 
 function runtimereads.CALL(f, pc, _, _, callee)
-	frame.refuse(f, pc, "a runtime is called through its method; write %s", written(callee))
+	f:refuse(pc, "a runtime is called through its method; write %s", written(callee))
 end
 
 function runreads.CALL(f, pc, ins, state, callee)
@@ -129,8 +129,8 @@ function runreads.CALL(f, pc, ins, state, callee)
 	code:kfunc(f.unit.kfunc)
 	table.insert(f.calls, {line = f.proto.lines[pc], key = key})
 	if ins.c > 1 then
-		frame.extend(f, insn.reg.R0, INTSIZE)
-		frame.setreg(f, ins.a, insn.reg.R0)
+		f:extend(insn.reg.R0, INTSIZE)
+		f:setreg(ins.a, insn.reg.R0)
 		state[ins.a] = {t = ANSWER, name = callee.name}
 	end
 end
@@ -160,14 +160,14 @@ end
 -- @tparam boolean taken whether the opcode's jump is the arm that found a number
 -- @treturn boolean `false`, the state carried
 -- @raise `<chunk>:<line>: '<name>' joined another value here, whose nil is 0 and not -1; test it before
---   the paths join`, and what `luaebpf.emit.frame.narrow` raises
+--   the paths join`, and what `luaebpf.emit.frame.stackframe:narrow` raises
 function runtime.test(f, pc, ins, state, taken)
 	local value = state[ins.a]
 	if value.t ~= ANSWER then
-		frame.refuse(f, pc, "%s joined another value here, whose nil is 0 and not -1; test it before the paths join",
+		f:refuse(pc, "%s joined another value here, whose nil is 0 and not -1; test it before the paths join",
 			frame.named(value, "a runtime answer"))
 	end
-	return frame.narrow(f, pc, ins, state, ABSENT, taken, number)
+	return f:narrow(pc, ins, state, ABSENT, taken, number)
 end
 
 return runtime

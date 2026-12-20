@@ -46,9 +46,10 @@
 -- end, {egress = true, default = action.OK})
 
 local programs = require("luaebpf.programs")
-local action   = require("linux.tc").action
-local func     = require("linux.bpf").func
-local limits   = require("linux.limits")
+local proto    = require("luaebpf.proto")
+local action   = proto.script("linux.tc").action
+local func     = proto.script("linux.bpf").func
+local limits   = proto.script("linux.limits")
 
 -- libbpf reads the program type and its attach point back from the ELF section name
 -- (tools/lib/bpf/libbpf.c)

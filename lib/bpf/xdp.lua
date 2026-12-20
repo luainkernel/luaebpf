@@ -50,7 +50,8 @@
 -- end, {default = action.PASS})
 
 local programs = require("luaebpf.programs")
-local action   = require("linux.xdp").action
+local proto    = require("luaebpf.proto")
+local action   = proto.script("linux.xdp").action
 
 -- libbpf reads the program type back from the ELF section name (tools/lib/bpf/libbpf.c)
 local SECTION <const> = "xdp"

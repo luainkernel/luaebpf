@@ -10,7 +10,6 @@
 -- @module luaebpf.emit.forloop
 
 local insn  = require("luaebpf.insn")
-local proto = require("luaebpf.proto")
 local frame = require("luaebpf.emit.frame")
 
 local INT <const> = frame.INT
@@ -111,7 +110,7 @@ end
 local function iterated(f, pc, ins, state, a)
 	local code = f.code
 	counting(f, pc, ins, state, a)
-	code:branchi(insn.jump.JGE, insn.reg.R2, proto.script("linux.limits").int.MAX, frame.stop(f, pc, BUDGET))
+	code:branchi(insn.jump.JGE, insn.reg.R2, f.unit.intmax, frame.stop(f, pc, BUDGET))
 	local loop = frame.enter(f, pc, pc + ins.bx + 1)
 	code:alu(insn.alu.MOV, insn.reg.R3, insn.reg.R2)
 	code:alui(insn.alu.ADD, insn.reg.R3, 1)

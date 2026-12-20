@@ -36,7 +36,7 @@ end
 local function checkreceiver(f, pc, ins, state, callee)
 	local recv = state[ins.a + RECEIVER]
 	if not frame.same(recv, callee.recv) then
-		frame.refusetype(f, pc, callee.name, "the " .. frame.typename(callee.recv), recv)
+		f:refusetype(pc, callee.name, "the " .. frame.typename(callee.recv), recv)
 	end
 end
 

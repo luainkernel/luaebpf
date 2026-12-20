@@ -78,9 +78,9 @@ end
 local function contextfield(f, pc, key)
 	local packet = f.unit.context.packet
 	if key == packet.base or key == packet.limit then
-		frame.refuse(f, pc, "'%s' is a packet bound, not a number; '#' on the packet is its length", key)
+		f:refuse(pc, "'%s' is a packet bound, not a number; '#' on the packet is its length", key)
 	end
-	frame.refuse(f, pc, "the context has no field '%s'", key)
+	f:refuse(pc, "the context has no field '%s'", key)
 end
 
 function contextreads.GETFIELD(f, pc, _, _, _, key)
@@ -88,20 +88,20 @@ function contextreads.GETFIELD(f, pc, _, _, _, key)
 end
 
 function contextreads.SETFIELD(f, pc, ins)
-	contextfield(f, pc, tostring(frame.constant(f, pc, ins.b)))
+	contextfield(f, pc, tostring(f:constant(pc, ins.b)))
 end
 
 -- every field a context proxy exposes is an unsigned word, so the load needs no extension
 local function contextload(f, state, a, ctx, field)
-	f.code:load(insn.reg.R2, frame.fetch(f, ctx, insn.reg.R1), field.offset, field.size)
-	frame.setreg(f, a, insn.reg.R2)
+	f.code:load(insn.reg.R2, f:fetch(ctx, insn.reg.R1), field.offset, field.size)
+	f:setreg(a, insn.reg.R2)
 	state[a] = {t = INT, name = field.name}
 end
 
 local function contextlen(f, pc, ins, state)
 	local length = f.unit.context.length
 	if length == nil then
-		frame.refuse(f, pc, "the context has no length; '#' on the packet is its length")
+		f:refuse(pc, "the context has no length; '#' on the packet is its length")
 	end
 	contextload(f, state, ins.a, ins.b, layout(f)[length])
 end
@@ -112,16 +112,16 @@ contextreads.LEN = contextlen
 local function contextstore(f, pc, ins, state, field)
 	local value = state[ins.a + 2]
 	if not frame.isinteger(value) then
-		frame.refusetype(f, pc, field.name, "a number", value)
+		f:refusetype(pc, field.name, "a number", value)
 	end
-	local src = frame.getreg(f, pc, state, ins.a + 2, insn.reg.R2)
+	local src = f:getreg(pc, state, ins.a + 2, insn.reg.R2)
 	local bits = field.size * BYTE
 	if value.k == nil then
-		frame.fitsunsigned(f, pc, src, field.size, "out of bounds")
+		f:fitsunsigned(pc, src, field.size, "out of bounds")
 	elseif value.k >> bits ~= 0 then
-		frame.refuse(f, pc, "'%s' takes 0 to %d, not %d", field.name, (1 << bits) - 1, value.k)
+		f:refuse(pc, "'%s' takes 0 to %d, not %d", field.name, (1 << bits) - 1, value.k)
 	end
-	f.code:store(frame.fetch(f, ins.a + 1, insn.reg.R1), field.offset, src, field.size)
+	f.code:store(f:fetch(ins.a + 1, insn.reg.R1), field.offset, src, field.size)
 end
 
 -- a method reads the field its context maps it to, after storing there the value a setter is
@@ -130,7 +130,7 @@ local function contextcall(f, pc, ins, state, name)
 	local context = f.unit.context
 	local member = context.methods[name]
 	if not member then
-		frame.refuse(f, pc, "the context has no method '%s'", name)
+		f:refuse(pc, "the context has no method '%s'", name)
 	end
 	local field = layout(f)[member]
 	if context.writable[name] and ins.b > VALUEARGS then
@@ -147,7 +147,7 @@ end
 
 -- dst := the offset in Lua register at, plus a constant
 local function offset(f, at, plus, dst)
-	frame.move(f, frame.fetch(f, at, dst), dst)
+	f:move(f:fetch(at, dst), dst)
 	if plus ~= 0 then
 		f.code:alui(insn.alu.ADD, dst, plus)
 	end
@@ -157,9 +157,9 @@ end
 -- live, so the proxy is one register that survives a call and cannot go stale.
 local function directread(f, pc, source, at, plus, access, what)
 	local code, base, limit = f.code, bounds(f)
-	frame.aligned(f, pc, what, access.size)
+	f:aligned(pc, what, access.size)
 	offset(f, at, plus, insn.reg.R4)
-	local ptr, past = frame.fetch(f, source, insn.reg.R3), frame.stop(f, pc, BOUNDS)
+	local ptr, past = f:fetch(source, insn.reg.R3), f:stop(pc, BOUNDS)
 	code:load(insn.reg.R1, ptr, base.offset, base.size)
 	code:load(insn.reg.R2, ptr, limit.offset, limit.size)
 	code:branchi(insn.jump.JGT, insn.reg.R4, PACKETMAX - access.size, past)
@@ -177,9 +177,9 @@ end
 -- 32 bits of the offset, so the offset is tested against copymax first: one above it whose low 32
 -- bits fall in the packet would read there.
 local function copyread(f, pc, source, at, plus, access, packet)
-	local code, past = f.code, frame.stop(f, pc, BOUNDS)
+	local code, past = f.code, f:stop(pc, BOUNDS)
 	offset(f, at, plus, insn.reg.R2)
-	frame.move(f, frame.fetch(f, source, insn.reg.R1), insn.reg.R1)
+	f:move(f:fetch(source, insn.reg.R1), insn.reg.R1)
 	code:branchi(insn.jump.JGT, insn.reg.R2, packet.copymax, past)
 	code:alu(insn.alu.MOV, insn.reg.R3, insn.reg.FP)
 	code:alui(insn.alu.ADD, insn.reg.R3, VALUE)
@@ -204,7 +204,7 @@ end
 
 local function packetread(f, pc, ins, state, access, name)
 	packetload(f, pc, ins.a + 1, ins.a + 2, 0, access, string.format("'%s'", name))
-	frame.decode(f, state, ins.a, access)
+	f:decode(state, ins.a, access)
 end
 
 local function span(f, ptr)
@@ -221,7 +221,7 @@ local function packetlen(f, pc, ins, state)
 	if f.unit.context.packet.loadbytes ~= nil then
 		return contextlen(f, pc, ins, state)
 	end
-	frame.setreg(f, ins.a, span(f, frame.fetch(f, ins.b, insn.reg.R3)))
+	f:setreg(ins.a, span(f, f:fetch(ins.b, insn.reg.R3)))
 	state[ins.a] = {t = INT}
 end
 packetreads.LEN = packetlen
@@ -234,10 +234,10 @@ local LAYERARGS <const> = 2
 local function contextpacket(f, pc, ins, state, name)
 	local packet = f.unit.context.packet
 	if packet.layered and ins.b > LAYERARGS then
-		frame.refuse(f, pc, "'%s' with a layer is not compiled yet", name)
+		f:refuse(pc, "'%s' with a layer is not compiled yet", name)
 	end
-	local ctx = frame.fetch(f, ins.a + 1, insn.reg.R3)
-	frame.setreg(f, ins.a, ctx)
+	local ctx = f:fetch(ins.a + 1, insn.reg.R3)
+	f:setreg(ins.a, ctx)
 	state[ins.a] = {t = PACKET, name = name}
 end
 
@@ -259,19 +259,19 @@ frame.kind(frame.OTHER, iscodec, codecreads)
 -- offset, and its state the codec, whose layout a field is read at
 function codecreads.method(f, pc, ins, state, callee)
 	if callee.name ~= "view" then
-		frame.refuse(f, pc, "a codec's '%s' cannot be called in a compiled function", callee.name)
+		f:refuse(pc, "a codec's '%s' cannot be called in a compiled function", callee.name)
 	end
 	if ins.b - 1 < VIEWARGS then
-		frame.refuse(f, pc, "'view' takes the packet and an offset")
+		f:refuse(pc, "'view' takes the packet and an offset")
 	end
 	local data, at = state[ins.a + 2], state[ins.a + 3]
 	if data == nil or data.t ~= PACKET then
-		frame.refusetype(f, pc, "view", "the packet", data)
+		f:refusetype(pc, "view", "the packet", data)
 	end
 	if not frame.isinteger(at) then
-		frame.refusetype(f, pc, "view", "an offset", at)
+		f:refusetype(pc, "view", "an offset", at)
 	end
-	frame.setreg(f, ins.a, frame.fetch(f, ins.a + 3, insn.reg.R1))
+	f:setreg(ins.a, f:fetch(ins.a + 3, insn.reg.R1))
 	state[ins.a] = {t = VIEW, codec = callee.recv.k}
 end
 
@@ -286,7 +286,7 @@ end
 -- @tparam table callee the method, which carries its receiver as `recv`
 -- @raise `<chunk>:<line>: the <type> has no method '<name>'`
 local function nomethod(f, pc, _, _, callee)
-	frame.refuse(f, pc, "the %s has no method '%s'", frame.typename(callee.recv), callee.name)
+	f:refuse(pc, "the %s has no method '%s'", frame.typename(callee.recv), callee.name)
 end
 packet.nomethod = nomethod
 
@@ -298,11 +298,11 @@ function packetreads.method(f, pc, ins, state, callee)
 	end
 	-- getreg takes any word, so an unchecked offset reads where the interpreter would raise
 	if ins.b - 1 < ACCESSARGS then
-		frame.refuse(f, pc, "'%s' takes an offset", callee.name)
+		f:refuse(pc, "'%s' takes an offset", callee.name)
 	end
 	local at = state[ins.a + 2]
 	if not frame.isinteger(at) then
-		frame.refusetype(f, pc, callee.name, "a number", at)
+		f:refusetype(pc, callee.name, "a number", at)
 	end
 	packetread(f, pc, ins, state, access, callee.name)
 end
@@ -330,24 +330,24 @@ local function holder(f, pc, state)
 			return i
 		end
 	end
-	frame.refuse(f, pc, "a view is read through the context or a packet, which no parameter of the function holds here")
+	f:refuse(pc, "a view is read through the context or a packet, which no parameter of the function holds here")
 end
 
 -- a field of a view: one packet read, at the view's offset plus the field's, of the field's width or
 -- of the load that covers a bitfield, then read as the codec reads it
 local function viewfield(f, pc, ins, state, value, key)
 	if value.codec == nil then
-		frame.refuse(f, pc, "a view here is of more than one struct")
+		f:refuse(pc, "a view here is of more than one struct")
 	end
 	local field = fieldof(value.codec, key)
 	if field == nil then
-		frame.refuse(f, pc, "a view has no field '%s'", key)
+		f:refuse(pc, "a view has no field '%s'", key)
 	end
 	if not insn.loadable(field.size) then
-		frame.refuse(f, pc, "a view reads 1, 2, 4 or 8 bytes at a time, not %d", field.size)
+		f:refuse(pc, "a view reads 1, 2, 4 or 8 bytes at a time, not %d", field.size)
 	end
 	packetload(f, pc, holder(f, pc, state), ins.b, field.offset, field, string.format("field '%s'", key))
-	frame.decode(f, state, ins.a, field, key)
+	f:decode(state, ins.a, field, key)
 end
 viewreads.GETFIELD = viewfield
 

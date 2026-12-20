@@ -58,17 +58,17 @@ end
 local function counted(f, pc, ins, state, a)
 	local init, limit, step = state[a].k, state[a + 1].k, state[a + 2].k
 	if (step > 0 and init > limit) or (step < 0 and init < limit) then
-		f.code:jump(frame.labelof(f, pc + ins.bx + 2))
-		frame.reach(f, pc + ins.bx + 2, state)
+		f.code:jump(f:labelof(pc + ins.bx + 2))
+		f:reach(pc + ins.bx + 2, state)
 		return true
 	end
 	if step > 0 then
-		frame.setimm(f, a, udiv(limit - init, step))
+		f:setimm(a, udiv(limit - init, step))
 	else
-		frame.setimm(f, a, udiv(init - limit, -step))
+		f:setimm(a, udiv(init - limit, -step))
 	end
-	frame.setimm(f, a + 1, step)
-	frame.setimm(f, a + 2, init)
+	f:setimm(a + 1, step)
+	f:setimm(a + 2, init)
 	return false
 end
 
@@ -76,13 +76,13 @@ end
 -- limit by overflowing it
 local function counting(f, pc, ins, state, a)
 	local code = f.code
-	local skip = frame.labelof(f, pc + ins.bx + 2)
+	local skip = f:labelof(pc + ins.bx + 2)
 	local descending, divide, store = code:label(), code:label(), code:label()
-	frame.into(f, pc, state, a, insn.reg.R1)
-	frame.into(f, pc, state, a + 1, insn.reg.R2)
-	frame.into(f, pc, state, a + 2, insn.reg.R3)
+	f:into(pc, state, a, insn.reg.R1)
+	f:into(pc, state, a + 1, insn.reg.R2)
+	f:into(pc, state, a + 2, insn.reg.R3)
 	if state[a + 2].k == nil then
-		code:branchi(insn.jump.JEQ, insn.reg.R3, 0, frame.stop(f, pc, "'for' step is zero"))
+		code:branchi(insn.jump.JEQ, insn.reg.R3, 0, f:stop(pc, "'for' step is zero"))
 	end
 	code:alu(insn.alu.MOV, insn.reg.R5, insn.reg.R3)
 	code:branchi(insn.jump.JSLT, insn.reg.R3, 0, descending)
@@ -99,9 +99,9 @@ local function counting(f, pc, ins, state, a)
 	code:branchi(insn.jump.JEQ, insn.reg.R3, 1, store)
 	code:alu(insn.alu.DIV, insn.reg.R2, insn.reg.R3)
 	code:place(store)
-	frame.setreg(f, a, insn.reg.R1)
-	frame.setreg(f, a + 1, insn.reg.R5)
-	frame.setreg(f, a + 2, insn.reg.R1)
+	f:setreg(a, insn.reg.R1)
+	f:setreg(a + 1, insn.reg.R5)
+	f:setreg(a + 2, insn.reg.R1)
 end
 
 -- the kernel's iterator counts the passes after the first, numbered from 1: the end it takes is an
@@ -110,25 +110,25 @@ end
 local function iterated(f, pc, ins, state, a)
 	local code = f.code
 	counting(f, pc, ins, state, a)
-	code:branchi(insn.jump.JGE, insn.reg.R2, f.unit.intmax, frame.stop(f, pc, BUDGET))
-	local loop = frame.enter(f, pc, pc + ins.bx + 1)
+	code:branchi(insn.jump.JGE, insn.reg.R2, f.unit.intmax, f:stop(pc, BUDGET))
+	local loop = f:enter(pc, pc + ins.bx + 1)
 	code:alu(insn.alu.MOV, insn.reg.R3, insn.reg.R2)
 	code:alui(insn.alu.ADD, insn.reg.R3, 1)
 	code:set(insn.reg.R2, 1)
-	frame.iterate(f, frame.iterator.new, loop)
-	frame.extend(f, insn.reg.R0, INTSIZE)
-	code:branchi(insn.jump.JNE, insn.reg.R0, 0, frame.stop(f, pc, BUDGET))
+	f:iterate(frame.iterator.new, loop)
+	f:extend(insn.reg.R0, INTSIZE)
+	code:branchi(insn.jump.JNE, insn.reg.R0, 0, f:stop(pc, BUDGET))
 end
 
 function forloop.FORPREP(f, pc, ins, state)
 	local a = ins.a
 	for i = a, a + 2 do
 		if not frame.isinteger(state[i]) then
-			frame.refusetype(f, pc, "for", "numbers", state[i])
+			f:refusetype(pc, "for", "numbers", state[i])
 		end
 	end
 	if state[a + 2].k == 0 then
-		frame.refuse(f, pc, "'for' step is zero")
+		f:refuse(pc, "'for' step is zero")
 	end
 	local proven = bounded(state, a)
 	f.bounded[pc + ins.bx + 1] = proven
@@ -141,8 +141,8 @@ function forloop.FORPREP(f, pc, ins, state)
 		state[a] = {t = INT}
 		state[a + 1] = {t = INT, k = step}
 		state[a + 2] = {t = INT}
-		frame.reach(f, pc + ins.bx + 2, state)
-		frame.reach(f, pc + 1, state)
+		f:reach(pc + ins.bx + 2, state)
+		f:reach(pc + 1, state)
 	end
 	return false
 end
@@ -151,14 +151,14 @@ end
 -- OP_FORLOOP does
 local function countdown(f, pc, ins, state)
 	local a, code = ins.a, f.code
-	frame.into(f, pc, state, a, insn.reg.R1)
-	code:branchi(insn.jump.JEQ, insn.reg.R1, 0, frame.labelof(f, pc + 1))
+	f:into(pc, state, a, insn.reg.R1)
+	code:branchi(insn.jump.JEQ, insn.reg.R1, 0, f:labelof(pc + 1))
 	code:alui(insn.alu.ADD, insn.reg.R1, -1)
-	frame.setreg(f, a, insn.reg.R1)
-	frame.into(f, pc, state, a + 2, insn.reg.R2)
-	code:alu(insn.alu.ADD, insn.reg.R2, frame.getreg(f, pc, state, a + 1, insn.reg.R3))
-	frame.setreg(f, a + 2, insn.reg.R2)
-	code:jump(frame.labelof(f, pc + 1 - ins.bx))
+	f:setreg(a, insn.reg.R1)
+	f:into(pc, state, a + 2, insn.reg.R2)
+	code:alu(insn.alu.ADD, insn.reg.R2, f:getreg(pc, state, a + 1, insn.reg.R3))
+	f:setreg(a + 2, insn.reg.R2)
+	code:jump(f:labelof(pc + 1 - ins.bx))
 end
 
 -- the iterator counts the passes of any other, and answers NULL past the last, where it is destroyed
@@ -167,18 +167,18 @@ end
 -- differs from every pass the verifier walked, which then walks them all
 local function iterating(f, pc, ins, state, loop)
 	local a, code, done = ins.a, f.code, f.code:label()
-	frame.iterate(f, frame.iterator.next, loop)
+	f:iterate(frame.iterator.next, loop)
 	code:branchi(insn.jump.JEQ, insn.reg.R0, 0, done)
 	if f.unit.maygoto then
-		code:maygoto(frame.stop(f, pc, BUDGET)) -- the time the kernel gives a call's loops, where it times them
+		code:maygoto(f:stop(pc, BUDGET)) -- the time the kernel gives a call's loops, where it times them
 	end
 	code:load(insn.reg.R1, insn.reg.R0, 0, INTSIZE)
-	code:alu(insn.alu.MUL, insn.reg.R1, frame.getreg(f, pc, state, a + 1, insn.reg.R2))
-	code:alu(insn.alu.ADD, insn.reg.R1, frame.getreg(f, pc, state, a, insn.reg.R2))
-	frame.setreg(f, a + 2, insn.reg.R1)
-	code:jump(frame.labelof(f, pc + 1 - ins.bx))
+	code:alu(insn.alu.MUL, insn.reg.R1, f:getreg(pc, state, a + 1, insn.reg.R2))
+	code:alu(insn.alu.ADD, insn.reg.R1, f:getreg(pc, state, a, insn.reg.R2))
+	f:setreg(a + 2, insn.reg.R1)
+	code:jump(f:labelof(pc + 1 - ins.bx))
 	code:place(done)
-	frame.iterate(f, frame.iterator.destroy, loop)
+	f:iterate(frame.iterator.destroy, loop)
 end
 
 function forloop.FORLOOP(f, pc, ins, state)
@@ -190,8 +190,8 @@ function forloop.FORLOOP(f, pc, ins, state)
 	end
 	state[a] = {t = INT}
 	state[a + 2] = {t = INT}
-	frame.reach(f, pc + 1 - ins.bx, state)
-	frame.reach(f, pc + 1, state)
+	f:reach(pc + 1 - ins.bx, state)
+	f:reach(pc + 1, state)
 	return false
 end
 

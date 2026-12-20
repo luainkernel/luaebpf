@@ -38,14 +38,14 @@ local map = {MAYBE = MAYBE}
 
 -- a map holds what its spec packs, and a compiled function has only numbers to pack
 local function mapnumber(f, pc, what)
-	frame.refuse(f, pc, "a map %s is a number here", what)
+	f:refuse(pc, "a map %s is a number here", what)
 end
 
 -- the kernel's bpf.map packs a key and a value with string.pack, which raises on one outside
 -- its spec
 local function packable(f, pc, spec, what, value)
 	if not pcall(string.pack, spec.format, value) then
-		frame.refuse(f, pc, "the map %s %d does not fit '%s'", what, value, spec.format)
+		f:refuse(pc, "the map %s %d does not fit '%s'", what, value, spec.format)
 	end
 end
 
@@ -56,12 +56,12 @@ local function fits(f, pc, src, spec)
 		return
 	end
 	if not spec.signed then
-		return frame.fitsunsigned(f, pc, src, spec.size, "unsigned overflow")
+		return f:fitsunsigned(pc, src, spec.size, "unsigned overflow")
 	end
 	local code = f.code
 	code:alu(insn.alu.MOV, insn.reg.R5, src)
-	frame.extend(f, insn.reg.R5, spec.size)
-	code:branch(insn.jump.JNE, insn.reg.R5, src, frame.stop(f, pc, "integer overflow"))
+	f:extend(insn.reg.R5, spec.size)
+	code:branch(insn.jump.JNE, insn.reg.R5, src, f:stop(pc, "integer overflow"))
 end
 
 -- the register a key or a value is in, held to its spec: at compile time when the compiler
@@ -71,7 +71,7 @@ local function packed(f, pc, state, i, spec, what, scratch)
 	if not frame.isinteger(value) then
 		mapnumber(f, pc, what)
 	end
-	local src = frame.getreg(f, pc, state, i, scratch)
+	local src = f:getreg(pc, state, i, scratch)
 	if value.k ~= nil then
 		packable(f, pc, spec, what, value.k)
 	else
@@ -91,14 +91,14 @@ end
 -- live in R6-R9 and the frame, so the call clobbers nothing live.
 local function maphelper(f, map)
 	f.code:map(insn.reg.R1, map.name)
-	frame.address(f, insn.reg.R2, KEY)
+	f:address(insn.reg.R2, KEY)
 end
 
 local function maplookup(f, ins, state, map, key)
 	mapslot(f, KEY, key, map.key.size)
 	maphelper(f, map)
 	f.code:helper(LOOKUP)
-	frame.setreg(f, ins.a, insn.reg.R0)
+	f:setreg(ins.a, insn.reg.R0)
 	state[ins.a] = {t = MAYBE, map = map, name = map.name}
 end
 
@@ -109,7 +109,7 @@ end
 -- the value a store writes, held to the map's spec, or nil for the assignment that deletes the entry
 local function stored(f, pc, ins, state, map)
 	if ins.k then
-		local held = frame.constant(f, pc, ins.c)
+		local held = f:constant(pc, ins.c)
 		if held == nil then
 			return nil
 		end
@@ -130,7 +130,7 @@ end
 local function mapstore(f, pc, ins, state, map, key)
 	local code = f.code
 	if map.value.fields ~= nil then
-		frame.refuse(f, pc, READONLY)
+		f:refuse(pc, READONLY)
 	end
 	local value = stored(f, pc, ins, state, map)
 	mapslot(f, KEY, key, map.key.size)
@@ -140,24 +140,24 @@ local function mapstore(f, pc, ins, state, map, key)
 		code:helper(DELETE)
 		-- the kernel's bpf.map raises on any delete the map refuses but an absent key's (luabpf_map_checkret)
 		code:branchi(insn.jump.JEQ, insn.reg.R0, ENOENT, absent)
-		code:branchi(insn.jump.JNE, insn.reg.R0, 0, frame.stop(f, pc, "the map '%s' refused the delete", map.name))
+		code:branchi(insn.jump.JNE, insn.reg.R0, 0, f:stop(pc, "the map '%s' refused the delete", map.name))
 		code:place(absent)
 		return
 	end
 	mapslot(f, VALUE, value, map.value.size)
 	maphelper(f, map)
-	frame.address(f, insn.reg.R3, VALUE)
+	f:address(insn.reg.R3, VALUE)
 	code:set(insn.reg.R4, ANY)
 	code:helper(UPDATE)
 	-- the kernel's bpf.map raises on an update the map refuses
-	code:branchi(insn.jump.JNE, insn.reg.R0, 0, frame.stop(f, pc, "the map '%s' refused the update", map.name))
+	code:branchi(insn.jump.JNE, insn.reg.R0, 0, f:stop(pc, "the map '%s' refused the update", map.name))
 end
 
 -- the map a lookup came from, or the refusal for a register two lookups merged into: a join
 -- drops what the paths disagree on, and which map a value is read with is one of those
 local function mapfrom(f, pc, value)
 	if value.map == nil then
-		frame.refuse(f, pc, "a map value here comes from more than one map")
+		f:refuse(pc, "a map value here comes from more than one map")
 	end
 	return value.map
 end
@@ -165,25 +165,25 @@ end
 -- one field of a struct value, at the offset and the width its codec carries, read as the codec reads
 -- it
 local function mapfield(f, pc, ins, state, value, key)
-	frame.tested(f, pc, value)
+	f:tested(pc, value)
 	local field = mapfrom(f, pc, value).value.fields[key]
 	if field == nil then
-		frame.refuse(f, pc, "a map value has no field '%s'", key)
+		f:refuse(pc, "a map value has no field '%s'", key)
 	end
-	frame.aligned(f, pc, string.format("field '%s'", key), field.size)
-	f.code:load(insn.reg.R1, frame.fetch(f, ins.b, insn.reg.R1), field.offset, field.size)
-	frame.decode(f, state, ins.a, field, key)
+	f:aligned(pc, string.format("field '%s'", key), field.size)
+	f.code:load(insn.reg.R1, f:fetch(ins.b, insn.reg.R1), field.offset, field.size)
+	f:decode(state, ins.a, field, key)
 end
 
 recordreads.GETFIELD = mapfield
 
 function recordreads.SETFIELD(f, pc)
-	frame.refuse(f, pc, READONLY)
+	f:refuse(pc, READONLY)
 end
 
 -- bpf.map decodes a struct value into a table keyed by the layout's names, which has no index
 function recordreads.GETI(f, pc)
-	frame.refuse(f, pc, "a struct map value is read by field name, not by index")
+	f:refuse(pc, "a struct map value is read by field name, not by index")
 end
 recordreads.GETTABLE = recordreads.GETI
 
@@ -239,8 +239,8 @@ local function mapvalue(f, pc, state, i, value)
 		state[i] = {t = RECORD, map = map, name = value.name}
 		return
 	end
-	f.code:load(insn.reg.R1, frame.fetch(f, i, insn.reg.R1), 0, spec.size)
-	frame.decode(f, state, i, spec, value.name)
+	f.code:load(insn.reg.R1, f:fetch(i, insn.reg.R1), 0, spec.size)
+	f:decode(state, i, spec, value.name)
 end
 
 ---
@@ -253,9 +253,9 @@ end
 -- @tparam table state the abstract state, a value per Lua register
 -- @treturn boolean `false`, the state carried
 -- @raise `<chunk>:<line>: a map value here comes from more than one map`, and what
---   `luaebpf.emit.frame.narrow` raises
+--   `luaebpf.emit.frame.stackframe:narrow` raises
 local function testlookup(f, pc, ins, state)
-	return frame.narrow(f, pc, ins, state, NULL, ins.k, mapvalue)
+	return f:narrow(pc, ins, state, NULL, ins.k, mapvalue)
 end
 map.testlookup = testlookup
 

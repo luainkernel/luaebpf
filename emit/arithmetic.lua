@@ -5,7 +5,7 @@
 
 ---
 -- The arithmetic opcodes, with Lua's semantics over 64-bit integers: floor division and modulo, the
--- shifts, the unary operators and NOT, and the truth of a register as Lua reads it.
+-- shifts, the unary operators and NOT.
 -- @module luaebpf.emit.arithmetic
 
 local insn  = require("luaebpf.insn")
@@ -14,7 +14,6 @@ local frame = require("luaebpf.emit.frame")
 local BOOL  <const> = frame.BOOL
 local INT   <const> = frame.INT
 local NBITS <const> = frame.NBITS
-local NIL   <const> = frame.NIL
 
 local arithmetic = {}
 
@@ -33,7 +32,7 @@ local function floordiv(f, pc)
 	local code = f.code
 	local done = code:label()
 	if f.drop ~= "divisor" then
-		code:branchi(insn.jump.JEQ, insn.reg.R2, 0, frame.stop(f, pc, "attempt to divide by zero"))
+		code:branchi(insn.jump.JEQ, insn.reg.R2, 0, f:stop(pc, "attempt to divide by zero"))
 	end
 	code:alu(insn.alu.MOV, insn.reg.R3, insn.reg.R1)
 	code:alu(insn.alu.XOR, insn.reg.R3, insn.reg.R2)
@@ -54,7 +53,7 @@ local function floormod(f, pc)
 	local code = f.code
 	local done = code:label()
 	if f.drop ~= "divisor" then
-		code:branchi(insn.jump.JEQ, insn.reg.R2, 0, frame.stop(f, pc, "attempt to perform 'n%%0'"))
+		code:branchi(insn.jump.JEQ, insn.reg.R2, 0, f:stop(pc, "attempt to perform 'n%%0'"))
 	end
 	code:alu(insn.alu.MOV, insn.reg.R3, insn.reg.R1)
 	code:alu(insn.alu.MOV, insn.reg.R4, insn.reg.R2)
@@ -112,7 +111,7 @@ local function numbers(f, pc, ...)
 	for _, value in ipairs({...}) do
 		if not frame.isinteger(value) then
 			local name = frame.typename(value)
-			frame.refuse(f, pc, "attempt to perform arithmetic on a %s",
+			f:refuse(pc, "attempt to perform arithmetic on a %s",
 				frame.exact(value) and name .. " value" or name)
 		end
 	end
@@ -121,26 +120,26 @@ end
 -- R[A] := R[B] op R[C], and R[A] := R[B] op <constant>; a constant takes a register too, since
 -- eBPF's immediate is 32 bits and Lua's constants are not
 local function register(f, pc, ins, state, op)
-	frame.into(f, pc, state, ins.b, insn.reg.R1)
-	frame.into(f, pc, state, ins.c, insn.reg.R2)
+	f:into(pc, state, ins.b, insn.reg.R1)
+	f:into(pc, state, ins.c, insn.reg.R2)
 	numbers(f, pc, state[ins.b], state[ins.c])
 	binops[op](f, pc)
-	frame.setreg(f, ins.a, insn.reg.R1)
+	f:setreg(ins.a, insn.reg.R1)
 	state[ins.a] = {t = INT}
 end
 
 local function immediate(f, pc, ins, state, op, value)
-	frame.into(f, pc, state, ins.b, insn.reg.R1)
+	f:into(pc, state, ins.b, insn.reg.R1)
 	numbers(f, pc, state[ins.b])
 	f.code:set(insn.reg.R2, value)
 	binops[op](f, pc)
-	frame.setreg(f, ins.a, insn.reg.R1)
+	f:setreg(ins.a, insn.reg.R1)
 	state[ins.a] = {t = INT}
 end
 
 local function numeric(f, pc, value)
 	if type(value) ~= "number" then
-		frame.refuse(f, pc, "attempt to perform arithmetic on a %s constant", type(value))
+		f:refuse(pc, "attempt to perform arithmetic on a %s constant", type(value))
 	end
 	return value
 end
@@ -157,35 +156,35 @@ function arithmetic.SHL(f, pc, ins, state) register(f, pc, ins, state, "SHL") en
 function arithmetic.SHR(f, pc, ins, state) register(f, pc, ins, state, "SHR") end
 
 function arithmetic.ADDK(f, pc, ins, state)
-	immediate(f, pc, ins, state, "ADD", numeric(f, pc, frame.constant(f, pc, ins.c)))
+	immediate(f, pc, ins, state, "ADD", numeric(f, pc, f:constant(pc, ins.c)))
 end
 
 function arithmetic.SUBK(f, pc, ins, state)
-	immediate(f, pc, ins, state, "SUB", numeric(f, pc, frame.constant(f, pc, ins.c)))
+	immediate(f, pc, ins, state, "SUB", numeric(f, pc, f:constant(pc, ins.c)))
 end
 
 function arithmetic.MULK(f, pc, ins, state)
-	immediate(f, pc, ins, state, "MUL", numeric(f, pc, frame.constant(f, pc, ins.c)))
+	immediate(f, pc, ins, state, "MUL", numeric(f, pc, f:constant(pc, ins.c)))
 end
 
 function arithmetic.MODK(f, pc, ins, state)
-	immediate(f, pc, ins, state, "MOD", numeric(f, pc, frame.constant(f, pc, ins.c)))
+	immediate(f, pc, ins, state, "MOD", numeric(f, pc, f:constant(pc, ins.c)))
 end
 
 function arithmetic.IDIVK(f, pc, ins, state)
-	immediate(f, pc, ins, state, "IDIV", numeric(f, pc, frame.constant(f, pc, ins.c)))
+	immediate(f, pc, ins, state, "IDIV", numeric(f, pc, f:constant(pc, ins.c)))
 end
 
 function arithmetic.BANDK(f, pc, ins, state)
-	immediate(f, pc, ins, state, "BAND", numeric(f, pc, frame.constant(f, pc, ins.c)))
+	immediate(f, pc, ins, state, "BAND", numeric(f, pc, f:constant(pc, ins.c)))
 end
 
 function arithmetic.BORK(f, pc, ins, state)
-	immediate(f, pc, ins, state, "BOR", numeric(f, pc, frame.constant(f, pc, ins.c)))
+	immediate(f, pc, ins, state, "BOR", numeric(f, pc, f:constant(pc, ins.c)))
 end
 
 function arithmetic.BXORK(f, pc, ins, state)
-	immediate(f, pc, ins, state, "BXOR", numeric(f, pc, frame.constant(f, pc, ins.c)))
+	immediate(f, pc, ins, state, "BXOR", numeric(f, pc, f:constant(pc, ins.c)))
 end
 
 function arithmetic.ADDI(f, pc, ins, state)
@@ -194,11 +193,11 @@ end
 
 -- the constant is the left operand of a SHLI, and a SHRI's count is negated into a shift left
 function arithmetic.SHLI(f, pc, ins, state)
-	frame.into(f, pc, state, ins.b, insn.reg.R2)
+	f:into(pc, state, ins.b, insn.reg.R2)
 	numbers(f, pc, state[ins.b])
 	f.code:set(insn.reg.R1, ins.sc)
 	shiftl(f)
-	frame.setreg(f, ins.a, insn.reg.R1)
+	f:setreg(ins.a, insn.reg.R1)
 	state[ins.a] = {t = INT}
 end
 
@@ -207,63 +206,37 @@ function arithmetic.SHRI(f, pc, ins, state)
 end
 
 function arithmetic.UNM(f, pc, ins, state)
-	frame.into(f, pc, state, ins.b, insn.reg.R2)
+	f:into(pc, state, ins.b, insn.reg.R2)
 	numbers(f, pc, state[ins.b])
 	f.code:set(insn.reg.R1, 0)
 	f.code:alu(insn.alu.SUB, insn.reg.R1, insn.reg.R2)
-	frame.setreg(f, ins.a, insn.reg.R1)
+	f:setreg(ins.a, insn.reg.R1)
 	state[ins.a] = {t = INT}
 end
 
 function arithmetic.BNOT(f, pc, ins, state)
-	frame.into(f, pc, state, ins.b, insn.reg.R1)
+	f:into(pc, state, ins.b, insn.reg.R1)
 	numbers(f, pc, state[ins.b])
 	f.code:alui(insn.alu.XOR, insn.reg.R1, -1)
-	frame.setreg(f, ins.a, insn.reg.R1)
+	f:setreg(ins.a, insn.reg.R1)
 	state[ins.a] = {t = INT}
 end
 
----
--- The truth of a register as Lua reads it: 0 is true, and only false and nil are not. `nil` where the
--- types leave it to a test at run time.
--- @function luaebpf.emit.arithmetic.truth
--- @tparam table f the frame of the function being lowered
--- @tparam integer pc the instruction, whose line a refusal names
--- @tparam table state the abstract state, a value per Lua register
--- @tparam integer i the Lua register
--- @treturn boolean|nil
--- @raise `<chunk>:<line>: a <type> has no truth value in a compiled function`
-local function truth(f, pc, state, i)
-	local value = state[i]
-	local mask = value ~= nil and value.t or 0
-	if mask == INT then
-		return true
-	end
-	if mask == NIL then
-		return false
-	end
-	if mask == 0 or (mask & ~(BOOL | NIL | frame.classes.untested)) ~= 0 then
-		frame.refuse(f, pc, "a %s has no truth value in a compiled function", frame.typename(value))
-	end
-	return nil
-end
-arithmetic.truth = truth
-
 function arithmetic.NOT(f, pc, ins, state)
-	local known = truth(f, pc, state, ins.b)
+	local known = f:truth(pc, state, ins.b)
 	if known ~= nil then
-		frame.resolve(f, pc, state, ins.a, not known)
+		f:resolve(pc, state, ins.a, not known)
 		return
 	end
 	local one, done = f.code:label(), f.code:label()
-	frame.into(f, pc, state, ins.b, insn.reg.R1)
+	f:into(pc, state, ins.b, insn.reg.R1)
 	f.code:branchi(insn.jump.JEQ, insn.reg.R1, 0, one)
 	f.code:set(insn.reg.R2, 0)
 	f.code:jump(done)
 	f.code:place(one)
 	f.code:set(insn.reg.R2, 1)
 	f.code:place(done)
-	frame.setreg(f, ins.a, insn.reg.R2)
+	f:setreg(ins.a, insn.reg.R2)
 	state[ins.a] = {t = BOOL}
 end
 

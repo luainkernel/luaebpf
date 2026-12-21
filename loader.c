@@ -580,10 +580,15 @@ static const char *lualoader_swap(lua_State *L, lualoader_t *loader, const char 
 	return lualoader_update(L, links, n);
 }
 
-/* the program of each link pinned under the root becomes the program of this object its pin names, in
- * place, so a packet at the link's hook meets the old program or the new one; a refusal answers nil and
- * its reason alone, which the CLI prefixes with the script it replaces, and links that run the new object
- * where the root could not pin its maps answer true and the reason */
+/***
+* Replaces the program of each link pinned under the root, in place, with the program of this object
+* its pin names, keeping each map the root pins that matches the one the object declares.
+* @function replace
+* @tparam string root the running script's root
+* @treturn boolean true, or nil and the reason the replacement was refused
+* @treturn[opt] string where the links run the new object, the reason the root could not pin or unpin
+*   its maps
+*/
 static int lualoader_replace(lua_State *L)
 {
 	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);

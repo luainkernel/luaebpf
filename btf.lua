@@ -49,10 +49,6 @@ btf.linkage = {STATIC = STATIC, GLOBAL = GLOBAL, EXTERN = EXTERN}
 -- @type luaebpf.btf.types
 local types = class{}
 
-local function typeinfo(kind, vlen)
-	return (kind << 24) | vlen
-end
-
 ---
 -- A fresh BTF section carrying the two integer types every compiled function is written in.
 -- @function luaebpf.btf.new
@@ -86,6 +82,19 @@ function types:add(record)
 end
 
 ---
+-- Appends a `btf_type` record, and after it what its kind carries.
+-- @function luaebpf.btf.types:record
+-- @tparam integer name the offset of its name in the string section, 0 for none
+-- @tparam integer kind its `BTF_KIND_*`
+-- @tparam integer vlen what its kind counts, the members or the parameters, or a function's linkage
+-- @tparam integer sizetype the size or the type it names, which BTF reads by kind
+-- @tparam[opt] string tail what its kind carries after the record
+-- @treturn integer its type id
+function types:record(name, kind, vlen, sizetype, tail)
+	return self:add(string.pack(self.order .. "I4I4I4", name, (kind << 24) | vlen, sizetype) .. (tail or ""))
+end
+
+---
 -- A signed integer type.
 -- @function luaebpf.btf.types:integer
 -- @tparam string name
@@ -93,8 +102,7 @@ end
 -- @tparam integer bits
 -- @treturn integer its type id
 function types:integer(name, size, bits)
-	return self:add(string.pack(self.order .. "I4I4I4I4", self:string(name), typeinfo(KIND_INT, 0), size,
-		(SIGNED << 24) | bits))
+	return self:record(self:string(name), KIND_INT, 0, size, string.pack(self.order .. "I4", (SIGNED << 24) | bits))
 end
 
 ---
@@ -110,9 +118,8 @@ function types:func(name, linkage, signature)
 	for i, id in ipairs(signature.params) do
 		table.insert(params, string.pack(self.order .. "I4I4", self:string("a" .. i), id))
 	end
-	local proto = self:add(string.pack(self.order .. "I4I4I4", 0, typeinfo(KIND_FUNC_PROTO, #params), signature.result)
-		.. table.concat(params))
-	return self:add(string.pack(self.order .. "I4I4I4", self:string(name), typeinfo(KIND_FUNC, linkage), proto))
+	local proto = self:record(0, KIND_FUNC_PROTO, #params, signature.result, table.concat(params))
+	return self:record(self:string(name), KIND_FUNC, linkage, proto)
 end
 
 ---
@@ -121,7 +128,7 @@ end
 -- @tparam integer id
 -- @treturn integer its type id
 function types:pointer(id)
-	return self:add(string.pack(self.order .. "I4I4I4", 0, typeinfo(KIND_PTR, 0), id))
+	return self:record(0, KIND_PTR, 0, id)
 end
 
 ---
@@ -132,8 +139,7 @@ end
 -- @tparam integer n
 -- @treturn integer its type id
 function types:array(id, n)
-	return self:add(string.pack(self.order .. "I4I4I4", 0, typeinfo(KIND_ARRAY, 0), 0)
-		.. string.pack(self.order .. "I4I4I4", id, self.int, n))
+	return self:record(0, KIND_ARRAY, 0, 0, string.pack(self.order .. "I4I4I4", id, self.int, n))
 end
 
 ---
@@ -149,8 +155,7 @@ function types:struct(name, members)
 		table.insert(fields, string.pack(self.order .. "I4I4I4", self:string(member.name), member.type,
 			(i - 1) * WORD * BYTE))
 	end
-	return self:add(string.pack(self.order .. "I4I4I4", self:string(name), typeinfo(KIND_STRUCT, #members), size)
-		.. table.concat(fields)), size
+	return self:record(self:string(name), KIND_STRUCT, #members, size, table.concat(fields)), size
 end
 
 ---
@@ -160,8 +165,7 @@ end
 -- @tparam integer id
 -- @treturn integer its type id
 function types:var(name, id)
-	return self:add(string.pack(self.order .. "I4I4I4", self:string(name), typeinfo(KIND_VAR, 0), id)
-		.. string.pack(self.order .. "I4", ALLOCATED))
+	return self:record(self:string(name), KIND_VAR, 0, id, string.pack(self.order .. "I4", ALLOCATED))
 end
 
 ---
@@ -176,8 +180,7 @@ function types:datasec(name, entries)
 		table.insert(records, string.pack(self.order .. "I4I4I4", entry.type, entry.offset, entry.size))
 		size = size + entry.size
 	end
-	return self:add(string.pack(self.order .. "I4I4I4", self:string(name), typeinfo(KIND_DATASEC, #entries), size)
-		.. table.concat(records))
+	return self:record(self:string(name), KIND_DATASEC, #entries, size, table.concat(records))
 end
 
 ---

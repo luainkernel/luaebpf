@@ -9,16 +9,16 @@
 -- returns, which the program tests before it reads.
 -- @module luaebpf.emit.runtime
 
-local insn    = require("luaebpf.insn")
-local frame   = require("luaebpf.emit.frame")
-local packet  = require("luaebpf.emit.packet")
+local insn   = require("luaebpf.insn")
+local shared = require("luaebpf.emit.frame")
+local packet = require("luaebpf.emit.packet")
 
 -- what each opcode that reads a value does, of a runtime the body holds and of the method SELF reads off
 -- one, declared in place below
 local runtimereads, runreads = {}, {}
 
-local ANSWER <const> = frame.type("runtime answer", "word", "untested")
-local RUN    <const> = frame.type("runtime method", runreads)
+local ANSWER <const> = shared.type("runtime answer", "word", "untested")
+local RUN    <const> = shared.type("runtime method", runreads)
 
 local CTXREG  <const> = 0  -- the program's parameter, which the call passes as the context
 local NUL     <const> = 1  -- the byte key__sz counts past the key, which the kfunc writes in place
@@ -34,16 +34,16 @@ local runtime = {proxy = proxy}
 local function isproxy(value)
 	return getmetatable(value.k) == proxy
 end
-frame.kind(frame.OTHER, isproxy, runtimereads)
+shared.kind(shared.OTHER, isproxy, runtimereads)
 
 -- the key's bytes NUL-padded to whole words, each read in the byte order a store writes it in
-local function keywords(f, key)
-	local count = (#key + NUL + frame.SLOT - 1) // frame.SLOT
-	local padded = key .. ("\0"):rep(count * frame.SLOT - #key)
-	local order = (f.unit.bigendian and ">" or "<") .. "i8"
+local function keywords(frame, key)
+	local count = (#key + NUL + shared.SLOT - 1) // shared.SLOT
+	local padded = key .. ("\0"):rep(count * shared.SLOT - #key)
+	local order = (frame.unit.bigendian and ">" or "<") .. "i8"
 	local words = {}
 	for i = 1, count do
-		table.insert(words, (string.unpack(order, padded, (i - 1) * frame.SLOT + 1)))
+		table.insert(words, (string.unpack(order, padded, (i - 1) * shared.SLOT + 1)))
 	end
 	return words
 end
@@ -55,82 +55,82 @@ end
 
 -- 'r:run' reads the one method a runtime has, the kfunc's own verb; r goes to A+1, as SELF puts any
 -- receiver, a value the kernel never sees
-function runtimereads.SELF(f, pc, ins, state, recv)
-	local name = f:constant(pc, ins.c)
+function runtimereads.SELF(frame, pc, ins, state, recv)
+	local name = frame:constant(pc, ins.c)
 	if name ~= "run" then
-		f:refuse(pc, "a runtime has no method '%s'; write %s", name, written(recv))
+		frame:refuse(pc, "a runtime has no method '%s'; write %s", name, written(recv))
 	end
 	state[ins.a + SELFREG] = recv
 	state[ins.a] = {t = RUN, k = recv.k, name = recv.name}
 end
 
-local function arguments(f, pc, ins, state)
+local function arguments(frame, pc, ins, state)
 	local nargs = ins.b - 1 - SELFREG
 	for i = 1, nargs do
 		local value = state[ins.a + SELFREG + i]
-		if not frame.isinteger(value) then
-			f:refuse(pc, "argument #%d is a %s, and a call into the runtime passes numbers", i,
-				frame.typename(value))
+		if not shared.isinteger(value) then
+			frame:refuse(pc, "argument #%d is a %s, and a call into the runtime passes numbers", i,
+				shared.typename(value))
 		end
 	end
 	return nargs
 end
 
-local function placed(f, pc, state, callee)
-	if not f.isprogram then
-		f:refuse(pc, "%s can only be called from the program's own function", frame.named(callee, "a runtime"))
+local function placed(frame, pc, state, callee)
+	if not frame.isprogram then
+		frame:refuse(pc, "%s can only be called from the program's own function", shared.named(callee, "a runtime"))
 	end
 	local ctx = state[CTXREG]
 	if ctx == nil or ctx.t ~= packet.CTX then
-		f:refuse(pc, "a call into the runtime passes the context, which the program's parameter does not hold")
+		frame:refuse(pc, "a call into the runtime passes the context, which the program's parameter does not hold")
 	end
 end
 
 -- the kfunc reads the key and the arguments by address, so both go below the frame, where no Lua
 -- register lives and nothing outlives the call
-local function stage(f, pc, ins, state, key, nargs)
-	local code, words = f.code, keywords(f, key)
-	local bottom = f:depth() + (#words + nargs) * frame.SLOT
-	f:stack(pc, bottom)
-	local at, args = -bottom, -bottom + #words * frame.SLOT
+local function stage(frame, pc, ins, state, key, nargs)
+	local code, words = frame.code, keywords(frame, key)
+	local bottom = frame:depth() + (#words + nargs) * shared.SLOT
+	frame:stack(pc, bottom)
+	local at, args = -bottom, -bottom + #words * shared.SLOT
 	for i, word in ipairs(words) do
 		code:set(insn.reg.R1, word)
-		code:store(insn.reg.FP, at + (i - 1) * frame.SLOT, insn.reg.R1)
+		code:store(insn.reg.FP, at + (i - 1) * shared.SLOT, insn.reg.R1)
 	end
 	for i = 1, nargs do
-		code:store(insn.reg.FP, args + (i - 1) * frame.SLOT,
-			f:getreg(pc, state, ins.a + SELFREG + i, insn.reg.R1))
+		code:store(insn.reg.FP, args + (i - 1) * shared.SLOT,
+			frame:getreg(pc, state, ins.a + SELFREG + i, insn.reg.R1))
 	end
 	return at, args
 end
 
-local function pass(f, key, at, args, nargs)
-	local code = f.code
-	f:address(insn.reg.R1, at)
+local function pass(frame, key, at, args, nargs)
+	local code = frame.code
+	frame:address(insn.reg.R1, at)
 	code:set(insn.reg.R2, #key + NUL)
-	f:move(f:fetch(CTXREG, insn.reg.R3), insn.reg.R3)
+	frame:move(frame:fetch(CTXREG, insn.reg.R3), insn.reg.R3)
 	if nargs == 0 then
 		code:set(insn.reg.R4, 0) -- the verifier takes a null pointer where the size is zero
 	else
-		f:address(insn.reg.R4, args)
+		frame:address(insn.reg.R4, args)
 	end
-	code:set(insn.reg.R5, nargs * frame.SLOT)
+	code:set(insn.reg.R5, nargs * shared.SLOT)
 end
 
-function runtimereads.CALL(f, pc, _, _, callee)
-	f:refuse(pc, "a runtime is called through its method; write %s", written(callee))
+function runtimereads.CALL(frame, pc, _, _, callee)
+	frame:refuse(pc, "a runtime is called through its method; write %s", written(callee))
 end
 
-function runreads.CALL(f, pc, ins, state, callee)
-	placed(f, pc, state, callee)
-	local code, key, nargs = f.code, callee.k.key, arguments(f, pc, ins, state)
-	local at, args = stage(f, pc, ins, state, key, nargs)
-	pass(f, key, at, args, nargs)
-	code:kfunc(f.unit.kfunc)
-	table.insert(f.calls, {line = f.proto.lines[pc], key = key})
+function runreads.CALL(frame, pc, ins, state, callee)
+	placed(frame, pc, state, callee)
+	local code, key, nargs = frame.code, callee.k.key, arguments(frame, pc, ins, state)
+	local at, args = stage(frame, pc, ins, state, key, nargs)
+	pass(frame, key, at, args, nargs)
+	code:kfunc(frame.unit.kfunc)
+	table.insert(frame.calls, {line = frame.proto.lines[pc], key = key})
 	if ins.c > 1 then
-		f:extend(insn.reg.R0, INTSIZE)
-		f:setreg(ins.a, insn.reg.R0)
+		frame:extend(insn.reg.R0, INTSIZE)
+		frame:setreg(ins.a, insn.reg.R0)
 		state[ins.a] = {t = ANSWER, name = callee.name}
 	end
 end
@@ -146,14 +146,14 @@ end
 
 -- the answer the arm that found one holds, a number from here on
 local function number(_, _, state, i, value)
-	state[i] = {t = frame.INT, name = value.name}
+	state[i] = {t = shared.INT, name = value.name}
 end
 
 ---
 -- Narrows the answer of a call into the runtime where the program tests it: `if v then` and `v == nil`
 -- compare it with the kfunc's -1.
 -- @function luaebpf.emit.runtime.test
--- @tparam table f the frame of the function being lowered
+-- @tparam table frame the frame of the function being lowered
 -- @tparam integer pc the instruction, whose line a refusal names
 -- @tparam table ins the instruction, as `luaebpf.proto` decodes it
 -- @tparam table state the abstract state, a value per Lua register
@@ -161,13 +161,13 @@ end
 -- @treturn boolean `false`, the state carried
 -- @raise `<chunk>:<line>: '<name>' joined another value here, whose nil is 0 and not -1; test it before
 --   the paths join`, and what `luaebpf.emit.frame.stackframe:narrow` raises
-function runtime.test(f, pc, ins, state, taken)
+function runtime.test(frame, pc, ins, state, taken)
 	local value = state[ins.a]
 	if value.t ~= ANSWER then
-		f:refuse(pc, "%s joined another value here, whose nil is 0 and not -1; test it before the paths join",
-			frame.named(value, "a runtime answer"))
+		frame:refuse(pc, "%s joined another value here, whose nil is 0 and not -1; test it before the paths join",
+			shared.named(value, "a runtime answer"))
 	end
-	return f:narrow(pc, ins, state, ABSENT, taken, number)
+	return frame:narrow(pc, ins, state, ABSENT, taken, number)
 end
 
 return runtime

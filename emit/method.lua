@@ -9,7 +9,7 @@
 -- follows to that receiver, which the lowering of the method is made for.
 -- @module luaebpf.emit.method
 
-local frame  = require("luaebpf.emit.frame")
+local shared = require("luaebpf.emit.frame")
 local packet = require("luaebpf.emit.packet")
 
 -- where a method call passes its receiver, R[A+1] of OP_SELF and of the OP_CALL after it (lua/lopcodes.h)
@@ -18,7 +18,7 @@ local RECEIVER <const> = 1
 -- what a method SELF read off its receiver does, called
 local reads = {}
 
-local METHOD <const> = frame.type("method", reads)
+local METHOD <const> = shared.type("method", reads)
 
 local method = {}
 
@@ -33,18 +33,18 @@ function method.new(recv, name)
 end
 
 -- a join keeps the method a loop's first pass read, while a later pass may pass another receiver
-local function checkreceiver(f, pc, ins, state, callee)
+local function checkreceiver(frame, pc, ins, state, callee)
 	local recv = state[ins.a + RECEIVER]
-	if not frame.same(recv, callee.recv) then
-		f:refusetype(pc, callee.name, "the " .. frame.typename(callee.recv), recv)
+	if not shared.same(recv, callee.recv) then
+		frame:refusetype(pc, callee.name, "the " .. shared.typename(callee.recv), recv)
 	end
 end
 
 -- the call is the lowering the receiver's type declares for a method of its own
-function reads.CALL(f, pc, ins, state, callee)
-	checkreceiver(f, pc, ins, state, callee)
-	local call = frame.handler(callee.recv, "method") or packet.nomethod
-	call(f, pc, ins, state, callee)
+function reads.CALL(frame, pc, ins, state, callee)
+	checkreceiver(frame, pc, ins, state, callee)
+	local call = shared.handler(callee.recv, "method") or packet.nomethod
+	call(frame, pc, ins, state, callee)
 end
 
 return method

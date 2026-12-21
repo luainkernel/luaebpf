@@ -11,7 +11,7 @@
 
 local insn   = require("luaebpf.insn")
 local proto  = require("luaebpf.proto")
-local frame  = require("luaebpf.emit.frame")
+local shared = require("luaebpf.emit.frame")
 local method = require("luaebpf.emit.method")
 
 local loads = {}
@@ -20,77 +20,77 @@ local loads = {}
 -- Lua register `a` := Lua register `b`: the word where the kernel holds one, and the value in the
 -- state.
 -- @function luaebpf.emit.loads.moveslot
--- @tparam table f the frame of the function being lowered
+-- @tparam table frame the frame of the function being lowered
 -- @tparam table state the abstract state, a value per Lua register
 -- @tparam integer a the Lua register written
 -- @tparam integer b the Lua register read
-function loads.moveslot(f, state, a, b)
+function loads.moveslot(frame, state, a, b)
 	local value = state[b]
-	if value ~= nil and (value.t & (frame.classes.word | frame.classes.proxy)) ~= 0 then
-		f:setreg(a, f:fetch(b, insn.reg.R1))
+	if value ~= nil and (value.t & (shared.classes.word | shared.classes.proxy)) ~= 0 then
+		frame:setreg(a, frame:fetch(b, insn.reg.R1))
 	end
 	state[a] = value
 end
 
-function loads.MOVE(f, _, ins, state)
-	loads.moveslot(f, state, ins.a, ins.b)
+function loads.MOVE(frame, _, ins, state)
+	loads.moveslot(frame, state, ins.a, ins.b)
 end
 
-function loads.LOADI(f, pc, ins, state)
-	f:resolve(pc, state, ins.a, ins.sbx)
+function loads.LOADI(frame, pc, ins, state)
+	frame:resolve(pc, state, ins.a, ins.sbx)
 end
 
-function loads.LOADK(f, pc, ins, state)
-	f:resolve(pc, state, ins.a, f:constant(pc, ins.bx))
+function loads.LOADK(frame, pc, ins, state)
+	frame:resolve(pc, state, ins.a, frame:constant(pc, ins.bx))
 end
 
-function loads.LOADKX(f, pc, ins, state)
-	local extra = f.proto.code[pc + 1]
+function loads.LOADKX(frame, pc, ins, state)
+	local extra = frame.proto.code[pc + 1]
 	if extra == nil or extra.op ~= proto.opcodes.EXTRAARG then
-		f:refuse(pc, "LOADKX is not followed by EXTRAARG")
+		frame:refuse(pc, "LOADKX is not followed by EXTRAARG")
 	end
-	f:resolve(pc, state, ins.a, f:constant(pc, extra.ax))
-	f:reach(pc + 2, state)
+	frame:resolve(pc, state, ins.a, frame:constant(pc, extra.ax))
+	frame:reach(pc + 2, state)
 	return false
 end
 
-function loads.LOADFALSE(f, pc, ins, state)
-	f:resolve(pc, state, ins.a, false)
+function loads.LOADFALSE(frame, pc, ins, state)
+	frame:resolve(pc, state, ins.a, false)
 end
 
-function loads.LOADTRUE(f, pc, ins, state)
-	f:resolve(pc, state, ins.a, true)
+function loads.LOADTRUE(frame, pc, ins, state)
+	frame:resolve(pc, state, ins.a, true)
 end
 
-function loads.LFALSESKIP(f, pc, ins, state)
-	f:resolve(pc, state, ins.a, false)
-	f.code:jump(f:labelof(pc + 2))
-	f:reach(pc + 2, state)
+function loads.LFALSESKIP(frame, pc, ins, state)
+	frame:resolve(pc, state, ins.a, false)
+	frame.code:jump(frame:labelof(pc + 2))
+	frame:reach(pc + 2, state)
 	return false
 end
 
-function loads.LOADNIL(f, pc, ins, state)
+function loads.LOADNIL(frame, pc, ins, state)
 	for i = ins.a, ins.a + ins.b do
-		f:resolve(pc, state, i, nil)
+		frame:resolve(pc, state, i, nil)
 	end
 end
 
-local function upvalue(f, pc, i)
-	local name, value = debug.getupvalue(f.fn, i + 1)
+local function upvalue(frame, pc, i)
+	local name, value = debug.getupvalue(frame.fn, i + 1)
 	if name == nil then
-		f:refuse(pc, "upvalue #%d does not exist", i + 1)
+		frame:refuse(pc, "upvalue #%d does not exist", i + 1)
 	end
 	return value, name
 end
 
-function loads.GETUPVAL(f, pc, ins, state)
-	local value, name = upvalue(f, pc, ins.b)
-	f:resolve(pc, state, ins.a, value, name)
+function loads.GETUPVAL(frame, pc, ins, state)
+	local value, name = upvalue(frame, pc, ins.b)
+	frame:resolve(pc, state, ins.a, value, name)
 end
 
-local function lookup(f, pc, container, key, name)
+local function lookup(frame, pc, container, key, name)
 	if container == nil or type(container.k) ~= "table" then
-		f:refuse(pc, "'%s' is read from a value the compiler cannot resolve", name)
+		frame:refuse(pc, "'%s' is read from a value the compiler cannot resolve", name)
 	end
 	return container.k[key]
 end
@@ -101,130 +101,130 @@ local function nameof(container)
 end
 
 -- a table the body holds is read when the function is compiled, and its field becomes a constant
-local function field(f, pc, ins, state, container, key)
-	f:resolve(pc, state, ins.a, lookup(f, pc, container, key, nameof(container)), key)
+local function field(frame, pc, ins, state, container, key)
+	frame:resolve(pc, state, ins.a, lookup(frame, pc, container, key, nameof(container)), key)
 end
 
-local function unwritable(f, pc)
-	f:refuse(pc, "a table cannot be written in a compiled function")
+local function unwritable(frame, pc)
+	frame:refuse(pc, "a table cannot be written in a compiled function")
 end
 
-local function global(f, pc, ins, state, env, key)
+local function global(frame, pc, ins, state, env, key)
 	local upname = env.name
-	local value = lookup(f, pc, env, key, upname)
+	local value = lookup(frame, pc, env, key, upname)
 	if value == nil then
 		local read = upname == "_ENV" and string.format("global '%s'", key) or string.format("'%s.%s'", upname, key)
-		f:refuse(pc, "%s is not a compile-time value", read)
+		frame:refuse(pc, "%s is not a compile-time value", read)
 	end
-	f:resolve(pc, state, ins.a, value, key)
+	frame:resolve(pc, state, ins.a, value, key)
 end
 
 -- an upvalue the opcode reads a field of is a value the compiler holds, which no register carries
-local function upvalueof(f, pc, i)
-	local env, name = upvalue(f, pc, i)
-	return {t = frame.OTHER, k = env, name = name}
+local function upvalueof(frame, pc, i)
+	local env, name = upvalue(frame, pc, i)
+	return {t = shared.OTHER, k = env, name = name}
 end
 
 -- a field of any upvalue table is this opcode too, not only a global, which is _ENV's field
-function loads.GETTABUP(f, pc, ins, state)
-	local env = upvalueof(f, pc, ins.b)
-	local key = tostring(f:constant(pc, ins.c))
-	local read = frame.handler(env, "GETTABUP") or global
-	read(f, pc, ins, state, env, key)
+function loads.GETTABUP(frame, pc, ins, state)
+	local env = upvalueof(frame, pc, ins.b)
+	local key = tostring(frame:constant(pc, ins.c))
+	local read = shared.handler(env, "GETTABUP") or global
+	read(frame, pc, ins, state, env, key)
 end
 
-function loads.GETFIELD(f, pc, ins, state)
-	local key = tostring(f:constant(pc, ins.c))
+function loads.GETFIELD(frame, pc, ins, state)
+	local key = tostring(frame:constant(pc, ins.c))
 	local container = state[ins.b]
-	local read = frame.handler(container, "GETFIELD") or field
-	read(f, pc, ins, state, container, key)
+	local read = shared.handler(container, "GETFIELD") or field
+	read(frame, pc, ins, state, container, key)
 end
 
-function loads.SETFIELD(f, pc, ins, state)
+function loads.SETFIELD(frame, pc, ins, state)
 	local container = state[ins.a]
-	local write = frame.handler(container, "SETFIELD") or unwritable
-	write(f, pc, ins, state, container)
+	local write = shared.handler(container, "SETFIELD") or unwritable
+	write(frame, pc, ins, state, container)
 end
 
-local function unassignable(f, pc, _, _, env)
+local function unassignable(frame, pc, _, _, env)
 	if env.name == "_ENV" then
-		f:refuse(pc, "a global cannot be assigned in a compiled function")
+		frame:refuse(pc, "a global cannot be assigned in a compiled function")
 	end
-	unwritable(f, pc)
+	unwritable(frame, pc)
 end
 
 -- a global is a field of the _ENV upvalue, and so is any other upvalue table's
-function loads.SETTABUP(f, pc, ins, state)
-	local env = upvalueof(f, pc, ins.a)
-	local write = frame.handler(env, "SETTABUP") or unassignable
-	write(f, pc, ins, state, env)
+function loads.SETTABUP(frame, pc, ins, state)
+	local env = upvalueof(frame, pc, ins.a)
+	local write = shared.handler(env, "SETTABUP") or unassignable
+	write(frame, pc, ins, state, env)
 end
 
-function loads.SETTABLE(f, pc, ins, state)
+function loads.SETTABLE(frame, pc, ins, state)
 	local container = state[ins.a]
-	local write = frame.handler(container, "SETTABLE") or unwritable
-	write(f, pc, ins, state, container)
+	local write = shared.handler(container, "SETTABLE") or unwritable
+	write(frame, pc, ins, state, container)
 end
 
-function loads.SETI(f, pc, ins, state)
+function loads.SETI(frame, pc, ins, state)
 	local container = state[ins.a]
-	local write = frame.handler(container, "SETI") or unwritable
-	write(f, pc, ins, state, container)
+	local write = shared.handler(container, "SETI") or unwritable
+	write(frame, pc, ins, state, container)
 end
 
-local function element(f, pc, ins, state, container)
-	f:resolve(pc, state, ins.a, lookup(f, pc, container, ins.c, nameof(container)))
+local function element(frame, pc, ins, state, container)
+	frame:resolve(pc, state, ins.a, lookup(frame, pc, container, ins.c, nameof(container)))
 end
 
-function loads.GETI(f, pc, ins, state)
+function loads.GETI(frame, pc, ins, state)
 	local container = state[ins.b]
-	local read = frame.handler(container, "GETI") or element
-	read(f, pc, ins, state, container)
+	local read = shared.handler(container, "GETI") or element
+	read(frame, pc, ins, state, container)
 end
 
-local function indexed(f, pc, ins, state, container)
+local function indexed(frame, pc, ins, state, container)
 	local key = state[ins.c]
 	local name = nameof(container)
 	if key == nil or key.k == nil then
-		f:refuse(pc, "'%s' is indexed by a value the compiler cannot resolve", name)
+		frame:refuse(pc, "'%s' is indexed by a value the compiler cannot resolve", name)
 	end
-	f:resolve(pc, state, ins.a, lookup(f, pc, container, key.k, name))
+	frame:resolve(pc, state, ins.a, lookup(frame, pc, container, key.k, name))
 end
 
-function loads.GETTABLE(f, pc, ins, state)
+function loads.GETTABLE(frame, pc, ins, state)
 	local container = state[ins.b]
-	local read = frame.handler(container, "GETTABLE") or indexed
-	read(f, pc, ins, state, container)
+	local read = shared.handler(container, "GETTABLE") or indexed
+	read(frame, pc, ins, state, container)
 end
 
 -- what a method is read off: a proxy, or a value whose type lowers a method called on it
 local function receiver(value)
-	return value ~= nil and ((value.t & frame.classes.proxy) ~= 0 or frame.handler(value, "method") ~= nil)
+	return value ~= nil and ((value.t & shared.classes.proxy) ~= 0 or shared.handler(value, "method") ~= nil)
 end
 
 -- the receiver goes to A+1 and the method to A, which the call then reads back
-local function readmethod(f, pc, ins, state, recv)
+local function readmethod(frame, pc, ins, state, recv)
 	if not receiver(recv) then
-		f:refuse(pc, "a method call cannot be compiled")
+		frame:refuse(pc, "a method call cannot be compiled")
 	end
-	loads.moveslot(f, state, ins.a + 1, ins.b)
-	state[ins.a] = method.new(recv, tostring(f:constant(pc, ins.c)))
+	loads.moveslot(frame, state, ins.a + 1, ins.b)
+	state[ins.a] = method.new(recv, tostring(frame:constant(pc, ins.c)))
 end
 
-function loads.SELF(f, pc, ins, state)
+function loads.SELF(frame, pc, ins, state)
 	local recv = state[ins.b]
-	local read = frame.handler(recv, "SELF") or readmethod
-	read(f, pc, ins, state, recv)
+	local read = shared.handler(recv, "SELF") or readmethod
+	read(frame, pc, ins, state, recv)
 end
 
-local function nolength(f, pc)
-	f:refuse(pc, "'#' cannot be applied in a compiled function")
+local function nolength(frame, pc)
+	frame:refuse(pc, "'#' cannot be applied in a compiled function")
 end
 
-function loads.LEN(f, pc, ins, state)
+function loads.LEN(frame, pc, ins, state)
 	local value = state[ins.b]
-	local length = frame.handler(value, "LEN") or nolength
-	length(f, pc, ins, state, value)
+	local length = shared.handler(value, "LEN") or nolength
+	length(frame, pc, ins, state, value)
 end
 
 return loads

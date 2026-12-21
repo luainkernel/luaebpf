@@ -758,76 +758,71 @@ local seen = map.hash("seen", {key = "I4", value = "I8", entries = 256})
 return xdp.program(function(ctx)
 	local p = ctx:packet()
 	local proto = iphdr:view(p, eth.HLEN).protocol
-	local n = seen[proto]
-	if n then
-		seen[proto] = n + 1
-	else
-		seen[proto] = 1
-	end
+	seen[proto] = (seen[proto] or 0) + 1
 	return action.PASS
 end, {default = action.PASS})
 ```
 
-`seen[proto]` is a lookup, whose value is a number or nil until `if n then` tests it. The helpers
+`seen[proto]` is a lookup, whose value is a number or nil until the `or` tests it. The helpers
 are called by number: 1 is `bpf_map_lookup_elem`, 2 `bpf_map_update_elem`. `llvm-objdump -r`
 prints the map as a relocation, which libbpf fills in when it loads the object. Instructions 0 to
 18 read the IPv4 header's protocol into `r8`, as [Views](#views) reads a field.
 
 ```
-     line 15: local n = seen[proto]
+     line 15: seen[proto] = (seen[proto] or 0) + 1
  19  r5 = r8                       proto
  20  r5 >>= 32
- 21  if r5 != 0 goto 112           wider than I4: stops
+ 21  if r5 != 0 goto 96            wider than I4: stops
  22  *(u64 *)(r10 -24) = 0
  23  *(u32 *)(r10 -24) = r8        the key, four bytes
  24  r1 = map seen                 two slots, relocated by libbpf
  26  r2 = r10
  27  r2 += -24                     the key, by address
  28  call 1                        bpf_map_lookup_elem
- 29  r9 = r0                       a pointer to the value, or NULL
-     line 16: if n then
- 30  if r9 == 0 goto 34            NULL: n is nil
- 31  r1 = *(u64 *)(r9 +0)          found: the value, eight bytes
- 32  r9 = r1                       n
- 33  goto 35
- 34  goto 57                       the else branch
-     line 17: seen[proto] = n + 1
- 35  to 38: n + 1, kept in Lua register 5
- 39  to 41: the key held to I4 again, jumping to 143
- 42  to 46: the key at r10 -24, the value at r10 -32
- 47  to 52: r1 the map, r2 and r3 the key and the value, by address
- 53  r4 = 0                        BPF_ANY: insert or replace
- 54  call 2                        bpf_map_update_elem
- 55  if r0 != 0 goto 174           the map refuses: stops
- 56  goto 74
-     line 19: seen[proto] = 1
- 57  to 73: the same update, with the value 1, its tests jumping to 205 and 236
-     line 21: return action.PASS
- 74  to 78: r0 is 2, and the exit
-     line 22: end, {default = action.PASS})
- 79  r0 = 0                        XDP_ABORTED, where Lua would raise
- 80  exit
+ 29  *(u64 *)(r10 -40) = r0        a pointer to the value, or NULL, in Lua register 4
+ 30  r1 = *(u64 *)(r10 -40)
+ 31  if r1 == 0 goto 36            NULL: nil, so the or takes its right side
+ 32  r1 = *(u64 *)(r10 -40)
+ 33  r1 = *(u64 *)(r1 +0)          found: the value, eight bytes
+ 34  *(u64 *)(r10 -40) = r1        the or's value
+ 35  goto 39
+ 36  goto 37
+ 37  r1 = 0                        the right side
+ 38  *(u64 *)(r10 -40) = r1        the or's value
+ 39  r1 = *(u64 *)(r10 -40)
+ 40  r2 = 1
+ 41  r1 += r2
+ 42  *(u64 *)(r10 -40) = r1        the count plus one
+ 43 to 45: the key held to I4 again, jumping to 127
+ 46 to 50: the key at r10 -24, the value at r10 -32
+ 51 to 56: r1 the map, r2 and r3 the key and the value, by address
+ 57  r4 = 0                        BPF_ANY: insert or replace
+ 58  call 2                        bpf_map_update_elem
+ 59  if r0 != 0 goto 158           the map refuses: stops
+     line 16: return action.PASS
+ 60  to 62: r0 is 2, and the exit
+     line 17: end, {default = action.PASS})
+ 63  r0 = 0                        XDP_ABORTED, where Lua would raise
+ 64  exit
      line 14: local proto = iphdr:view(p, eth.HLEN).protocol
- 81  to 111: logs "maps.bpf.lua:14: out of bounds", then goto 79
-     line 15: local n = seen[proto]
-112  to 142: logs "maps.bpf.lua:15: unsigned overflow", then goto 79
-     line 17: seen[proto] = n + 1
-143  to 173: logs "maps.bpf.lua:17: unsigned overflow", then goto 79
-174  to 204: logs "maps.bpf.lua:17: the map 'seen' refused the update", then goto 79
-     line 19: seen[proto] = 1
-205  to 266: the same two, at line 19
+ 65  to 95: logs "maps.bpf.lua:14: out of bounds", then goto 63
+     line 15: seen[proto] = (seen[proto] or 0) + 1
+ 96  to 126: logs "maps.bpf.lua:15: unsigned overflow", then goto 63
+127  to 157: the same, for the update's key
+158  to 188: logs "maps.bpf.lua:15: the map 'seen' refused the update", then goto 63
 ```
 
-Instruction 31 reads the value only past instruction 30: the verifier refuses a read through a
-pointer that may be NULL, and the compiler refuses to use `n` before `if n then` tests it. Four
-frames, one after the other, over a map that starts empty:
+Instruction 33 reads the value only past instruction 31: the verifier refuses a read through a
+pointer that may be NULL, and the compiler refuses to use the lookup's value before the `or` tests
+it. The `or` takes the right side where the lookup finds nothing, so one update serves both
+cases. Four frames, one after the other, over a map that starts empty:
 
 | Frame | `proto` | Path | `seen` after |
 |-------|---------|------|--------------|
-| IPv4, TCP | 6 | 30 jumps: nil, so 57 to 73 store 1 | `{[6] = 1}` |
-| the same again | 6 | 30 goes on: 1, so 35 to 55 store 2 | `{[6] = 2}` |
+| IPv4, TCP | 6 | 31 jumps: nil, so 37 and 38 take 0 and 39 to 42 make it 1 | `{[6] = 1}` |
+| the same again | 6 | 31 goes on: 1, so 33 reads it and 39 to 42 make it 2 | `{[6] = 2}` |
 | ARP, 42 bytes | 0, the byte where IPv4 keeps its protocol | nil, so 1 is stored | `{[6] = 2, [0] = 1}` |
-| 14 bytes | none | the read of the protocol jumps to 81, which logs "maps.bpf.lua:14: out of bounds", before the lookup | unchanged |
+| 14 bytes | none | the read of the protocol jumps to 65, which logs "maps.bpf.lua:14: out of bounds", before the lookup | unchanged |
 
 Each run returns 2 but the last, which stops and returns 0, `XDP_ABORTED`. A kernel script reads
 the same map with the kernel's `bpf.map`, as `map.hash("/sys/fs/bpf/lunatik/<script>/seen", "I4",

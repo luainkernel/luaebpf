@@ -26,7 +26,7 @@ local call = {}
 -- whether the compiler holds a verdict that is none of its program type's actions
 local function isoutside(actions, value)
 	local k = value.k
-	return shared.isinteger(value) and k ~= nil and (k < actions.first or k > actions.last)
+	return value:isinteger() and k ~= nil and (k < actions.first or k > actions.last)
 end
 
 -- a verdict is one of its program type's actions, which no bits of nil or of a boolean are
@@ -149,7 +149,7 @@ local function subprogram(frame, pc, ins, state, callee)
 	invoke(frame, target, #params)
 	if ins.c > 1 then
 		frame:setreg(ins.a, insn.reg.R0)
-		state[ins.a] = {t = target.rettype}
+		state[ins.a] = shared.value{t = target.rettype}
 	end
 end
 
@@ -158,7 +158,7 @@ function call.CALL(frame, pc, ins, state)
 	if ins.b == 0 or ins.c == 0 then
 		frame:refuse(pc, "a call with a variable number of values cannot be compiled")
 	end
-	local lower = shared.handler(callee, "CALL") or subprogram
+	local lower = callee ~= nil and callee:handler("CALL") or subprogram
 	lower(frame, pc, ins, state, callee)
 	filled(frame, pc, ins, state)
 end

@@ -35,7 +35,7 @@ method.RECEIVER = RECEIVER
 -- @tparam integer register the Lua register the method is read into
 -- @treturn table the value of the method's register
 function method.new(recv, name, register)
-	return {t = METHOD, name = name, recv = recv, register = register}
+	return shared.value{t = METHOD, name = name, recv = recv, register = register}
 end
 
 -- what a call passes where a method call passes its receiver, nil for a call of no argument: OP_CALL's B
@@ -55,14 +55,15 @@ end
 -- @tparam table callee the method, the value of the call's register
 -- @treturn boolean
 function method.isbound(ins, state, callee)
-	return callee.register == ins.a and shared.same(receiverof(ins, state), callee.recv)
+	local recv = receiverof(ins, state)
+	return callee.register == ins.a and recv ~= nil and callee.recv:same(recv)
 end
 
 -- a join keeps the method a loop's first pass read, while a later pass may pass another receiver
 local function checkreceiver(frame, pc, ins, state, callee)
 	local recv = receiverof(ins, state)
-	if not shared.same(recv, callee.recv) then
-		frame:refusetype(pc, callee.name, "the " .. shared.typename(callee.recv), recv)
+	if recv == nil or not callee.recv:same(recv) then
+		frame:refusetype(pc, callee.name, "the " .. callee.recv:typename(), recv)
 	end
 	if callee.register ~= ins.a then -- a variable may hold either of two methods, of which a join keeps one
 		frame:refuse(pc, "'%s' is called through a variable, not where it was read", callee.name)
@@ -72,7 +73,7 @@ end
 -- the call is the lowering the receiver's type declares for a method of its own
 function reads.CALL(frame, pc, ins, state, callee)
 	checkreceiver(frame, pc, ins, state, callee)
-	local call = shared.handler(callee.recv, "method") or packet.nomethod
+	local call = callee.recv:handler("method") or packet.nomethod
 	call(frame, pc, ins, state, callee)
 end
 

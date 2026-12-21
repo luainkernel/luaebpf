@@ -204,7 +204,7 @@ kernel holds as a word, `proxy`, a pointer read through its proxy, and `untested
 program must test before the kernel reads it, and with what a value of it does under each opcode
 that reads one: a field of it, a field written into it, an index into it, a method read off it and
 the call of that method, its length and a call of it. The opcode looks the handler up by the
-value's type, `frame.handler`, and does its own, a read of a table the body holds or a refusal,
+value's type, the value's `handler`, and does its own, a read of a table the body holds or a refusal,
 with a value whose type declares none, which a register several types joined in is. A value of
 one type may read in more than one way: a table the body holds is a compile-time value whether it
 is a map, a struct codec or a runtime, and a lookup a map value whether its map holds a struct, so

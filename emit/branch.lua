@@ -47,11 +47,6 @@ local function testjump(frame, pc, state, op, dst, src)
 	return false
 end
 
--- whether the compiler holds the value itself, rather than the register
-local function held(value)
-	return value ~= nil and (value.k ~= nil or value.t == NIL)
-end
-
 local function undecidable(frame, pc, a, b)
 	frame:refuse(pc, "a %s cannot be compared with a %s here", shared.typename(a), shared.typename(b))
 end
@@ -73,7 +68,8 @@ end
 -- the answer Lua's '==' is pinned to, and nil where the registers carry it
 local function equality(frame, pc, a, b)
 	operands(frame, pc, a, b)
-	if shared.exact(a) and shared.exact(b) then
+	local defined = a ~= nil and b ~= nil
+	if defined and a:exact() and b:exact() then
 		if a.t ~= b.t then
 			return false -- Lua's '==' is false across types
 		end
@@ -81,7 +77,7 @@ local function equality(frame, pc, a, b)
 			return nil
 		end
 	end
-	if held(a) and held(b) then
+	if defined and a:held() and b:held() then
 		return a.k == b.k
 	end
 	undecidable(frame, pc, a, b)
@@ -93,7 +89,7 @@ local function decided(frame, pc, relation, left, right)
 	if relation == "EQ" then
 		return equality(frame, pc, left, right)
 	end
-	if not shared.isinteger(left) or not shared.isinteger(right) then
+	if left == nil or right == nil or not left:isinteger() or not right:isinteger() then
 		frame:refuse(pc, "attempt to compare a %s with a %s", shared.typename(left), shared.typename(right))
 	end
 end
@@ -117,7 +113,7 @@ for _, relation in ipairs({"EQ", "LT", "LE"}) do
 end
 
 local function compareconst(frame, pc, ins, state, relation, value)
-	local a, b = state[ins.a], {t = shared.typeof(value), k = value}
+	local a, b = state[ins.a], shared.value{t = shared.typeof(value), k = value}
 	if relation == "EQ" and b.t == NIL and runtime.answers(a) then
 		return runtime.test(frame, pc, ins, state, not ins.k)
 	end

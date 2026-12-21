@@ -462,7 +462,7 @@ static const char *lualoader_check(lua_State *L, lualoader_t *loader, lualoader_
 }
 
 /* based on map_is_reuse_compat() @ tools/lib/bpf/libbpf.c, which the load checks again */
-static int lualoader_matches(const struct bpf_map *map, int fd)
+static int lualoader_iscompat(const struct bpf_map *map, int fd)
 {
 	struct bpf_map_info info;
 	__u32 size = sizeof(info);
@@ -481,7 +481,7 @@ static const char *lualoader_keep(lua_State *L, lualoader_t *loader, const char 
 
 	bpf_object__for_each_map(map, loader->object) {
 		const char *path;
-		int fd, matches;
+		int fd, compat;
 
 		/* the errors pair counts the old object's places, and is pinned once the links run the new one */
 		if (bpf_map__is_internal(map) || strcmp(bpf_map__name(map), LUALOADER_ERRORS) == 0)
@@ -493,9 +493,9 @@ static const char *lualoader_keep(lua_State *L, lualoader_t *loader, const char 
 		}
 		if (fd < 0)
 			return lua_pushfstring(L, "couldn't open %s: %s", path, lualoader_strerror(errno));
-		matches = lualoader_matches(map, fd);
+		compat = lualoader_iscompat(map, fd);
 		close(fd);
-		if (!matches)
+		if (!compat)
 			return lua_pushfstring(L, "map %s does not match the running one", bpf_map__name(map));
 		if (bpf_map__set_pin_path(map, path) != 0)
 			return lua_pushfstring(L, "couldn't pin %s: %s", path, lualoader_strerror(errno));
@@ -526,7 +526,7 @@ static const char *lualoader_update(lua_State *L, lualoader_link_t *links, int n
 	return NULL;
 }
 
-static int lualoader_kept(lualoader_t *loader, const char *path)
+static int lualoader_iskept(lualoader_t *loader, const char *path)
 {
 	struct bpf_map *map;
 
@@ -550,7 +550,7 @@ static const char *lualoader_repin(lua_State *L, lualoader_t *loader, const char
 		if (entry->d_type == DT_DIR || lualoader_islink(entry->d_name))
 			continue;
 		path = lua_pushfstring(L, "%s/%s", root, entry->d_name);
-		if (!lualoader_kept(loader, path) && unlink(path) != 0) {
+		if (!lualoader_iskept(loader, path) && unlink(path) != 0) {
 			closedir(dir);
 			return lua_pushfstring(L, "couldn't unpin %s: %s", path, lualoader_strerror(errno));
 		}

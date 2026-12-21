@@ -177,7 +177,7 @@ the call of that method, its length and a call of it. The opcode looks the handl
 value's type, `frame.handler`, and does its own, a read of a table the body holds or a refusal,
 with a value whose type declares none, which a register several types joined in is. A value of
 one type may read in more than one way: a table the body holds is a compile-time value whether it
-is a map, a struct codec or a runtime, and a lookup a map value whether its map holds a struct, so
+is a map, a queue, a struct codec or a runtime, and a lookup a map value whether its map holds a struct, so
 the module that reads it declares a kind of the type, `frame.kind`, a test of the value and the
 handlers it reads by, while the name a refusal gives the value and the join read the type alone.
 
@@ -330,7 +330,8 @@ what `frame.lua` holds:
   proxy, or on a codec, lowers to. The context's `packet` method gives the packet, and a read of the
   packet reads the context struct, so the two proxies are one module.
 * `map.lua`: a lookup, an update and a delete through the kernel's helpers, the test that narrows
-  a lookup, and the value or the struct field a lookup found.
+  a lookup, the value or the struct field a lookup found, and the push of a record to a queue,
+  which the call of its method `push` hands it.
 * `runtime.lua`: the `run` method of a runtime, which `SELF` hands it, a call into the kernel Lua
   runtime, which `CALL` hands it, and the test of its answer, which `TEST` and `EQK` hand it.
 

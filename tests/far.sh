@@ -10,7 +10,8 @@
 #     instruction holds, so every name after them is past the 256th constant
 #   - ctx:packet(), p:getbyte(0), ethhdr:view(p, 0) and its h_proto, read there, verify and give the
 #     verdict their reads decide over the 14 bytes of the packet; a field of a struct map value read
-#     there verifies, and a call into a runtime there compiles
+#     there verifies, a call into a runtime there compiles, and a field given there to the table that
+#     keys a map of struct keys is the one named, so the update under it verifies
 #   - a name the receiver lacks is refused by the message the short form gives: a method of the packet
 #     and of a runtime, a codec's method, a field of a view and the context's packet bound, and a
 #     method named by more than 40 bytes
@@ -30,7 +31,7 @@ source "$DIR/common.sh"
 
 trap cleanup EXIT
 
-luaebpf_start 18
+luaebpf_start 19
 
 PAD=300
 HEADER=11 # the lines written writes before the pad, where a row passes no declaration
@@ -100,6 +101,18 @@ elif ! output=$(luaebpf_written called 2>&1) || ! echo "$output" | grep -qF "cal
 	ktap_fail "luaebpf: a call into a runtime past the 256th constant did not compile"
 else
 	ktap_pass "luaebpf: a struct map value's field and a call into a runtime past the 256th constant compile"
+fi
+
+# a field the write named wrongly is one the codec lacks, which the compile refuses; far's pins go first,
+# since both objects pin the map their stops count in
+rm -rf "$LUAEBPF_PINS"
+written given $'\tlocal key = {}\n\tkey.h_proto = 1\n\tkeyed[key] = 1' \
+	'local keyed = require("bpf.map").hash("keyed", {key = ethhdr, value = "I4", entries = 1})'
+if ! output=$(luaebpf_written given 2>&1) || ! output=$(luaebpf_loadall given); then
+	comment "$output"
+	ktap_fail "luaebpf: a struct key's field given past the 256th constant did not verify"
+else
+	ktap_pass "luaebpf: a struct key's field given past the 256th constant verifies"
 fi
 
 row setbyte 1 "the packet has no method 'setbyte'" $'\tp:setbyte(0, 1)'

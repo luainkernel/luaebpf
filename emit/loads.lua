@@ -32,8 +32,14 @@ function loads.moveslot(frame, state, a, b)
 	state[a] = value
 end
 
-function loads.MOVE(frame, _, ins, state)
+local function moved(frame, _, ins, state)
 	loads.moveslot(frame, state, ins.a, ins.b)
+end
+
+function loads.MOVE(frame, pc, ins, state)
+	local source = state[ins.b]
+	local move = shared.handler(source, "MOVE") or moved
+	move(frame, pc, ins, state, source)
 end
 
 function loads.LOADI(frame, pc, ins, state)

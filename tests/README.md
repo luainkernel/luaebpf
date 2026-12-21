@@ -402,6 +402,23 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   is refused, and a byte field is not, where the kernel lacks efficient
   unaligned access, the program file's body setting `luaebpf.emit.unaligned`
   as in **packet**.
+- **structkey**: a map whose key spec is a `struct` codec, keyed by a table the
+  compiled function builds, its fields given by name: a hash keyed by the IPv4
+  five-tuple with padding after the protocol and an LRU hash keyed by the IPv6
+  one in 37 bytes, read from a TCP frame, find the entry the shell seeded under
+  the bytes the kernel's `bpf.map` packs for the frame's tuple with the same
+  codec, and miss it on a frame that differs in any one field; a prefix key whose
+  eight-byte halves sit at offsets four and twelve verifies, finds and misses
+  alike. An update and a delete under each tuple are what the shell reads under
+  those bytes. A field the program computes past its width and sign returns
+  `XDP_ABORTED`, leaves the map empty and logs `string.pack`'s error at its
+  line. A field the codec lacks or the key is not given on some path, a known
+  field that does not fit, a field given by index or a computed name, a
+  positional constructor, an integer key, a table key of a scalar map, a field
+  that is not a number, a copy of the table, into another local or back into
+  its own, and every other use of it, a key past the stack and an array, a
+  field width and a key spec the object cannot carry are refused with their
+  lines.
 - **view**: `codec:view(p, at)` in a compiled function, a field read by name as
   one packet read at the view's offset plus the field's, over the five packets
   of `packets.lua` through `ctx:packet()` and through `skb:data()`, against the
@@ -432,8 +449,9 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   Lua writes as `GETTABLE` with the name in a register, after the `MOVE` of the
   receiver for a method: `ctx:packet()`, `p:getbyte(0)`, `ethhdr:view(p, 0)` and
   its `h_proto`, after 300 statements of a constant each, verify and drop the
-  packet their reads match; a struct map value's field read there verifies, and
-  `limits:run(n)` there compiles. A name the receiver lacks is refused by the message
+  packet their reads match; a struct map value's field read there verifies, so
+  does an update under a struct key given its field there, and `limits:run(n)`
+  there compiles. A name the receiver lacks is refused by the message
   the short form gives, a method named by more than 40 bytes among them, and a
   method read by index, `m = p[k]`, is refused where it is called on another
   value, with no argument or from that variable, and where `==` compares it,

@@ -261,10 +261,9 @@ end
 --- The abstract state.
 -- @section state
 
--- the join of two abstract values: their own `join` where both are of a type whose values have one;
--- else the types of both, the compile-time value only where every path agrees on it, the map a lookup
--- came from where the other path agrees on it or is nil, and the codec a view reads with where every
--- path agrees on it
+-- the join of two abstract values: the types of both, the compile-time value only where every
+-- path agrees on it, the map a lookup came from where the other path agrees on it or is nil, and the
+-- codec a view reads with where every path agrees on it; a type's own `join` where its values have one
 local function join(a, b)
 	if a == nil or b == nil then
 		return a or b

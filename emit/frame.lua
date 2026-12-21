@@ -719,9 +719,7 @@ end
 -- @function luaebpf.emit.frame.stackframe:abort
 -- @treturn integer the label
 function stackframe:abort()
-	if self.aborted == nil then
-		self.aborted = self.code:label()
-	end
+	self.aborted = self.aborted or self.code:label()
 	return route(self, #self.loops, PAST, self.aborted)
 end
 

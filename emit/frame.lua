@@ -362,6 +362,20 @@ function stackframe:stack(pc, bytes)
 end
 
 ---
+-- Takes `size` bytes below the frame's deepest word, in whole words, for a call that reads them by
+-- address: nothing outlives the call there.
+-- @function luaebpf.emit.frame.stackframe:below
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam integer size the bytes
+-- @treturn integer the offset of the lowest of them from the frame pointer
+-- @raise what `stack` raises, where they take the frame past what eBPF allows
+function stackframe:below(pc, size)
+	local bottom = self:depth() + (size + SLOT - 1) // SLOT * SLOT
+	self:stack(pc, bottom)
+	return -bottom
+end
+
+---
 -- The word a Lua register holds, whatever its type: the eBPF register it lives in, or `scratch`, loaded
 -- from the frame, where it spills.
 -- @function luaebpf.emit.frame.stackframe:fetch
@@ -841,6 +855,41 @@ function stackframe:fitsunsigned(pc, src, size, reason)
 	code:alu(insn.alu.MOV, insn.reg.R5, src)
 	code:alui(insn.alu.RSH, insn.reg.R5, size * BYTE)
 	code:branchi(insn.jump.JNE, insn.reg.R5, 0, self:stop(pc, reason))
+end
+
+---
+-- Stops the program where a value it computes passes what a spec narrower than a word holds, its
+-- `size` bytes of its sign, as `string.pack` raises there.
+-- @function luaebpf.emit.frame.stackframe:fits
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam integer src the eBPF register holding the value
+-- @tparam table spec `{size, signed}`
+function stackframe:fits(pc, src, spec)
+	if spec.size * BYTE == NBITS then
+		return
+	end
+	if not spec.signed then
+		return self:fitsunsigned(pc, src, spec.size, "unsigned overflow")
+	end
+	local code = self.code
+	code:alu(insn.alu.MOV, insn.reg.R5, src)
+	self:extend(insn.reg.R5, spec.size)
+	code:branch(insn.jump.JNE, insn.reg.R5, src, self:stop(pc, "integer overflow"))
+end
+
+---
+-- Refuses a value the compiler holds that `string.pack` raises on with `format`, as it raises where the
+-- kernel's `bpf.map` packs a key or a value.
+-- @function luaebpf.emit.frame.stackframe:packable
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam string format the `string.pack` format
+-- @tparam integer value the value
+-- @tparam string what what the value is, `map key`
+-- @raise `<chunk>:<line>: the <what> <value> does not fit '<format>'`
+function stackframe:packable(pc, format, value, what)
+	if not pcall(string.pack, format, value) then
+		self:refuse(pc, "the %s %d does not fit '%s'", what, value, format)
+	end
 end
 
 ---

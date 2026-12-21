@@ -9,16 +9,16 @@
 -- @module luaebpf.emit.branch
 
 local insn    = require("luaebpf.insn")
-local frame   = require("luaebpf.emit.frame")
+local shared  = require("luaebpf.emit.frame")
 local loads   = require("luaebpf.emit.loads")
 local map     = require("luaebpf.emit.map")
 local runtime = require("luaebpf.emit.runtime")
 
-local BOOL  <const> = frame.BOOL
-local INT   <const> = frame.INT
+local BOOL  <const> = shared.BOOL
+local INT   <const> = shared.INT
 local MAYBE <const> = map.MAYBE
-local NIL   <const> = frame.NIL
-local OTHER <const> = frame.OTHER
+local NIL   <const> = shared.NIL
+local OTHER <const> = shared.OTHER
 
 local branch = {}
 
@@ -31,31 +31,31 @@ local relations = {
 }
 
 -- a test whose outcome the types already decide is the jump, or nothing at all
-local function settled(f, pc, state, taken)
+local function settled(frame, pc, state, taken)
 	if not taken then
-		f:reach(pc + 2, state)
+		frame:reach(pc + 2, state)
 		return false
 	end
-	local target = f:jumptarget(pc + 1)
-	f.code:jump(f:labelof(target))
-	f:reach(target, state)
+	local target = frame:jumptarget(pc + 1)
+	frame.code:jump(frame:labelof(target))
+	frame:reach(target, state)
 	return false
 end
 
-local function testjump(f, pc, state, op, dst, src)
-	local target = f:jumptarget(pc + 1)
-	f.code:branch(op, dst, src, f:labelof(target))
-	f:reach(target, state)
-	f:reach(pc + 2, state)
+local function testjump(frame, pc, state, op, dst, src)
+	local target = frame:jumptarget(pc + 1)
+	frame.code:branch(op, dst, src, frame:labelof(target))
+	frame:reach(target, state)
+	frame:reach(pc + 2, state)
 	return false
 end
 
-local function ordered(f, pc, relation, a, b)
+local function ordered(frame, pc, relation, a, b)
 	if relation == "EQ" then
 		return
 	end
-	if not frame.isinteger(a) or not frame.isinteger(b) then
-		f:refuse(pc, "attempt to compare a %s with a %s", frame.typename(a), frame.typename(b))
+	if not shared.isinteger(a) or not shared.isinteger(b) then
+		frame:refuse(pc, "attempt to compare a %s with a %s", shared.typename(a), shared.typename(b))
 	end
 end
 
@@ -79,15 +79,15 @@ local function typeof(value)
 	return OTHER
 end
 
-local function undecidable(f, pc, a, b)
-	f:refuse(pc, "a %s cannot be compared with a %s here", frame.typename(a), frame.typename(b))
+local function undecidable(frame, pc, a, b)
+	frame:refuse(pc, "a %s cannot be compared with a %s here", shared.typename(a), shared.typename(b))
 end
 
 -- the answer Lua's '==' is pinned to, and nil where the registers carry it
-local function equality(f, pc, a, b)
-	f:tested(pc, a)
-	f:tested(pc, b)
-	if frame.exact(a) and frame.exact(b) then
+local function equality(frame, pc, a, b)
+	frame:tested(pc, a)
+	frame:tested(pc, b)
+	if shared.exact(a) and shared.exact(b) then
 		if a.t ~= b.t then
 			return false -- Lua's '==' is false across types
 		end
@@ -98,107 +98,107 @@ local function equality(f, pc, a, b)
 	if held(a) and held(b) then
 		return a.k == b.k
 	end
-	undecidable(f, pc, a, b)
+	undecidable(frame, pc, a, b)
 end
 
-local function compare(f, pc, ins, state, relation, b)
+local function compare(frame, pc, ins, state, relation, b)
 	local a = state[ins.a]
-	ordered(f, pc, relation, a, b)
+	ordered(frame, pc, relation, a, b)
 	if relation == "EQ" then
-		local answer = equality(f, pc, a, b)
+		local answer = equality(frame, pc, a, b)
 		if answer ~= nil then
-			return settled(f, pc, state, answer == ins.k)
+			return settled(frame, pc, state, answer == ins.k)
 		end
 	end
-	f:into(pc, state, ins.a, insn.reg.R1)
-	return testjump(f, pc, state, relations[relation][ins.k], insn.reg.R1,
-		f:getreg(pc, state, ins.b, insn.reg.R2))
+	frame:into(pc, state, ins.a, insn.reg.R1)
+	return testjump(frame, pc, state, relations[relation][ins.k], insn.reg.R1,
+		frame:getreg(pc, state, ins.b, insn.reg.R2))
 end
 
-function branch.EQ(f, pc, ins, state) return compare(f, pc, ins, state, "EQ", state[ins.b]) end
-function branch.LT(f, pc, ins, state) return compare(f, pc, ins, state, "LT", state[ins.b]) end
-function branch.LE(f, pc, ins, state) return compare(f, pc, ins, state, "LE", state[ins.b]) end
+function branch.EQ(frame, pc, ins, state) return compare(frame, pc, ins, state, "EQ", state[ins.b]) end
+function branch.LT(frame, pc, ins, state) return compare(frame, pc, ins, state, "LT", state[ins.b]) end
+function branch.LE(frame, pc, ins, state) return compare(frame, pc, ins, state, "LE", state[ins.b]) end
 
-local function compareconst(f, pc, ins, state, relation, value)
+local function compareconst(frame, pc, ins, state, relation, value)
 	local a, b = state[ins.a], {t = typeof(value), k = value}
 	if relation == "EQ" and b.t == NIL and runtime.answers(a) then
-		return runtime.test(f, pc, ins, state, not ins.k)
+		return runtime.test(frame, pc, ins, state, not ins.k)
 	end
-	ordered(f, pc, relation, a, b)
+	ordered(frame, pc, relation, a, b)
 	if relation == "EQ" then
-		local answer = equality(f, pc, a, b)
+		local answer = equality(frame, pc, a, b)
 		if answer ~= nil then
-			return settled(f, pc, state, answer == ins.k)
+			return settled(frame, pc, state, answer == ins.k)
 		end
 	end
 	local operand = value
 	if b.t == BOOL then -- the register carries the 1 or 0 'resolve' stored for it
 		operand = value and 1 or 0
 	end
-	f:into(pc, state, ins.a, insn.reg.R1)
-	f.code:set(insn.reg.R2, operand)
-	return testjump(f, pc, state, relations[relation][ins.k], insn.reg.R1, insn.reg.R2)
+	frame:into(pc, state, ins.a, insn.reg.R1)
+	frame.code:set(insn.reg.R2, operand)
+	return testjump(frame, pc, state, relations[relation][ins.k], insn.reg.R1, insn.reg.R2)
 end
 
-function branch.EQI(f, pc, ins, state) return compareconst(f, pc, ins, state, "EQ", ins.sb) end
-function branch.LTI(f, pc, ins, state) return compareconst(f, pc, ins, state, "LT", ins.sb) end
-function branch.LEI(f, pc, ins, state) return compareconst(f, pc, ins, state, "LE", ins.sb) end
-function branch.GTI(f, pc, ins, state) return compareconst(f, pc, ins, state, "GT", ins.sb) end
-function branch.GEI(f, pc, ins, state) return compareconst(f, pc, ins, state, "GE", ins.sb) end
+function branch.EQI(frame, pc, ins, state) return compareconst(frame, pc, ins, state, "EQ", ins.sb) end
+function branch.LTI(frame, pc, ins, state) return compareconst(frame, pc, ins, state, "LT", ins.sb) end
+function branch.LEI(frame, pc, ins, state) return compareconst(frame, pc, ins, state, "LE", ins.sb) end
+function branch.GTI(frame, pc, ins, state) return compareconst(frame, pc, ins, state, "GT", ins.sb) end
+function branch.GEI(frame, pc, ins, state) return compareconst(frame, pc, ins, state, "GE", ins.sb) end
 
-function branch.EQK(f, pc, ins, state)
-	return compareconst(f, pc, ins, state, "EQ", f:constant(pc, ins.b))
+function branch.EQK(frame, pc, ins, state)
+	return compareconst(frame, pc, ins, state, "EQ", frame:constant(pc, ins.b))
 end
 
-function branch.TEST(f, pc, ins, state)
+function branch.TEST(frame, pc, ins, state)
 	local value = state[ins.a]
 	-- a register nil on one path holds 0 there, the word a lookup that found nothing leaves
 	if value ~= nil and value.t | NIL == MAYBE | NIL then
-		return map.testlookup(f, pc, ins, state)
+		return map.testlookup(frame, pc, ins, state)
 	end
 	if runtime.answers(value) then
-		return runtime.test(f, pc, ins, state, ins.k)
+		return runtime.test(frame, pc, ins, state, ins.k)
 	end
-	local known = f:truth(pc, state, ins.a)
+	local known = frame:truth(pc, state, ins.a)
 	if known ~= nil then
-		return settled(f, pc, state, known == ins.k)
+		return settled(frame, pc, state, known == ins.k)
 	end
-	f:into(pc, state, ins.a, insn.reg.R1)
-	f.code:set(insn.reg.R2, 0)
-	return testjump(f, pc, state, relations.EQ[not ins.k], insn.reg.R1, insn.reg.R2)
+	frame:into(pc, state, ins.a, insn.reg.R1)
+	frame.code:set(insn.reg.R2, 0)
+	return testjump(frame, pc, state, relations.EQ[not ins.k], insn.reg.R1, insn.reg.R2)
 end
 
-function branch.TESTSET(f, pc, ins, state)
-	local known = f:truth(pc, state, ins.b)
+function branch.TESTSET(frame, pc, ins, state)
+	local known = frame:truth(pc, state, ins.b)
 	if known ~= nil then
 		if known ~= ins.k then
-			f:reach(pc + 2, state)
+			frame:reach(pc + 2, state)
 			return false
 		end
-		loads.moveslot(f, state, ins.a, ins.b)
-		local target = f:jumptarget(pc + 1)
-		f.code:jump(f:labelof(target))
-		f:reach(target, state)
+		loads.moveslot(frame, state, ins.a, ins.b)
+		local target = frame:jumptarget(pc + 1)
+		frame.code:jump(frame:labelof(target))
+		frame:reach(target, state)
 		return false
 	end
-	local skip = f.code:label()
-	f:into(pc, state, ins.b, insn.reg.R1)
-	f.code:branchi(ins.k and insn.jump.JEQ or insn.jump.JNE, insn.reg.R1, 0, skip)
-	local taken = frame.copy(state)
-	f:setreg(ins.a, insn.reg.R1)
+	local skip = frame.code:label()
+	frame:into(pc, state, ins.b, insn.reg.R1)
+	frame.code:branchi(ins.k and insn.jump.JEQ or insn.jump.JNE, insn.reg.R1, 0, skip)
+	local taken = shared.copy(state)
+	frame:setreg(ins.a, insn.reg.R1)
 	taken[ins.a] = state[ins.b]
-	local target = f:jumptarget(pc + 1)
-	f.code:jump(f:labelof(target))
-	f.code:place(skip)
-	f:reach(target, taken)
-	f:reach(pc + 2, state)
+	local target = frame:jumptarget(pc + 1)
+	frame.code:jump(frame:labelof(target))
+	frame.code:place(skip)
+	frame:reach(target, taken)
+	frame:reach(pc + 2, state)
 	return false
 end
 
-function branch.JMP(f, pc, _, state)
-	local target = f:jumptarget(pc)
-	f.code:jump(f:labelof(target))
-	f:reach(target, state)
+function branch.JMP(frame, pc, _, state)
+	local target = frame:jumptarget(pc)
+	frame.code:jump(frame:labelof(target))
+	frame:reach(target, state)
 	return false
 end
 

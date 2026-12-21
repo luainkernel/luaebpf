@@ -70,7 +70,7 @@ local nextbit = 1
 -- Declares what a Lua register may hold, a bit each, by the lowering whose code first gives a register
 -- that type, so a construct adds its own without editing a list every lowering shares, with what a
 -- value of it does under each opcode that reads it. A handler is keyed by the opcode's name and called
--- as `handler(f, pc, ins, state, value)`, `value` the one the opcode reads: the container of
+-- as `handler(frame, pc, ins, state, value)`, `value` the one the opcode reads: the container of
 -- `GETTABUP`, `SETTABUP`, `GETFIELD`, `SETFIELD`, `GETI`, `GETTABLE`, `SETI` and `SETTABLE`, a field's
 -- name following it for `GETTABUP` and `GETFIELD`, the receiver of `SELF`, the operand of `LEN` and the
 -- callee of `CALL`; `method`, the call of a method `SELF` read off the value, is called with the
@@ -105,7 +105,7 @@ local NIL  <const> = newtype("nil", "word")
 -- a value the compiler knows and the kernel never sees
 local OTHER <const> = newtype("compile-time value")
 
-local frame = {
+local shared = {
 	NREGS = NREGS, SLOT = SLOT, NBITS = NBITS, BYTE = BYTE, RESERVED = RESERVED, ABORTED = ABORTED,
 	CALLER = CALLER, KEY = KEY, VALUE = VALUE, INT = INT, BOOL = BOOL, NIL = NIL, OTHER = OTHER,
 	ERRORS = ERRORS, classes = classes, type = newtype, typenames = typenames, iterator = iterator,
@@ -121,7 +121,7 @@ local frame = {
 -- @tparam integer bit the type
 -- @tparam function is whether a value of the type is of the kind, handed the value
 -- @tparam table reads the handlers of the kind, as `luaebpf.emit.frame.type` takes them
-function frame.kind(bit, is, reads)
+function shared.kind(bit, is, reads)
 	table.insert(declared[bit].kinds, {is = is, reads = reads})
 end
 
@@ -133,7 +133,7 @@ end
 -- @tparam[opt] table value the value in the abstract state
 -- @tparam string op the opcode's name, `GETFIELD`, or `method` for the call of a method read off it
 -- @treturn function|nil the handler
-function frame.handler(value, op)
+function shared.handler(value, op)
 	local of = value ~= nil and declared[value.t] or nil
 	if of == nil then
 		return nil
@@ -171,7 +171,7 @@ end
 -- @function luaebpf.emit.frame.typename
 -- @tparam[opt] table value the value in the abstract state
 -- @treturn string
-function frame.typename(value)
+function shared.typename(value)
 	if value == nil then
 		return "undefined value"
 	end
@@ -187,7 +187,7 @@ end
 -- @function luaebpf.emit.frame.exact
 -- @tparam[opt] table value the value in the abstract state
 -- @treturn boolean
-function frame.exact(value)
+function shared.exact(value)
 	local mask = value ~= nil and value.t or 0
 	return mask ~= 0 and (mask & (mask - 1)) == 0
 end
@@ -205,13 +205,13 @@ local stackframe = class{}
 -- @tparam table fields `fn`, `proto`, `unit`, `params`, `drop`, `default`, `isprogram`, `name` and
 --   `loops`
 -- @treturn luaebpf.emit.frame.stackframe
-function frame.new(fields)
+function shared.new(fields)
 	return stackframe:new(fields)
 end
 
 -- the chunk and the line a refusal names, and a stop logs, as Lua's own error spells them
-local function where(f, pc)
-	return string.format("%s:%d: ", f.chunk, f.proto.lines[pc] or f.proto.linedefined)
+local function where(frame, pc)
+	return string.format("%s:%d: ", frame.chunk, frame.proto.lines[pc] or frame.proto.linedefined)
 end
 
 ---
@@ -234,7 +234,7 @@ end
 -- @tparam[opt] table value the value it is given
 -- @raise `<file>:<line>: '<name>' takes <expected>, not a <type>`
 function stackframe:refusetype(pc, name, expected, value)
-	self:refuse(pc, "'%s' takes %s, not a %s", name, expected, frame.typename(value))
+	self:refuse(pc, "'%s' takes %s, not a %s", name, expected, shared.typename(value))
 end
 
 ---
@@ -284,14 +284,14 @@ local function same(a, b)
 	end
 	return a.t == b.t and a.k == b.k and a.map == b.map and a.codec == b.codec
 end
-frame.same = same
+shared.same = same
 
 ---
 -- A copy of an abstract state, which the arm of a branch changes and the other arm does not see.
 -- @function luaebpf.emit.frame.copy
 -- @tparam table state the abstract state
 -- @treturn table
-function frame.copy(state)
+function shared.copy(state)
 	local out = {}
 	for i, value in pairs(state) do
 		out[i] = value
@@ -311,7 +311,7 @@ function stackframe:reach(pc, state)
 	end
 	local entry = self.entry[pc]
 	if entry == nil then
-		self.entry[pc] = frame.copy(state)
+		self.entry[pc] = shared.copy(state)
 		self.changed = true
 		return
 	end
@@ -378,7 +378,7 @@ end
 -- @tparam table value the value in the abstract state
 -- @tparam string otherwise what a value with no name reads as
 -- @treturn string
-function frame.named(value, otherwise)
+function shared.named(value, otherwise)
 	return value.name and string.format("'%s'", value.name) or otherwise
 end
 
@@ -391,7 +391,7 @@ end
 -- @raise `<chunk>:<line>: '<name>' may be nil here; test it first`, `a value` for one with no name
 function stackframe:tested(pc, value)
 	if value ~= nil and (value.t & classes.untested) ~= 0 then
-		self:refuse(pc, "%s may be nil here; test it first", frame.named(value, "a value"))
+		self:refuse(pc, "%s may be nil here; test it first", shared.named(value, "a value"))
 	end
 end
 
@@ -410,7 +410,7 @@ function stackframe:getreg(pc, state, i, scratch)
 	local mask = value ~= nil and value.t or 0
 	self:tested(pc, value)
 	if mask == 0 or (mask & ~classes.word) ~= 0 then
-		self:refuse(pc, "a %s has no value in the kernel here", frame.typename(value))
+		self:refuse(pc, "a %s has no value in the kernel here", shared.typename(value))
 	end
 	return self:fetch(i, scratch)
 end
@@ -483,7 +483,7 @@ end
 -- @function luaebpf.emit.frame.isinteger
 -- @tparam[opt] table value the value in the abstract state
 -- @treturn boolean
-function frame.isinteger(value)
+function shared.isinteger(value)
 	return value ~= nil and value.t == INT
 end
 
@@ -506,7 +506,7 @@ function stackframe:truth(pc, state, i)
 		return false
 	end
 	if mask == 0 or (mask & ~(BOOL | NIL | classes.untested)) ~= 0 then
-		self:refuse(pc, "a %s has no truth value in a compiled function", frame.typename(value))
+		self:refuse(pc, "a %s has no truth value in a compiled function", shared.typename(value))
 	end
 	return nil
 end
@@ -567,8 +567,8 @@ function stackframe:extend(dst, size)
 end
 
 -- as lib/struct.lua's codec reads a bitfield, so that a compiled read and an interpreted one agree
-local function bitfield(f, dst, field)
-	local code = f.code
+local function bitfield(frame, dst, field)
+	local code = frame.code
 	if field.shift ~= 0 then
 		code:alui(insn.alu.RSH, dst, field.shift)
 	end
@@ -584,12 +584,12 @@ end
 
 -- a field that is no bitfield, out of its load in dst: swapped where the layout marks it bigendian, a
 -- byte having no order and BPF_END taking 2, 4 or 8 of them, and its sign extended where it is signed
-local function whole(f, dst, field)
+local function whole(frame, dst, field)
 	if field.bigendian and field.size > 1 then
-		f.code:swap(dst, field.size)
+		frame.code:swap(dst, field.size)
 	end
 	if field.signed and field.size * BYTE < NBITS then
-		f:extend(dst, field.size)
+		frame:extend(dst, field.size)
 	end
 end
 
@@ -668,16 +668,16 @@ end
 
 -- the label a jump to target takes from the loop at level and those around it: a target past its
 -- FORLOOP leaves the loop, through the destroy of its iterator, which every jump to that target shares
-local function route(f, level, target, label)
-	local loop = f.loops[level]
+local function route(frame, level, target, label)
+	local loop = frame.loops[level]
 	if loop == nil or target <= loop.last then
 		return label
 	end
 	local exit = loop.exits[target]
 	if exit == nil then
-		exit = {label = f.code:label(), loop = loop, to = route(f, level - 1, target, label)}
+		exit = {label = frame.code:label(), loop = loop, to = route(frame, level - 1, target, label)}
 		loop.exits[target] = exit
-		table.insert(f.routes, exit)
+		table.insert(frame.routes, exit)
 	end
 	return exit.label
 end
@@ -743,8 +743,8 @@ end
 
 -- R1 := the window, opened again where more than DEFAULT_RATELIMIT_INTERVAL jiffies passed since it
 -- opened, as ___ratelimit opens its own, and the jump to `spent` where it logged its burst already
-local function window(f, func, limit, spent)
-	local code, counted = f.code, f.code:label()
+local function window(frame, func, limit, spent)
+	local code, counted = frame.code, frame.code:label()
 	code:helper(func.jiffies64)
 	code:data(insn.reg.R1, WINDOW)
 	code:load(insn.reg.R2, insn.reg.R1, OPENED)
@@ -773,12 +773,12 @@ local function indexof(places, message)
 end
 
 -- one more stop at the place of that index, in the CPU's own entry of the map ERRORS
-local function count(f, func, index)
-	local code, counted = f.code, f.code:label()
+local function count(frame, func, index)
+	local code, counted = frame.code, frame.code:label()
 	code:set(insn.reg.R1, index)
 	code:store(insn.reg.FP, KEY, insn.reg.R1, INDEX)
 	code:map(insn.reg.R1, ERRORS)
-	f:address(insn.reg.R2, KEY)
+	frame:address(insn.reg.R2, KEY)
 	code:helper(func.map_lookup_elem)
 	code:branchi(insn.jump.JEQ, insn.reg.R0, 0, counted)
 	code:load(insn.reg.R1, insn.reg.R0, 0)
@@ -821,7 +821,7 @@ end
 -- @treturn table the map, `{name, type, entries, key, value}`, as `luaebpf.maps` holds one
 -- @raise what `luaebpf.proto.script` raises, where `linux.bpf` is not a kernel script the compiler
 --   reads
-function frame.counts(places)
+function shared.counts(places)
 	return {name = ERRORS, type = proto.script("linux.bpf").map_type.PERCPU_ARRAY, entries = #places,
 		key = {size = INDEX}, value = {size = SLOT}}
 end
@@ -870,7 +870,7 @@ end
 -- @tparam table state the abstract state, a value per Lua register
 -- @tparam integer word what the kernel answers where Lua has nil
 -- @tparam boolean taken whether the opcode's jump is the arm that found a value
--- @tparam function found `found(f, pc, state, i, value)`, the narrowing of register `i` on that arm
+-- @tparam function found `found(frame, pc, state, i, value)`, the narrowing of register `i` on that arm
 -- @treturn boolean `false`, the state carried
 -- @raise what `jumptarget` and `labelof` raise
 function stackframe:narrow(pc, ins, state, word, taken, found)
@@ -880,7 +880,7 @@ function stackframe:narrow(pc, ins, state, word, taken, found)
 	local miss = taken and pc + 2 or target
 	local absent = code:label()
 	code:branchi(insn.jump.JEQ, self:fetch(ins.a, insn.reg.R1), word, absent)
-	local narrowed = frame.copy(state)
+	local narrowed = shared.copy(state)
 	found(self, pc, narrowed, ins.a, value)
 	code:jump(self:labelof(hit))
 	self:reach(hit, narrowed)
@@ -894,5 +894,5 @@ function stackframe:narrow(pc, ins, state, word, taken, found)
 	return false
 end
 
-return frame
+return shared
 

@@ -9,10 +9,10 @@
 -- has it.
 -- @module luaebpf.emit.forloop
 
-local insn  = require("luaebpf.insn")
-local frame = require("luaebpf.emit.frame")
+local insn   = require("luaebpf.insn")
+local shared = require("luaebpf.emit.frame")
 
-local INT <const> = frame.INT
+local INT <const> = shared.INT
 
 local MININT <const> = 1 << 63
 
@@ -55,34 +55,34 @@ local function udiv(a, b)
 	return q
 end
 
-local function counted(f, pc, ins, state, a)
+local function counted(frame, pc, ins, state, a)
 	local init, limit, step = state[a].k, state[a + 1].k, state[a + 2].k
 	if (step > 0 and init > limit) or (step < 0 and init < limit) then
-		f.code:jump(f:labelof(pc + ins.bx + 2))
-		f:reach(pc + ins.bx + 2, state)
+		frame.code:jump(frame:labelof(pc + ins.bx + 2))
+		frame:reach(pc + ins.bx + 2, state)
 		return true
 	end
 	if step > 0 then
-		f:setimm(a, udiv(limit - init, step))
+		frame:setimm(a, udiv(limit - init, step))
 	else
-		f:setimm(a, udiv(init - limit, -step))
+		frame:setimm(a, udiv(init - limit, -step))
 	end
-	f:setimm(a + 1, step)
-	f:setimm(a + 2, init)
+	frame:setimm(a + 1, step)
+	frame:setimm(a + 2, init)
 	return false
 end
 
 -- as lvm.c's forprep does, the iterations are counted up front, so the loop cannot run past its
 -- limit by overflowing it
-local function counting(f, pc, ins, state, a)
-	local code = f.code
-	local skip = f:labelof(pc + ins.bx + 2)
+local function counting(frame, pc, ins, state, a)
+	local code = frame.code
+	local skip = frame:labelof(pc + ins.bx + 2)
 	local descending, divide, store = code:label(), code:label(), code:label()
-	f:into(pc, state, a, insn.reg.R1)
-	f:into(pc, state, a + 1, insn.reg.R2)
-	f:into(pc, state, a + 2, insn.reg.R3)
+	frame:into(pc, state, a, insn.reg.R1)
+	frame:into(pc, state, a + 1, insn.reg.R2)
+	frame:into(pc, state, a + 2, insn.reg.R3)
 	if state[a + 2].k == nil then
-		code:branchi(insn.jump.JEQ, insn.reg.R3, 0, f:stop(pc, "'for' step is zero"))
+		code:branchi(insn.jump.JEQ, insn.reg.R3, 0, frame:stop(pc, "'for' step is zero"))
 	end
 	code:alu(insn.alu.MOV, insn.reg.R5, insn.reg.R3)
 	code:branchi(insn.jump.JSLT, insn.reg.R3, 0, descending)
@@ -99,99 +99,99 @@ local function counting(f, pc, ins, state, a)
 	code:branchi(insn.jump.JEQ, insn.reg.R3, 1, store)
 	code:alu(insn.alu.DIV, insn.reg.R2, insn.reg.R3)
 	code:place(store)
-	f:setreg(a, insn.reg.R1)
-	f:setreg(a + 1, insn.reg.R5)
-	f:setreg(a + 2, insn.reg.R1)
+	frame:setreg(a, insn.reg.R1)
+	frame:setreg(a + 1, insn.reg.R5)
+	frame:setreg(a + 2, insn.reg.R1)
 end
 
 -- the kernel's iterator counts the passes after the first, numbered from 1: the end it takes is an
 -- int, so a count no int holds stops the program, and it answers an error past the passes it counts,
 -- where the program stops too
-local function iterated(f, pc, ins, state, a)
-	local code = f.code
-	counting(f, pc, ins, state, a)
-	code:branchi(insn.jump.JGE, insn.reg.R2, f.unit.intmax, f:stop(pc, BUDGET))
-	local loop = f:enter(pc, pc + ins.bx + 1)
+local function iterated(frame, pc, ins, state, a)
+	local code = frame.code
+	counting(frame, pc, ins, state, a)
+	code:branchi(insn.jump.JGE, insn.reg.R2, frame.unit.intmax, frame:stop(pc, BUDGET))
+	local loop = frame:enter(pc, pc + ins.bx + 1)
 	code:alu(insn.alu.MOV, insn.reg.R3, insn.reg.R2)
 	code:alui(insn.alu.ADD, insn.reg.R3, 1)
 	code:set(insn.reg.R2, 1)
-	f:iterate(frame.iterator.new, loop)
-	f:extend(insn.reg.R0, INTSIZE)
-	code:branchi(insn.jump.JNE, insn.reg.R0, 0, f:stop(pc, BUDGET))
+	frame:iterate(shared.iterator.new, loop)
+	frame:extend(insn.reg.R0, INTSIZE)
+	code:branchi(insn.jump.JNE, insn.reg.R0, 0, frame:stop(pc, BUDGET))
 end
 
-function forloop.FORPREP(f, pc, ins, state)
+function forloop.FORPREP(frame, pc, ins, state)
 	local a = ins.a
 	for i = a, a + 2 do
-		if not frame.isinteger(state[i]) then
-			f:refusetype(pc, "for", "numbers", state[i])
+		if not shared.isinteger(state[i]) then
+			frame:refusetype(pc, "for", "numbers", state[i])
 		end
 	end
 	if state[a + 2].k == 0 then
-		f:refuse(pc, "'for' step is zero")
+		frame:refuse(pc, "'for' step is zero")
 	end
 	local proven = bounded(state, a)
-	f.bounded[pc + ins.bx + 1] = proven
+	frame.bounded[pc + ins.bx + 1] = proven
 	local step = state[a + 2].k
-	local never = proven and counted(f, pc, ins, state, a)
+	local never = proven and counted(frame, pc, ins, state, a)
 	if not never then
 		if not proven then
-			iterated(f, pc, ins, state, a)
+			iterated(frame, pc, ins, state, a)
 		end
 		state[a] = {t = INT}
 		state[a + 1] = {t = INT, k = step}
 		state[a + 2] = {t = INT}
-		f:reach(pc + ins.bx + 2, state)
-		f:reach(pc + 1, state)
+		frame:reach(pc + ins.bx + 2, state)
+		frame:reach(pc + 1, state)
 	end
 	return false
 end
 
 -- a loop the compiler bounds counts its passes down in its first register, and adds the step to i, as
 -- OP_FORLOOP does
-local function countdown(f, pc, ins, state)
-	local a, code = ins.a, f.code
-	f:into(pc, state, a, insn.reg.R1)
-	code:branchi(insn.jump.JEQ, insn.reg.R1, 0, f:labelof(pc + 1))
+local function countdown(frame, pc, ins, state)
+	local a, code = ins.a, frame.code
+	frame:into(pc, state, a, insn.reg.R1)
+	code:branchi(insn.jump.JEQ, insn.reg.R1, 0, frame:labelof(pc + 1))
 	code:alui(insn.alu.ADD, insn.reg.R1, -1)
-	f:setreg(a, insn.reg.R1)
-	f:into(pc, state, a + 2, insn.reg.R2)
-	code:alu(insn.alu.ADD, insn.reg.R2, f:getreg(pc, state, a + 1, insn.reg.R3))
-	f:setreg(a + 2, insn.reg.R2)
-	code:jump(f:labelof(pc + 1 - ins.bx))
+	frame:setreg(a, insn.reg.R1)
+	frame:into(pc, state, a + 2, insn.reg.R2)
+	code:alu(insn.alu.ADD, insn.reg.R2, frame:getreg(pc, state, a + 1, insn.reg.R3))
+	frame:setreg(a + 2, insn.reg.R2)
+	code:jump(frame:labelof(pc + 1 - ins.bx))
 end
 
 -- the iterator counts the passes of any other, and answers NULL past the last, where it is destroyed
 -- and the code after the loop follows. i is the start in the first register plus the step times the
 -- pass the iterator answers: an i each pass carries to the next, once the body has made it precise,
 -- differs from every pass the verifier walked, which then walks them all
-local function iterating(f, pc, ins, state, loop)
-	local a, code, done = ins.a, f.code, f.code:label()
-	f:iterate(frame.iterator.next, loop)
+local function iterating(frame, pc, ins, state, loop)
+	local a, code, done = ins.a, frame.code, frame.code:label()
+	frame:iterate(shared.iterator.next, loop)
 	code:branchi(insn.jump.JEQ, insn.reg.R0, 0, done)
-	if f.unit.maygoto then
-		code:maygoto(f:stop(pc, BUDGET)) -- the time the kernel gives a call's loops, where it times them
+	if frame.unit.maygoto then
+		code:maygoto(frame:stop(pc, BUDGET)) -- the time the kernel gives a call's loops, where it times them
 	end
 	code:load(insn.reg.R1, insn.reg.R0, 0, INTSIZE)
-	code:alu(insn.alu.MUL, insn.reg.R1, f:getreg(pc, state, a + 1, insn.reg.R2))
-	code:alu(insn.alu.ADD, insn.reg.R1, f:getreg(pc, state, a, insn.reg.R2))
-	f:setreg(a + 2, insn.reg.R1)
-	code:jump(f:labelof(pc + 1 - ins.bx))
+	code:alu(insn.alu.MUL, insn.reg.R1, frame:getreg(pc, state, a + 1, insn.reg.R2))
+	code:alu(insn.alu.ADD, insn.reg.R1, frame:getreg(pc, state, a, insn.reg.R2))
+	frame:setreg(a + 2, insn.reg.R1)
+	code:jump(frame:labelof(pc + 1 - ins.bx))
 	code:place(done)
-	f:iterate(frame.iterator.destroy, loop)
+	frame:iterate(shared.iterator.destroy, loop)
 end
 
-function forloop.FORLOOP(f, pc, ins, state)
+function forloop.FORLOOP(frame, pc, ins, state)
 	local a = ins.a
-	if f.bounded[pc] then
-		countdown(f, pc, ins, state)
+	if frame.bounded[pc] then
+		countdown(frame, pc, ins, state)
 	else
-		iterating(f, pc, ins, state, f.loops[#f.loops])
+		iterating(frame, pc, ins, state, frame.loops[#frame.loops])
 	end
 	state[a] = {t = INT}
 	state[a + 2] = {t = INT}
-	f:reach(pc + 1 - ins.bx, state)
-	f:reach(pc + 1, state)
+	frame:reach(pc + 1 - ins.bx, state)
+	frame:reach(pc + 1, state)
 	return false
 end
 

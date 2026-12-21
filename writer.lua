@@ -27,7 +27,7 @@ local TEXT    <const> = ".text"
 local MAPS    <const> = ".maps"
 local KSYMS   <const> = ".ksyms"
 local DATA    <const> = ".data"
-local PLACES  <const> = ".data.luaebpf_errors"
+local PLACES  <const> = ".data." .. emit.ERRORS
 
 local writer = {}
 

@@ -23,6 +23,13 @@ local ET_REL      <const> = 1
 local ELFDATA2LSB <const> = 1
 local ELFDATA2MSB <const> = 2
 local SHN_UNDEF   <const> = 0
+local SYMBOL      <const> = "I4I1I1I2I8I8"         -- Elf64_Sym
+local SECTION     <const> = "I4I4I8I8I8I8I4I4I8I8" -- Elf64_Shdr
+
+-- offset, raised to a multiple of align
+local function aligned(offset, align)
+	return offset + (align - offset % align) % align
+end
 
 local elf = {}
 
@@ -60,7 +67,7 @@ local object = class{}
 function elf.new(bigendian)
 	local order = bigendian and ">" or "<"
 	return object:new{sections = {{name = "", data = ""}}, indexes = {}, nlocals = 1, order = order,
-		symbols = {string.pack(order .. "I4I1I1I2I8I8", 0, 0, 0, 0, 0, 0)}, names = strtab.new()}
+		symbols = {string.pack(order .. SYMBOL, 0, 0, 0, 0, 0, 0)}, names = strtab.new()}
 end
 
 ---
@@ -100,7 +107,7 @@ function object:symbol(symbol)
 		self.nlocals = self.nlocals + 1
 	end
 	local shndx = symbol.section == nil and SHN_UNDEF or self.indexes[symbol.section]
-	table.insert(self.symbols, string.pack(self.order .. "I4I1I1I2I8I8", self:string(symbol.name),
+	table.insert(self.symbols, string.pack(self.order .. SYMBOL, self:string(symbol.name),
 		(symbol.bind << 4) | symbol.type, 0, shndx, symbol.value, symbol.size))
 	return #self.symbols - 1
 end
@@ -125,7 +132,7 @@ local function place(self)
 	for i = 2, #self.sections do
 		local section = self.sections[i]
 		local align = section.align or 1
-		offset = offset + (align - offset % align) % align
+		offset = aligned(offset, align)
 		section.offset = offset
 		offset = offset + #section.data
 	end
@@ -133,12 +140,12 @@ local function place(self)
 end
 
 local function headers(self)
-	local out = {string.pack(self.order .. "I4I4I8I8I8I8I4I4I8I8", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)}
+	local out = {string.pack(self.order .. SECTION, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)}
 	for i = 2, #self.sections do
 		local section = self.sections[i]
 		local link = section.link ~= nil and self.indexes[section.link] or 0
 		local info = type(section.info) == "string" and self.indexes[section.info] or (section.info or 0)
-		table.insert(out, string.pack(self.order .. "I4I4I8I8I8I8I4I4I8I8", self:string(section.name), section.type,
+		table.insert(out, string.pack(self.order .. SECTION, self:string(section.name), section.type,
 			section.flags, 0, section.offset, #section.data, link, info,
 			section.align or 1, section.entsize or 0))
 	end
@@ -157,7 +164,7 @@ function object:pack()
 	self.sections[shstrndx + 1].data = self.names:pack()
 
 	local shoff = place(self)
-	shoff = shoff + (8 - shoff % 8) % 8
+	shoff = aligned(shoff, 8)
 	local data = self.order == ">" and ELFDATA2MSB or ELFDATA2LSB
 	local out = {"\x7fELF", string.pack("=I1I1I1I1I1", 2, data, 1, 0, 0), ("\0"):rep(7),
 		string.pack(self.order .. "I2I2I4I8I8I8I4I2I2I2I2I2I2", ET_REL, EM_BPF, 1, 0, 0, shoff, 0,

@@ -740,7 +740,7 @@ Each refusal reads `lunatik: <file>:<line>: <message>`.
 | the map key field 'proto' 300 does not fit 'I1' | `{proto = 300, ...}` | a value the field's width and sign hold |
 | a map key is given its fields by name | `flow[1] = saddr`, `flow[name] = saddr` | `flow.saddr = saddr` |
 | the map 'flows' is keyed by a struct; its key is a table of its fields | `flows[1]` | `flows[{saddr = saddr, ...}]` |
-| a map key cannot be copied in a compiled function | `local copy = flow`, then `flows[copy]` | `flows[flow]` |
+| a map key cannot be copied in a compiled function | `local copy = flow`, then `flows[copy]`; `flow = {...}`, `flow` a local declared above | `flows[flow]`; `local flow = {...}` |
 | 'a map key' is read from a value the compiler cannot resolve | `flow.saddr`, `flow[1]`, `flow` a map key | the value the field was given |
 | a map key field is a number here | `{saddr = true, ...}` | a number |
 | '..' cannot be applied in a compiled function | `a .. b` | the string in the body |

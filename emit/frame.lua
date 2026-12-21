@@ -598,6 +598,30 @@ function stackframe:truth(pc, state, i)
 	return nil
 end
 
+-- the type a register takes of a value the body computed, by its Lua type: none of a float, which
+-- the kernel's Lua has not
+local holds = {integer = INT, boolean = BOOL, ["nil"] = NIL, table = OTHER, ["function"] = OTHER,
+	string = OTHER}
+
+---
+-- The type a register takes of a value the body computed or a constant of the function: a number,
+-- a boolean and nil their own, a table, a function and a string a compile-time value.
+-- @function luaebpf.emit.frame.typeof
+-- @param value the value
+-- @treturn integer|nil the type's bit, nil for a value no register holds
+function shared.typeof(value)
+	return holds[math.type(value) or type(value)]
+end
+
+---
+-- The word the kernel holds of a number, a boolean or nil: the number, 1 for true, 0 for false and nil.
+-- @function luaebpf.emit.frame.word
+-- @param value the value
+-- @treturn integer
+function shared.word(value)
+	return math.type(value) == "integer" and value or value and 1 or 0
+end
+
 ---
 -- Lua register `i` := a value the file body computed, a constant of the program: only what the kernel
 -- can hold takes a register, and a float, which the body's Lua has and the kernel's does not, is not
@@ -610,21 +634,15 @@ end
 -- @tparam[opt] string name what the source calls it, which a refusal names
 -- @raise `<chunk>:<line>: '<name>' is a <type>, which a compiled function cannot hold`
 function stackframe:resolve(pc, state, i, value, name)
-	local kind = math.type(value) or type(value)
-	if kind == "integer" then
-		self:setimm(i, value)
-		state[i] = {t = INT, k = value, name = name}
-	elseif kind == "boolean" then
-		self:setimm(i, value and 1 or 0)
-		state[i] = {t = BOOL, k = value, name = name}
-	elseif value == nil then
-		self:setimm(i, 0)
-		state[i] = {t = NIL, name = name}
-	elseif kind == "table" or kind == "function" or kind == "string" then
-		state[i] = {t = OTHER, k = value, name = name}
-	else
-		self:refuse(pc, "'%s' is a %s, which a compiled function cannot hold", name or "value", kind)
+	local kind = shared.typeof(value)
+	if kind == nil then
+		self:refuse(pc, "'%s' is a %s, which a compiled function cannot hold", name or "value",
+			math.type(value) or type(value))
 	end
+	if kind ~= OTHER then
+		self:setimm(i, shared.word(value))
+	end
+	state[i] = {t = kind, k = value, name = name}
 end
 
 ---

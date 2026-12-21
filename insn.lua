@@ -231,14 +231,21 @@ function code:kfunc(name)
 	return append(self, {code = JMP | insn.jump.CALL, dst = 0, src = 0, off = 0, imm = -1, kfunc = name})
 end
 
+--- An `ld_imm64` the object relocates against what `name` names, recorded under `kind`, `map` or
+-- `data`, and its second slot, which the relocation leaves zero.
+-- @function luaebpf.insn.code:relocated
+function code:relocated(dst, kind, name)
+	local at = append(self, {code = LD | DW, dst = dst, src = 0, off = 0, imm = 0, [kind] = name})
+	append(self, {code = 0, dst = 0, src = 0, off = 0, imm = 0})
+	return at
+end
+
 --- `dst := the map registered under `name``. The object carries a relocation against the map's
 -- symbol, and libbpf replaces both the source register and the immediate with the map's file
 -- descriptor, as it does for the `ld_imm64` clang emits.
 -- @function luaebpf.insn.code:map
 function code:map(dst, name)
-	local at = append(self, {code = LD | DW, dst = dst, src = 0, off = 0, imm = 0, map = name})
-	append(self, {code = 0, dst = 0, src = 0, off = 0, imm = 0})
-	return at
+	return self:relocated(dst, "map", name)
 end
 
 --- `dst := the address of `bytes``, which the object keeps in its `.data`, where the program may
@@ -247,9 +254,7 @@ end
 -- `ld_imm64` clang emits for a global variable.
 -- @function luaebpf.insn.code:data
 function code:data(dst, bytes)
-	local at = append(self, {code = LD | DW, dst = dst, src = 0, off = 0, imm = 0, data = bytes})
-	append(self, {code = 0, dst = 0, src = 0, off = 0, imm = 0})
-	return at
+	return self:relocated(dst, "data", bytes)
 end
 
 --- Returns from the function, with the value in `R0`.

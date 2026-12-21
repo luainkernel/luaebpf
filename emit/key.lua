@@ -144,8 +144,6 @@ local function item(field)
 	return (field.signed and "i" or "I") .. field.size
 end
 
--- one field out of its word, held to its width and sign where pack would raise, in its byte order, at
--- its offset in the key
 local function packfield(frame, pc, at, field, held, word)
 	frame.code:load(insn.reg.R1, insn.reg.FP, word)
 	if held == true then

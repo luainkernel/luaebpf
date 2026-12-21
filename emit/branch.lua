@@ -184,15 +184,10 @@ end
 function branch.TESTSET(frame, pc, ins, state)
 	local known = frame:truth(pc, state, ins.b)
 	if known ~= nil then
-		if known ~= ins.k then
-			frame:reach(pc + 2, state)
-			return false
+		if known == ins.k then
+			loads.moveslot(frame, state, ins.a, ins.b)
 		end
-		loads.moveslot(frame, state, ins.a, ins.b)
-		local target = frame:jumptarget(pc + 1)
-		frame.code:jump(frame:labelof(target))
-		frame:reach(target, state)
-		return false
+		return settled(frame, pc, state, known == ins.k)
 	end
 	local skip = frame.code:label()
 	frame:into(pc, state, ins.b, insn.reg.R1)

@@ -4,13 +4,15 @@
 --
 
 ---
--- The maps a program file declares: a read, a write and a delete through the kernel's helpers, the
--- test that narrows a lookup, and the value or the struct fields the lookup found.
+-- The maps a program file declares: a read, a write and a delete through the kernel's helpers, under a
+-- key of one integer or a `struct` key `luaebpf.emit.key` packs, the test that narrows a lookup, and the
+-- value or the struct fields the lookup found.
 -- @module luaebpf.emit.map
 
 local insn   = require("luaebpf.insn")
 local maps   = require("luaebpf.maps")
 local shared = require("luaebpf.emit.frame")
+local mapkey = require("luaebpf.emit.key")
 
 -- what each opcode that reads a value does, of a map the body declared and of a struct map value,
 -- declared in place below
@@ -62,23 +64,49 @@ local function mapslot(frame, at, src, size)
 	frame.code:store(insn.reg.FP, at, src, size)
 end
 
--- the map in R1 and the key's address in R2, where every map helper wants them. Lua registers
--- live in R6-R9 and the frame, so the call clobbers nothing live.
-local function maphelper(frame, map)
+-- the map in R1 and the address of its key, at `at` in the frame, in R2, where every map helper wants
+-- them. Lua registers live in R6-R9 and the frame, so the call clobbers nothing live.
+local function maphelper(frame, map, at)
 	frame.code:map(insn.reg.R1, map.name)
-	frame:address(insn.reg.R2, KEY)
+	frame:address(insn.reg.R2, at)
 end
 
-local function maplookup(frame, ins, state, map, key)
-	mapslot(frame, KEY, key, map.key.size)
-	maphelper(frame, map)
+-- bpf.map packs a struct key from a table of the struct's fields, which no other value is
+local function untabled(frame, pc, map)
+	frame:refuse(pc, "the map '%s' is keyed by a struct; its key is a table of its fields", map.name)
+end
+
+-- the address of the key in Lua register `register` a map's helper reads: a number held to the map's
+-- spec in the word the frame reserves for a key, or a struct key, packed below the frame
+local function keyed(frame, pc, state, register, map)
+	local spec = map.key
+	if spec.fields == nil then
+		mapslot(frame, KEY, packed(frame, pc, state, register, spec, "map key", insn.reg.R3), spec.size)
+		return KEY
+	end
+	local built = state[register]
+	if not mapkey.is(built) then
+		untabled(frame, pc, map)
+	end
+	return built:pack(frame, pc, register, spec)
+end
+
+-- the address of a key the instruction carries, an integer, held to the map's spec
+local function constkey(frame, pc, map, index)
+	if map.key.fields ~= nil then
+		untabled(frame, pc, map)
+	end
+	frame:packable(pc, map.key.format, index, "map key")
+	frame.code:set(insn.reg.R3, index)
+	mapslot(frame, KEY, insn.reg.R3, map.key.size)
+	return KEY
+end
+
+local function maplookup(frame, ins, state, map, at)
+	maphelper(frame, map, at)
 	frame.code:helper(LOOKUP)
 	frame:setreg(ins.a, insn.reg.R0)
 	state[ins.a] = {t = MAYBE, map = map, name = map.name}
-end
-
-local function mapread(frame, pc, ins, state, map)
-	maplookup(frame, ins, state, map, packed(frame, pc, state, ins.c, map.key, "map key", insn.reg.R3))
 end
 
 -- the value a store writes, held to the map's spec, or nil for the assignment that deletes the entry
@@ -102,16 +130,15 @@ local function stored(frame, pc, ins, state, map)
 	return packed(frame, pc, state, ins.c, map.value, "map value", insn.reg.R4)
 end
 
-local function mapstore(frame, pc, ins, state, map, key)
+local function mapstore(frame, pc, ins, state, map, at)
 	local code = frame.code
 	if map.value.fields ~= nil then
 		frame:refuse(pc, READONLY)
 	end
 	local value = stored(frame, pc, ins, state, map)
-	mapslot(frame, KEY, key, map.key.size)
 	if value == nil then
 		local absent = code:label()
-		maphelper(frame, map)
+		maphelper(frame, map, at)
 		code:helper(DELETE)
 		-- the kernel's bpf.map raises on any delete the map refuses but an absent key's (luabpf_map_checkret)
 		code:branchi(insn.jump.JEQ, insn.reg.R0, ENOENT, absent)
@@ -120,7 +147,7 @@ local function mapstore(frame, pc, ins, state, map, key)
 		return
 	end
 	mapslot(frame, VALUE, value, map.value.size)
-	maphelper(frame, map)
+	maphelper(frame, map, at)
 	frame:address(insn.reg.R3, VALUE)
 	code:set(insn.reg.R4, ANY)
 	code:helper(UPDATE)
@@ -169,33 +196,33 @@ local function isrecord(value)
 end
 shared.kind(MAYBE, isrecord, recordreads)
 
--- a map holds what its spec packs, a number, so a name is no key of one
-local function keynumber(frame, pc)
+-- a map holds what its spec packs, a number or a struct, so a name is no key of one
+local function keynumber(frame, pc, _, _, container)
+	if container.k.key.fields ~= nil then
+		untabled(frame, pc, container.k)
+	end
 	mapnumber(frame, pc, "map key")
 end
 mapreads.GETTABUP, mapreads.SETTABUP, mapreads.GETFIELD, mapreads.SETFIELD = keynumber, keynumber, keynumber, keynumber
 
 function mapreads.GETI(frame, pc, ins, state, container)
 	local target = container.k
-	frame:packable(pc, target.key.format, ins.c, "map key")
-	frame.code:set(insn.reg.R3, ins.c)
-	maplookup(frame, ins, state, target, insn.reg.R3)
+	maplookup(frame, ins, state, target, constkey(frame, pc, target, ins.c))
 end
 
 function mapreads.GETTABLE(frame, pc, ins, state, container)
-	mapread(frame, pc, ins, state, container.k)
+	local target = container.k
+	maplookup(frame, ins, state, target, keyed(frame, pc, state, ins.c, target))
 end
 
 function mapreads.SETI(frame, pc, ins, state, container)
 	local target = container.k
-	frame:packable(pc, target.key.format, ins.b, "map key")
-	frame.code:set(insn.reg.R3, ins.b)
-	mapstore(frame, pc, ins, state, target, insn.reg.R3)
+	mapstore(frame, pc, ins, state, target, constkey(frame, pc, target, ins.b))
 end
 
 function mapreads.SETTABLE(frame, pc, ins, state, container)
 	local target = container.k
-	mapstore(frame, pc, ins, state, target, packed(frame, pc, state, ins.b, target.key, "map key", insn.reg.R3))
+	mapstore(frame, pc, ins, state, target, keyed(frame, pc, state, ins.b, target))
 end
 
 -- a table the body declared as a map

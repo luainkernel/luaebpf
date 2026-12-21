@@ -33,6 +33,7 @@ local arithmetic = require("luaebpf.emit.arithmetic")
 local branch     = require("luaebpf.emit.branch")
 local forloop    = require("luaebpf.emit.forloop")
 local call       = require("luaebpf.emit.call")
+local key        = require("luaebpf.emit.key")
 
 local ROUNDS   <const> = 16
 local NAMELEN  <const> = 15  -- BPF_OBJ_NAME_LEN - 1
@@ -93,7 +94,6 @@ emit.counts = shared.counts
 
 local refusals = {
 	SETUPVAL = "an upvalue cannot be assigned in a compiled function",
-	NEWTABLE = "a table constructor cannot run in the kernel; build it in the file body",
 	SETLIST = "a table constructor cannot run in the kernel; build it in the file body",
 	CONCAT = "'..' cannot be applied in a compiled function",
 	CLOSE = "a to-be-closed variable cannot be compiled",
@@ -112,7 +112,7 @@ local refusals = {
 
 local handlers = {}
 for name, op in pairs(proto.opcodes) do
-	handlers[op] = loads[name] or arithmetic[name] or branch[name] or forloop[name] or call[name]
+	handlers[op] = loads[name] or arithmetic[name] or branch[name] or forloop[name] or call[name] or key[name]
 end
 
 local function walk(frame)

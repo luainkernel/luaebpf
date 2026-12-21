@@ -297,13 +297,16 @@ where it names none; "refused" means
 | [`skb:priority(v)`](09-luaebpf-by-example.md#the-context) | `v`, stored as the packet's priority | `v` is outside 0 to `U32_MAX` | a known `v` is outside it |
 | [`m[k]`](09-luaebpf-by-example.md#maps) | the value, or nil | `k` does not fit the key's spec | a known `k` does not fit it; the value is used before `if v then` tests it |
 | [`m[k] = v`, `m[k] = nil`](09-luaebpf-by-example.md#maps) | the entry inserted or replaced, or deleted | the map refuses; `k` or `v` does not fit its spec | a known `k` or `v` does not fit it |
+| [`m[{saddr = saddr, dport = dport}]`, `m` keyed by a `struct`](09-luaebpf-by-example.md#a-struct-key) | the key `codec:pack` writes for the same fields, as `m[k]` takes it | a field does not fit its width and sign | a field is missing or the codec lacks it; a known field does not fit; the key is an integer |
+| [`local flow = {proto = proto}`, then `flow.dport = dport`](09-luaebpf-by-example.md#a-struct-key) | a key of a map keyed by a `struct`, its fields given by name | never | a field is given by index or a computed name, or is not a number; `flow` is used other than as a map's key or copied into another local |
 | [`v.field`, `v` a struct value](09-luaebpf-by-example.md#maps) | the field, or the bitfield taken out of its load | never | the field does not exist; a write |
 | [`return v`, the verdict](09-luaebpf-by-example.md#the-verdict) | `v`, an action of the program's type | `v` is no action of it | `v` may be nil or a boolean; a known `v` is no action |
 
-Besides what the table refuses, these are refused: a table constructor, `..`, a closure, an
-assignment to an upvalue or a global, a write to a table that is not a map, a generic `for`,
-`while`, `repeat`, a vararg function and a to-be-closed variable. So is a function with a jump
-that spans more instructions than a jump's offset holds, at the line the function is defined at.
+Besides what the table refuses, these are refused: a table constructor but as the key of a map
+keyed by a `struct`, `..`, a closure, an assignment to an upvalue or a global, a write to a table
+that is not a map, a generic `for`, `while`, `repeat`, a vararg function and a to-be-closed variable.
+So is a function with a jump that spans more instructions than a jump's offset holds, at the line the
+function is defined at.
 The offset is the `off` of `struct bpf_insn`, an `s16` on every architecture
 ([the instruction set](https://www.kernel.org/doc/html/latest/bpf/standardization/instruction-set.html)),
 so a jump reaches `S16_MAX` instructions ahead, the bound the compiler reads from `linux.limits`. A
@@ -379,12 +382,14 @@ unaligned access"; a TC read is not, since it copies its bytes before it reads t
 The body declares a map with `bpf.map`: `map.hash(name, spec)`, `map.array(name, spec)`,
 `map.lru_hash(name, spec)`, `map.percpu_hash(name, spec)` or `map.percpu_array(name, spec)`. The
 spec is `{key = ..., value = ..., entries = ...}`: the key is a `string.pack` format of one integer,
-four bytes wide in an array, the value one of those or a `struct` codec, both in the kernel's byte
-order but for a field the codec's layout marks `bigendian`, and `entries` the map's capacity.
-`lunatik run` creates the map and pins it at `/sys/fs/bpf/lunatik/<script>/<name>`, where a kernel script opens
+four bytes wide in an array, or, in a hash, an LRU hash or a per-CPU hash, a `struct` codec, the
+value one of those or a `struct` codec, each in the kernel's byte order but for a field the codec's
+layout marks `bigendian`, and `entries` the map's capacity. `lunatik run` creates the map and pins
+it at `/sys/fs/bpf/lunatik/<script>/<name>`, where a kernel script opens
 it with the constructor of the same name of the kernel's `bpf.map`, which takes the path and the
-two specs: `map.hash(path, "I4", "I8")`. A map takes any name but `luaebpf_errors`, which the
-compiler gives the map it counts the errors in
+two specs: `map.hash(path, "I4", "I8")`, or `map.hash(path, tuple, "I8")` for a map keyed by the
+codec `tuple`, which that script keys by a table of the codec's fields, as a compiled function does.
+A map takes any name but `luaebpf_errors`, which the compiler gives the map it counts the errors in
 ([When a program cannot be compiled or computed](#when-a-program-cannot-be-compiled-or-computed)).
 
 In a compiled function a map reads as a table.
@@ -397,12 +402,65 @@ In a compiled function a map reads as a table.
 * A key or a value its spec cannot pack stops the program, and so does an update or a delete the
   map refuses: an update of a full hash map, an index past an array's entries, a delete from an
   array. One the compiler knows is refused: "the map key -1 does not fit 'I4'".
+* A map keyed by a `struct` codec takes as its key a table the function builds, giving each field
+  of the codec's layout by name, in the constructor or by assignment, a number each. Its bytes are
+  those `codec:pack` writes for the same values: each field at its offset, which need not be aligned
+  to its width, in the kernel's byte order, most significant byte first where the layout marks it
+  `bigendian`, and zero between the fields and over the layout's bitfields, which `codec:pack` does
+  not pack. Each field is 1, 2, 4 or 8 bytes wide.
 * A `struct` value is read-only and read by field name, `v.ttl`, as its codec decodes it: a field
   the layout marks `bigendian`, as `bpf.vmlinux.layout` marks a `__be16`, reads most
   significant byte first, so `v.tot_len` of an IPv4 header whose total length is 28 is 28, and a
   bitfield the layout lists, `v.ihl`, is taken out of the load that covers it, as the codec's view
   takes it. A field wider than a byte, or a bitfield whose load is, is refused on a kernel without
   efficient unaligned access, as a packet read is.
+
+This program keeps a count per TCP flow:
+
+```Lua
+local map     = require("bpf.map")
+local struct  = require("struct")
+local vmlinux = require("bpf.vmlinux")
+local xdp     = require("bpf.xdp")
+local action  = require("linux.xdp").action
+local eth     = require("linux.eth")
+
+local IHL   <const> = 4  -- bytes in a unit of ihl
+local SADDR <const> = 26 -- the IPv4 addresses, past the Ethernet header
+local DADDR <const> = 30
+
+local iphdr  = struct(vmlinux.layout("iphdr"))
+local tcphdr = struct(vmlinux.layout("tcphdr"))
+local tuple  = struct{size = 16, fields = {
+	{name = "saddr", offset = 0, size = 4, signed = false},
+	{name = "daddr", offset = 4, size = 4, signed = false},
+	{name = "sport", offset = 8, size = 2, signed = false, bigendian = true},
+	{name = "dport", offset = 10, size = 2, signed = false, bigendian = true},
+	{name = "proto", offset = 12, size = 1, signed = false},
+}}
+
+local flows = map.lru_hash("flows", {key = tuple, value = "I8", entries = 65536})
+
+return xdp.program(function(ctx)
+	local packet = ctx:packet()
+	local ip = iphdr:view(packet, eth.HLEN)
+	local tcp = tcphdr:view(packet, eth.HLEN + ip.ihl * IHL)
+	local flow = {saddr = packet:getuint32(SADDR), daddr = packet:getuint32(DADDR), proto = ip.protocol}
+	flow.sport = tcp.source
+	flow.dport = tcp.dest
+	flows[flow] = (flows[flow] or 0) + 1
+	return action.PASS
+end, {default = action.PASS})
+```
+
+A kernel script reads the same entries through `map.lru_hash(path, tuple, "I8")`, keyed by a table
+of the same fields, and a program on the host writes one with the bytes `tuple:pack` gives. A field
+the program computes outside its width and sign stops the program with `string.pack`'s "unsigned
+overflow" or "integer overflow". The table is a key and nothing else: it is given every field of
+the layout on every path to its use, by name, it is used where its constructor built it and not
+through a copy, and any other use is refused, each at its line with a message of
+[Messages](#messages). Each field it is given takes a word of the function's stack, and the key's
+bytes take its size below them while the map's helper reads them.
 
 A per-CPU map, `percpu_hash` or `percpu_array`, holds a value for each CPU under one key, and a
 compiled function reaches the value of the CPU it runs on alone:
@@ -686,7 +744,17 @@ Each refusal reads `lunatik: <file>:<line>: <message>`.
 | a call with a variable number of values cannot be compiled | `f(g(x))`, `f(p:getbyte(1))` | `local b = g(x)`, then `f(b)` |
 | 'ports' is indexed by a value the compiler cannot resolve | `ports[i]`, `i` read from the packet or a loop | a map, or one comparison per value |
 | '#' cannot be applied in a compiled function | `#ports`, a table of the body | `local N <const> = #ports` in the body |
-| a table constructor cannot run in the kernel; build it in the file body | `{}` in the function | the table in the body |
+| a table constructor cannot run in the kernel; build it in the file body | `{1, 2}` in the function | the table in the body |
+| a map key spec packs one value or is a struct codec | `map.hash("flows", {key = "I4I4", ...})` | a `struct` codec |
+| an array map is keyed by an integer, not a struct codec | `map.array("hits", {key = tuple, ...})` | `map.hash` |
+| a map key has no field 'sprot' | `flows[{sprot = sport, ...}]` | the names of the codec's layout |
+| the map key lacks field 'dport' | `flows[flow]`, `flow.dport` given on one path only | the field on every path |
+| the map key field 'proto' 300 does not fit 'I1' | `{proto = 300, ...}` | a value the field's width and sign hold |
+| a map key is given its fields by name | `flow[1] = saddr`, `flow[name] = saddr` | `flow.saddr = saddr` |
+| the map 'flows' is keyed by a struct; its key is a table of its fields | `flows[1]` | `flows[{saddr = saddr, ...}]` |
+| a map key cannot be copied in a compiled function | `local copy = flow`, then `flows[copy]`; `flow = {...}`, `flow` a local declared above | `flows[flow]`; `local flow = {...}` |
+| 'a map key' is read from a value the compiler cannot resolve | `flow.saddr`, `flow[1]`, `flow` a map key | the value the field was given |
+| a map key field is a number here | `{saddr = true, ...}` | a number |
 | '..' cannot be applied in a compiled function | `a .. b` | the string in the body |
 | 'print' is not a Lua function this program file declares | `print`, `pcall`, `math.floor`, `ipairs` in a generic `for` | a Lua function of the file |
 | global 'limit' is not a compile-time value | a global the body never set | set it in the body |

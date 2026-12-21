@@ -18,7 +18,6 @@ local BOOL  <const> = shared.BOOL
 local INT   <const> = shared.INT
 local MAYBE <const> = map.MAYBE
 local NIL   <const> = shared.NIL
-local OTHER <const> = shared.OTHER
 
 local branch = {}
 
@@ -51,21 +50,6 @@ end
 -- whether the compiler holds the value itself, rather than the register
 local function held(value)
 	return value ~= nil and (value.k ~= nil or value.t == NIL)
-end
-
--- the type mask of a bytecode constant
-local function typeof(value)
-	local kind = type(value)
-	if kind == "number" then
-		return INT
-	end
-	if kind == "boolean" then
-		return BOOL
-	end
-	if value == nil then
-		return NIL
-	end
-	return OTHER
 end
 
 local function undecidable(frame, pc, a, b)
@@ -133,7 +117,7 @@ for _, relation in ipairs({"EQ", "LT", "LE"}) do
 end
 
 local function compareconst(frame, pc, ins, state, relation, value)
-	local a, b = state[ins.a], {t = typeof(value), k = value}
+	local a, b = state[ins.a], {t = shared.typeof(value), k = value}
 	if relation == "EQ" and b.t == NIL and runtime.answers(a) then
 		return runtime.test(frame, pc, ins, state, not ins.k)
 	end
@@ -141,12 +125,8 @@ local function compareconst(frame, pc, ins, state, relation, value)
 	if answer ~= nil then
 		return settled(frame, pc, state, answer == ins.k)
 	end
-	local operand = value
-	if b.t == BOOL then -- the register carries the 1 or 0 'resolve' stored for it
-		operand = value and 1 or 0
-	end
 	frame:into(pc, state, ins.a, insn.reg.R1)
-	frame.code:set(insn.reg.R2, operand)
+	frame.code:set(insn.reg.R2, shared.word(value)) -- the word 'resolve' stores for it
 	return testjump(frame, pc, state, relations[relation][ins.k], insn.reg.R1, insn.reg.R2)
 end
 

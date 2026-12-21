@@ -16,10 +16,8 @@ local shared = require("luaebpf.emit.frame")
 -- declared in place below
 local mapreads, recordreads = {}, {}
 
-local BYTE   <const> = shared.BYTE
 local KEY    <const> = shared.KEY
 local MAYBE  <const> = shared.type("map value", "proxy", "untested") -- a map value the program has not tested yet
-local NBITS  <const> = shared.NBITS
 local NIL    <const> = shared.NIL
 -- a struct map value, read a field at a time
 local RECORD <const> = shared.type("struct map value", "proxy", recordreads)
@@ -38,34 +36,11 @@ local map = {MAYBE = MAYBE}
 
 -- a map holds what its spec packs, and a compiled function has only numbers to pack
 local function mapnumber(frame, pc, what)
-	frame:refuse(pc, "a map %s is a number here", what)
-end
-
--- the kernel's bpf.map packs a key and a value with string.pack, which raises on one outside
--- its spec
-local function packable(frame, pc, spec, what, value)
-	if not pcall(string.pack, spec.format, value) then
-		frame:refuse(pc, "the map %s %d does not fit '%s'", what, value, spec.format)
-	end
-end
-
--- a spec narrower than a word holds the values its signedness reaches, and one the program
--- computes outside them stops the program where string.pack would raise
-local function fits(frame, pc, src, spec)
-	if spec.size * BYTE == NBITS then
-		return
-	end
-	if not spec.signed then
-		return frame:fitsunsigned(pc, src, spec.size, "unsigned overflow")
-	end
-	local code = frame.code
-	code:alu(insn.alu.MOV, insn.reg.R5, src)
-	frame:extend(insn.reg.R5, spec.size)
-	code:branch(insn.jump.JNE, insn.reg.R5, src, frame:stop(pc, "integer overflow"))
+	frame:refuse(pc, "a %s is a number here", what)
 end
 
 -- the register a key or a value is in, held to its spec: at compile time when the compiler
--- holds it
+-- holds it, as the kernel's bpf.map packs it with string.pack
 local function packed(frame, pc, state, i, spec, what, scratch)
 	local value = state[i]
 	if not shared.isinteger(value) then
@@ -73,9 +48,9 @@ local function packed(frame, pc, state, i, spec, what, scratch)
 	end
 	local src = frame:getreg(pc, state, i, scratch)
 	if value.k ~= nil then
-		packable(frame, pc, spec, what, value.k)
+		frame:packable(pc, spec.format, value.k, what)
 	else
-		fits(frame, pc, src, spec)
+		frame:fits(pc, src, spec)
 	end
 	return src
 end
@@ -103,7 +78,7 @@ local function maplookup(frame, ins, state, map, key)
 end
 
 local function mapread(frame, pc, ins, state, map)
-	maplookup(frame, ins, state, map, packed(frame, pc, state, ins.c, map.key, "key", insn.reg.R3))
+	maplookup(frame, ins, state, map, packed(frame, pc, state, ins.c, map.key, "map key", insn.reg.R3))
 end
 
 -- the value a store writes, held to the map's spec, or nil for the assignment that deletes the entry
@@ -114,9 +89,9 @@ local function stored(frame, pc, ins, state, map)
 			return nil
 		end
 		if math.type(held) ~= "integer" then
-			mapnumber(frame, pc, "value")
+			mapnumber(frame, pc, "map value")
 		end
-		packable(frame, pc, map.value, "value", held)
+		frame:packable(pc, map.value.format, held, "map value")
 		frame.code:set(insn.reg.R4, held)
 		return insn.reg.R4
 	end
@@ -124,7 +99,7 @@ local function stored(frame, pc, ins, state, map)
 	if held ~= nil and held.t == NIL then
 		return nil
 	end
-	return packed(frame, pc, state, ins.c, map.value, "value", insn.reg.R4)
+	return packed(frame, pc, state, ins.c, map.value, "map value", insn.reg.R4)
 end
 
 local function mapstore(frame, pc, ins, state, map, key)
@@ -196,13 +171,13 @@ shared.kind(MAYBE, isrecord, recordreads)
 
 -- a map holds what its spec packs, a number, so a name is no key of one
 local function keynumber(frame, pc)
-	mapnumber(frame, pc, "key")
+	mapnumber(frame, pc, "map key")
 end
 mapreads.GETTABUP, mapreads.SETTABUP, mapreads.GETFIELD, mapreads.SETFIELD = keynumber, keynumber, keynumber, keynumber
 
 function mapreads.GETI(frame, pc, ins, state, container)
 	local target = container.k
-	packable(frame, pc, target.key, "key", ins.c)
+	frame:packable(pc, target.key.format, ins.c, "map key")
 	frame.code:set(insn.reg.R3, ins.c)
 	maplookup(frame, ins, state, target, insn.reg.R3)
 end
@@ -213,14 +188,14 @@ end
 
 function mapreads.SETI(frame, pc, ins, state, container)
 	local target = container.k
-	packable(frame, pc, target.key, "key", ins.b)
+	frame:packable(pc, target.key.format, ins.b, "map key")
 	frame.code:set(insn.reg.R3, ins.b)
 	mapstore(frame, pc, ins, state, target, insn.reg.R3)
 end
 
 function mapreads.SETTABLE(frame, pc, ins, state, container)
 	local target = container.k
-	mapstore(frame, pc, ins, state, target, packed(frame, pc, state, ins.b, target.key, "key", insn.reg.R3))
+	mapstore(frame, pc, ins, state, target, packed(frame, pc, state, ins.b, target.key, "map key", insn.reg.R3))
 end
 
 -- a table the body declared as a map

@@ -1260,7 +1260,8 @@ compiler&rsquo;s release names, or of a later one.</p>
 </code></pre>
 
 <p>A program file, <code>&lt;name&gt;.bpf.lua</code>, may declare several programs. Each is named by the <code>name</code> its
-constructor takes, or after the file, and <code>lunatik run --dev</code> attaches every one of them, as
+constructor takes, or after the file, and <code>lunatik run --dev</code> attaches every one of them, the TC
+programs of a hook one after the other on its tcx chain in the order the file declares them, as
 <a href="https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#compiled-programs">Compiled programs</a> describes.</p>
 
 <p><code>lunatik bpf</code> compiles for the kernel <code>lunatik.config</code> names, which <code>make</code> writes from the kernel
@@ -1298,7 +1299,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-21 01:40:07</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-21 03:07:10</span>
 </div>
 </footer>
 </body>

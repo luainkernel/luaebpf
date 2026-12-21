@@ -88,17 +88,17 @@ local function shiftl(frame)
 end
 
 -- every binary operator over R1 and R2, leaving the result in R1
-local binops = {}
+local binops = {IDIV = floordiv, MOD = floormod, SHL = shiftl}
 
-function binops.ADD(frame) frame.code:alu(insn.alu.ADD, insn.reg.R1, insn.reg.R2) end
-function binops.SUB(frame) frame.code:alu(insn.alu.SUB, insn.reg.R1, insn.reg.R2) end
-function binops.MUL(frame) frame.code:alu(insn.alu.MUL, insn.reg.R1, insn.reg.R2) end
-function binops.BAND(frame) frame.code:alu(insn.alu.AND, insn.reg.R1, insn.reg.R2) end
-function binops.BOR(frame) frame.code:alu(insn.alu.OR, insn.reg.R1, insn.reg.R2) end
-function binops.BXOR(frame) frame.code:alu(insn.alu.XOR, insn.reg.R1, insn.reg.R2) end
-function binops.IDIV(frame, pc) floordiv(frame, pc) end
-function binops.MOD(frame, pc) floormod(frame, pc) end
-function binops.SHL(frame) shiftl(frame) end
+-- the operators one ALU instruction computes as Lua does, by the name of the opcode
+local alus = {ADD = insn.alu.ADD, SUB = insn.alu.SUB, MUL = insn.alu.MUL, BAND = insn.alu.AND,
+	BOR = insn.alu.OR, BXOR = insn.alu.XOR}
+
+for op, alu in pairs(alus) do
+	binops[op] = function(frame)
+		frame.code:alu(alu, insn.reg.R1, insn.reg.R2)
+	end
+end
 
 function binops.SHR(frame)
 	frame.code:neg(insn.reg.R2)
@@ -144,47 +144,18 @@ local function numeric(frame, pc, value)
 	return value
 end
 
-function arithmetic.ADD(frame, pc, ins, state) register(frame, pc, ins, state, "ADD") end
-function arithmetic.SUB(frame, pc, ins, state) register(frame, pc, ins, state, "SUB") end
-function arithmetic.MUL(frame, pc, ins, state) register(frame, pc, ins, state, "MUL") end
-function arithmetic.MOD(frame, pc, ins, state) register(frame, pc, ins, state, "MOD") end
-function arithmetic.IDIV(frame, pc, ins, state) register(frame, pc, ins, state, "IDIV") end
-function arithmetic.BAND(frame, pc, ins, state) register(frame, pc, ins, state, "BAND") end
-function arithmetic.BOR(frame, pc, ins, state) register(frame, pc, ins, state, "BOR") end
-function arithmetic.BXOR(frame, pc, ins, state) register(frame, pc, ins, state, "BXOR") end
-function arithmetic.SHL(frame, pc, ins, state) register(frame, pc, ins, state, "SHL") end
-function arithmetic.SHR(frame, pc, ins, state) register(frame, pc, ins, state, "SHR") end
-
-function arithmetic.ADDK(frame, pc, ins, state)
-	immediate(frame, pc, ins, state, "ADD", numeric(frame, pc, frame:constant(pc, ins.c)))
+-- R[A] := R[B] op R[C], the opcode named for its operator
+for op in pairs(binops) do
+	arithmetic[op] = function(frame, pc, ins, state)
+		register(frame, pc, ins, state, op)
+	end
 end
 
-function arithmetic.SUBK(frame, pc, ins, state)
-	immediate(frame, pc, ins, state, "SUB", numeric(frame, pc, frame:constant(pc, ins.c)))
-end
-
-function arithmetic.MULK(frame, pc, ins, state)
-	immediate(frame, pc, ins, state, "MUL", numeric(frame, pc, frame:constant(pc, ins.c)))
-end
-
-function arithmetic.MODK(frame, pc, ins, state)
-	immediate(frame, pc, ins, state, "MOD", numeric(frame, pc, frame:constant(pc, ins.c)))
-end
-
-function arithmetic.IDIVK(frame, pc, ins, state)
-	immediate(frame, pc, ins, state, "IDIV", numeric(frame, pc, frame:constant(pc, ins.c)))
-end
-
-function arithmetic.BANDK(frame, pc, ins, state)
-	immediate(frame, pc, ins, state, "BAND", numeric(frame, pc, frame:constant(pc, ins.c)))
-end
-
-function arithmetic.BORK(frame, pc, ins, state)
-	immediate(frame, pc, ins, state, "BOR", numeric(frame, pc, frame:constant(pc, ins.c)))
-end
-
-function arithmetic.BXORK(frame, pc, ins, state)
-	immediate(frame, pc, ins, state, "BXOR", numeric(frame, pc, frame:constant(pc, ins.c)))
+-- R[A] := R[B] op K[C], the opcode named for its operator and K, which Lua has of all but the shifts
+for _, op in ipairs({"ADD", "SUB", "MUL", "MOD", "IDIV", "BAND", "BOR", "BXOR"}) do
+	arithmetic[op .. "K"] = function(frame, pc, ins, state)
+		immediate(frame, pc, ins, state, op, numeric(frame, pc, frame:constant(pc, ins.c)))
+	end
 end
 
 function arithmetic.ADDI(frame, pc, ins, state)

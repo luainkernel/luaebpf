@@ -48,15 +48,6 @@ local function testjump(frame, pc, state, op, dst, src)
 	return false
 end
 
-local function ordered(frame, pc, relation, a, b)
-	if relation == "EQ" then
-		return
-	end
-	if not shared.isinteger(a) or not shared.isinteger(b) then
-		frame:refuse(pc, "attempt to compare a %s with a %s", shared.typename(a), shared.typename(b))
-	end
-end
-
 -- whether the compiler holds the value itself, rather than the register
 local function held(value)
 	return value ~= nil and (value.k ~= nil or value.t == NIL)
@@ -112,14 +103,22 @@ local function equality(frame, pc, a, b)
 	undecidable(frame, pc, a, b)
 end
 
+-- the answer the types pin a comparison to, nil where the registers carry it: an order compares
+-- numbers alone, and '==' any two values
+local function decided(frame, pc, relation, left, right)
+	if relation == "EQ" then
+		return equality(frame, pc, left, right)
+	end
+	if not shared.isinteger(left) or not shared.isinteger(right) then
+		frame:refuse(pc, "attempt to compare a %s with a %s", shared.typename(left), shared.typename(right))
+	end
+end
+
 local function compare(frame, pc, ins, state, relation, b)
 	local a = state[ins.a]
-	ordered(frame, pc, relation, a, b)
-	if relation == "EQ" then
-		local answer = equality(frame, pc, a, b)
-		if answer ~= nil then
-			return settled(frame, pc, state, answer == ins.k)
-		end
+	local answer = decided(frame, pc, relation, a, b)
+	if answer ~= nil then
+		return settled(frame, pc, state, answer == ins.k)
 	end
 	frame:into(pc, state, ins.a, insn.reg.R1)
 	return testjump(frame, pc, state, relations[relation][ins.k], insn.reg.R1,
@@ -135,12 +134,9 @@ local function compareconst(frame, pc, ins, state, relation, value)
 	if relation == "EQ" and b.t == NIL and runtime.answers(a) then
 		return runtime.test(frame, pc, ins, state, not ins.k)
 	end
-	ordered(frame, pc, relation, a, b)
-	if relation == "EQ" then
-		local answer = equality(frame, pc, a, b)
-		if answer ~= nil then
-			return settled(frame, pc, state, answer == ins.k)
-		end
+	local answer = decided(frame, pc, relation, a, b)
+	if answer ~= nil then
+		return settled(frame, pc, state, answer == ins.k)
 	end
 	local operand = value
 	if b.t == BOOL then -- the register carries the 1 or 0 'resolve' stored for it

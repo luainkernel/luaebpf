@@ -89,3 +89,8 @@ of the mount and none of its files.
 
 A release is a tag of this repository, `v0.1` the first, and names the Lunatik release or commit it
 needs. Lunatik carries it at the commit its mount pins, gathered per Lunatik release.
+
+## Deciding what to change
+
+A need of luaebpf is read in its consumers: the `examples/` of Lunatik and the clones
+`LUNATIK_CONSUMERS` lists.

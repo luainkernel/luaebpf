@@ -115,9 +115,9 @@ for name, op in pairs(proto.opcodes) do
 	handlers[op] = loads[name] or arithmetic[name] or branch[name] or forloop[name] or call[name] or key[name]
 end
 
-local function walk(frame)
-	local code = insn.new()
-	frame.code = code
+-- a fresh code buffer, a label per instruction and the bookkeeping of the walk's earlier pass gone
+local function reset(frame)
+	frame.code = insn.new()
 	frame.labels = {}
 	frame.aborted = nil
 	frame.sites = {}
@@ -125,53 +125,78 @@ local function walk(frame)
 	frame.routes = {}
 	frame.rettype = 0
 	for pc = 1, #frame.proto.code do
-		frame.labels[pc] = code:label()
+		frame.labels[pc] = frame.code:label()
 	end
+end
+
+-- the entry state of the first instruction, and the registers the function takes its parameters in
+local function prologue(frame)
 	local start = frame.entry[1] or {}
 	frame.entry[1] = start
-	code:source(frame.proto.linedefined)
+	frame.code:source(frame.proto.linedefined)
 	if not frame.isprogram then
-		code:store(insn.reg.FP, CALLER, insn.reg.R1 + #frame.params)
+		frame.code:store(insn.reg.FP, CALLER, insn.reg.R1 + #frame.params)
 	end
 	for i = 0, frame.proto.numparams - 1 do
 		frame:setreg(i, insn.reg.R1 + i)
 		start[i] = {t = frame.params[i + 1]}
 	end
+end
+
+-- one instruction an edge has reached, lowered by the handler of its opcode
+local function instruction(frame, pc, entry)
+	local state, ins = shared.copy(entry), frame.proto.code[pc]
+	local handler = handlers[ins.op]
+	frame.code:place(frame.labels[pc])
+	frame.code:source(frame.proto.lines[pc])
+	if handler == nil then
+		local opname = opnames[ins.op]
+		frame:refuse(pc, "%s", refusals[opname] or opname .. " cannot be compiled")
+	end
+	if handler(frame, pc, ins, state) ~= false then
+		frame:reach(pc + 1, state)
+	end
+end
+
+-- every instruction an edge has reached
+local function instructions(frame)
 	for pc = 1, #frame.proto.code do
 		local entry = frame.entry[pc]
 		frame:within(pc)
 		if entry ~= nil then
-			local state, ins = shared.copy(entry), frame.proto.code[pc]
-			local handler = handlers[ins.op]
-			code:place(frame.labels[pc])
-			code:source(frame.proto.lines[pc])
-			if handler == nil then
-				local opname = opnames[ins.op]
-				frame:refuse(pc, "%s", refusals[opname] or opname .. " cannot be compiled")
-			end
-			if handler(frame, pc, ins, state) ~= false then
-				frame:reach(pc + 1, state)
-			end
+			instruction(frame, pc, entry)
 		end
 	end
+end
+
+-- the tail an abort takes, which only a function that can abort has
+local function aborts(frame)
+	if frame.aborted == nil then
+		return
+	end
+	local code = frame.code
+	code:source(frame.proto.lastlinedefined)
+	code:place(frame.aborted)
+	if frame.isprogram then
+		if frame.drop ~= "verdict" then
+			code:set(insn.reg.R0, frame.unit.error)
+		end
+	else
+		code:load(insn.reg.R1, insn.reg.FP, CALLER)
+		code:storei(insn.reg.R1, 0, 1)
+		-- the verifier cannot pair the flag with the path, so R0 is read on the fall-through too
+		code:set(insn.reg.R0, 0)
+	end
+	code:exit()
+end
+
+local function walk(frame)
+	reset(frame)
+	prologue(frame)
+	instructions(frame)
 	frame:exits()
-	if frame.aborted ~= nil then
-		code:source(frame.proto.lastlinedefined)
-		code:place(frame.aborted)
-		if frame.isprogram then
-			if frame.drop ~= "verdict" then
-				code:set(insn.reg.R0, frame.unit.error)
-			end
-		else
-			code:load(insn.reg.R1, insn.reg.FP, CALLER)
-			code:storei(insn.reg.R1, 0, 1)
-			-- the verifier cannot pair the flag with the path, so R0 is read on the fall-through too
-			code:set(insn.reg.R0, 0)
-		end
-		code:exit()
-	end
+	aborts(frame)
 	frame:stops()
-	return code
 end
 
 ---

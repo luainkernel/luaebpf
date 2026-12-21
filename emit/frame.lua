@@ -114,9 +114,9 @@ local frame = {
 ---
 -- Tells apart, among the values of a type, those a lowering reads in a way of its own: a value of the
 -- type that `is` answers true for reads by `reads` in place of its type's handlers. A table the body
--- holds is a compile-time value whether it is a map, a codec or a runtime, and a lookup is a map value
--- whether or not its map holds a struct, while the name a refusal gives the value, and the join, read
--- the type alone. The kinds of a type are tried in the order they were declared.
+-- holds is a compile-time value whether it is a map, a queue, a codec or a runtime, and a lookup is a
+-- map value whether or not its map holds a struct, while the name a refusal gives the value, and the
+-- join, read the type alone. The kinds of a type are tried in the order they were declared.
 -- @function luaebpf.emit.frame.kind
 -- @tparam integer bit the type
 -- @tparam function is whether a value of the type is of the kind, handed the value

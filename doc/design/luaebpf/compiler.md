@@ -183,9 +183,10 @@ the call of that method, its length and a call of it. The opcode looks the handl
 value's type, `frame.handler`, and does its own, a read of a table the body holds or a refusal,
 with a value whose type declares none, which a register several types joined in is. A value of
 one type may read in more than one way: a table the body holds is a compile-time value whether it
-is a map, a queue, a struct codec or a runtime, and a lookup a map value whether its map holds a struct, so
-the module that reads it declares a kind of the type, `frame.kind`, a test of the value and the
-handlers it reads by, while the name a refusal gives the value and the join read the type alone.
+is a map, a queue, a struct codec or a runtime, and a lookup a map value whether its map holds a
+struct, so the module that reads it declares a kind of the type, `frame.kind`, a test of the value
+and the handlers it reads by, while the name a refusal gives the value and the join read the type
+alone.
 
 `emit/init.lua` walks a function's bytecode carrying an abstract state, the type of each register
 and the value the compiler holds for it, if any. Each edge leaves its state at the instruction it

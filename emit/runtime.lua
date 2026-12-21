@@ -58,14 +58,14 @@ function runtimereads.SELF(frame, pc, ins, state, recv, name)
 	if name ~= "run" then
 		frame:refuse(pc, "a runtime has no method '%s'; write %s", name, written(recv))
 	end
-	state[ins.a] = {t = RUN, name = recv.name, recv = recv, register = ins.a}
+	state[ins.a] = shared.value{t = RUN, name = recv.name, recv = recv, register = ins.a}
 end
 
 local function arguments(frame, pc, ins, state)
 	local nargs = ins.b - 1 - method.RECEIVER
 	for i = 1, nargs do
 		local value = state[ins.a + method.RECEIVER + i]
-		if not shared.isinteger(value) then
+		if value == nil or not value:isinteger() then
 			frame:refuse(pc, "argument #%d is a %s, and a call into the runtime passes numbers", i,
 				shared.typename(value))
 		end
@@ -75,7 +75,7 @@ end
 
 local function placed(frame, pc, state, callee)
 	if not frame.isprogram then
-		frame:refuse(pc, "%s can only be called from the program's own function", shared.named(callee, "a runtime"))
+		frame:refuse(pc, "%s can only be called from the program's own function", callee:named("a runtime"))
 	end
 	local ctx = state[CTXREG]
 	if ctx == nil or ctx.t ~= packet.CTX then
@@ -130,7 +130,7 @@ function runreads.CALL(frame, pc, ins, state, callee)
 	if ins.c > 1 then
 		frame:extend(insn.reg.R0, INTSIZE)
 		frame:setreg(ins.a, insn.reg.R0)
-		state[ins.a] = {t = ANSWER, name = callee.name}
+		state[ins.a] = shared.value{t = ANSWER, name = callee.name}
 	end
 end
 
@@ -145,7 +145,7 @@ end
 
 -- the answer the arm that found one holds, a number from here on
 local function number(_, _, state, i, value)
-	state[i] = {t = shared.INT, name = value.name}
+	state[i] = shared.value{t = shared.INT, name = value.name}
 end
 
 ---
@@ -164,7 +164,7 @@ function runtime.test(frame, pc, ins, state, taken)
 	local value = state[ins.a]
 	if value.t ~= ANSWER then
 		frame:refuse(pc, "%s joined another value here, whose nil is 0 and not -1; test it before the paths join",
-			shared.named(value, "a runtime answer"))
+			value:named("a runtime answer"))
 	end
 	return frame:narrow(pc, ins, state, ABSENT, taken, number)
 end

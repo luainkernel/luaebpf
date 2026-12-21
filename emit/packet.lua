@@ -92,7 +92,7 @@ contextreads.SETFIELD = contextreads.GETFIELD
 local function contextload(frame, state, a, ctx, field)
 	frame.code:load(insn.reg.R2, frame:fetch(ctx, insn.reg.R1), field.offset, field.size)
 	frame:setreg(a, insn.reg.R2)
-	state[a] = {t = INT, name = field.name}
+	state[a] = shared.value{t = INT, name = field.name}
 end
 
 local function contextlen(frame, pc, ins, state)
@@ -108,7 +108,7 @@ contextreads.LEN = contextlen
 -- the compiler holds is refused at its line
 local function contextstore(frame, pc, ins, state, field)
 	local value = state[ins.a + 2]
-	if not shared.isinteger(value) then
+	if value == nil or not value:isinteger() then
 		frame:refusetype(pc, field.name, "a number", value)
 	end
 	local src = frame:getreg(pc, state, ins.a + 2, insn.reg.R2)
@@ -219,7 +219,7 @@ local function packetlen(frame, pc, ins, state)
 		return contextlen(frame, pc, ins, state)
 	end
 	frame:setreg(ins.a, span(frame, frame:fetch(ins.b, insn.reg.R3)))
-	state[ins.a] = {t = INT}
+	state[ins.a] = shared.value{t = INT}
 end
 packetreads.LEN = packetlen
 
@@ -235,7 +235,7 @@ local function contextpacket(frame, pc, ins, state, name)
 	end
 	local ctx = frame:fetch(ins.a + 1, insn.reg.R3)
 	frame:setreg(ins.a, ctx)
-	state[ins.a] = {t = PACKET, name = name}
+	state[ins.a] = shared.value{t = PACKET, name = name}
 end
 
 function contextreads.method(frame, pc, ins, state, callee)
@@ -265,11 +265,11 @@ function codecreads.method(frame, pc, ins, state, callee)
 	if data == nil or data.t ~= PACKET then
 		frame:refusetype(pc, "view", "the packet", data)
 	end
-	if not shared.isinteger(at) then
+	if at == nil or not at:isinteger() then
 		frame:refusetype(pc, "view", "an offset", at)
 	end
 	frame:setreg(ins.a, frame:fetch(ins.a + 3, insn.reg.R1))
-	state[ins.a] = {t = VIEW, codec = callee.recv.k}
+	state[ins.a] = shared.value{t = VIEW, codec = callee.recv.k}
 end
 
 ---
@@ -283,7 +283,7 @@ end
 -- @tparam table callee the method, which carries its receiver as `recv`
 -- @raise `<chunk>:<line>: the <type> has no method '<name>'`
 function packet.nomethod(frame, pc, _, _, callee)
-	frame:refuse(pc, "the %s has no method '%s'", shared.typename(callee.recv), callee.name)
+	frame:refuse(pc, "the %s has no method '%s'", callee.recv:typename(), callee.name)
 end
 
 -- a read the kernel's data object publishes, called on the packet
@@ -297,7 +297,7 @@ function packetreads.method(frame, pc, ins, state, callee)
 		frame:refuse(pc, "'%s' takes an offset", callee.name)
 	end
 	local at = state[ins.a + 2]
-	if not shared.isinteger(at) then
+	if at == nil or not at:isinteger() then
 		frame:refusetype(pc, callee.name, "a number", at)
 	end
 	packetread(frame, pc, ins, state, access, callee.name)

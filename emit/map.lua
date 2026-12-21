@@ -45,7 +45,7 @@ end
 -- holds it, as the kernel's bpf.map packs it with string.pack
 local function packed(frame, pc, state, i, spec, what, scratch)
 	local value = state[i]
-	if not shared.isinteger(value) then
+	if value == nil or not value:isinteger() then
 		mapnumber(frame, pc, what)
 	end
 	local src = frame:getreg(pc, state, i, scratch)
@@ -106,7 +106,7 @@ local function maplookup(frame, ins, state, map, at)
 	maphelper(frame, map, at)
 	frame.code:helper(LOOKUP)
 	frame:setreg(ins.a, insn.reg.R0)
-	state[ins.a] = {t = MAYBE, map = map, name = map.name}
+	state[ins.a] = shared.value{t = MAYBE, map = map, name = map.name}
 end
 
 -- the value a store writes, held to the map's spec, or nil for the assignment that deletes the entry
@@ -238,7 +238,7 @@ local function mapvalue(frame, pc, state, i, value)
 	local map = mapfrom(frame, pc, value)
 	local spec = map.value
 	if spec.fields ~= nil then
-		state[i] = {t = RECORD, map = map, name = value.name}
+		state[i] = shared.value{t = RECORD, map = map, name = value.name}
 		return
 	end
 	frame.code:load(insn.reg.R1, frame:fetch(i, insn.reg.R1), 0, spec.size)

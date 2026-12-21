@@ -109,10 +109,10 @@ end
 -- message calls one type a value, and a join reads as what else it may be
 local function numbers(frame, pc, ...)
 	for _, value in ipairs({...}) do
-		if not shared.isinteger(value) then
-			local name = shared.typename(value)
+		if not value:isinteger() then
+			local name = value:typename()
 			frame:refuse(pc, "attempt to perform arithmetic on a %s",
-				shared.exact(value) and name .. " value" or name)
+				value:exact() and name .. " value" or name)
 		end
 	end
 end
@@ -125,7 +125,7 @@ local function register(frame, pc, ins, state, op)
 	numbers(frame, pc, state[ins.b], state[ins.c])
 	binops[op](frame, pc)
 	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = {t = INT}
+	state[ins.a] = shared.value{t = INT}
 end
 
 local function immediate(frame, pc, ins, state, op, value)
@@ -134,7 +134,7 @@ local function immediate(frame, pc, ins, state, op, value)
 	frame.code:set(insn.reg.R2, value)
 	binops[op](frame, pc)
 	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = {t = INT}
+	state[ins.a] = shared.value{t = INT}
 end
 
 local function numeric(frame, pc, value)
@@ -169,7 +169,7 @@ function arithmetic.SHLI(frame, pc, ins, state)
 	frame.code:set(insn.reg.R1, ins.sc)
 	shiftl(frame)
 	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = {t = INT}
+	state[ins.a] = shared.value{t = INT}
 end
 
 function arithmetic.SHRI(frame, pc, ins, state)
@@ -182,7 +182,7 @@ function arithmetic.UNM(frame, pc, ins, state)
 	frame.code:set(insn.reg.R1, 0)
 	frame.code:alu(insn.alu.SUB, insn.reg.R1, insn.reg.R2)
 	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = {t = INT}
+	state[ins.a] = shared.value{t = INT}
 end
 
 function arithmetic.BNOT(frame, pc, ins, state)
@@ -190,7 +190,7 @@ function arithmetic.BNOT(frame, pc, ins, state)
 	numbers(frame, pc, state[ins.b])
 	frame.code:alui(insn.alu.XOR, insn.reg.R1, -1)
 	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = {t = INT}
+	state[ins.a] = shared.value{t = INT}
 end
 
 function arithmetic.NOT(frame, pc, ins, state)
@@ -208,7 +208,7 @@ function arithmetic.NOT(frame, pc, ins, state)
 	frame.code:set(insn.reg.R2, 1)
 	frame.code:place(done)
 	frame:setreg(ins.a, insn.reg.R2)
-	state[ins.a] = {t = BOOL}
+	state[ins.a] = shared.value{t = BOOL}
 end
 
 -- the metamethod opcode, which the VM skips when both operands were numbers; 'numbers' reads

@@ -119,13 +119,19 @@ local function iterated(frame, pc, ins, state, a)
 	code:branchi(insn.jump.JNE, insn.reg.R0, 0, frame:stop(pc, BUDGET))
 end
 
-function forloop.FORPREP(frame, pc, ins, state)
-	local a = ins.a
-	for i = a, a + 2 do
-		if not shared.isinteger(state[i]) then
-			frame:refusetype(pc, "for", "numbers", state[i])
+-- the three registers of a numeric 'for', each of which a path may have left unset, are numbers
+local function numeric(frame, pc, state, first)
+	for i = first, first + 2 do
+		local value = state[i]
+		if value == nil or not value:isinteger() then
+			frame:refusetype(pc, "for", "numbers", value)
 		end
 	end
+end
+
+function forloop.FORPREP(frame, pc, ins, state)
+	local a = ins.a
+	numeric(frame, pc, state, a)
 	if state[a + 2].k == 0 then
 		frame:refuse(pc, "'for' step is zero")
 	end
@@ -137,9 +143,9 @@ function forloop.FORPREP(frame, pc, ins, state)
 		if not proven then
 			iterated(frame, pc, ins, state, a)
 		end
-		state[a] = {t = INT}
-		state[a + 1] = {t = INT, k = step}
-		state[a + 2] = {t = INT}
+		state[a] = shared.value{t = INT}
+		state[a + 1] = shared.value{t = INT, k = step}
+		state[a + 2] = shared.value{t = INT}
 		frame:reach(pc + ins.bx + 2, state)
 		frame:reach(pc + 1, state)
 	end
@@ -187,8 +193,8 @@ function forloop.FORLOOP(frame, pc, ins, state)
 	else
 		iterating(frame, pc, ins, state, frame.loops[#frame.loops])
 	end
-	state[a] = {t = INT}
-	state[a + 2] = {t = INT}
+	state[a] = shared.value{t = INT}
+	state[a + 2] = shared.value{t = INT}
 	frame:reach(pc + 1 - ins.bx, state)
 	frame:reach(pc + 1, state)
 	return false

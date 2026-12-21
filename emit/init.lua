@@ -18,7 +18,7 @@
 -- Each instruction is lowered by the module beside this one whose member carries its opcode's
 -- name, over what `luaebpf.emit.frame` holds. An opcode that reads a value, a field of it, a method off
 -- it, a call or the length of it, runs the handler the value's type declares for it
--- (`luaebpf.emit.frame.handler`), and does its own only with a value whose type declares none.
+-- (`luaebpf.emit.frame.abstract:handler`), and does its own only with a value whose type declares none.
 -- A lowering is called as `lower(frame, pc, ins, state)`, and answers `false` where it carried the state to
 -- the instructions that follow itself; its refusals are those `luaebpf.emit.frame.stackframe:refuse` raises.
 -- @module luaebpf.emit
@@ -139,7 +139,7 @@ local function prologue(frame)
 	end
 	for i = 0, frame.proto.numparams - 1 do
 		frame:setreg(i, insn.reg.R1 + i)
-		start[i] = {t = frame.params[i + 1]}
+		start[i] = shared.value{t = frame.params[i + 1]}
 	end
 end
 

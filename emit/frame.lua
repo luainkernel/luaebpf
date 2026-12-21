@@ -132,20 +132,39 @@ function shared.kind(bit, is, reads)
 end
 
 ---
--- The handler a value's type, or its kind, declares for an opcode that reads the value: `nil` for an
--- undefined value, for a register a join left with several types, and for a type or a kind that
--- declares none, where the opcode does what it does with any other value.
--- @function luaebpf.emit.frame.handler
--- @tparam[opt] table value the value in the abstract state
+-- A value of the abstract state, what the compiler knows of a Lua register: `t` its type, `k` the
+-- compile-time value it holds, `name` what the source calls it, `map` the map a lookup came from,
+-- `codec` the codec a view reads with, and `recv` and `register` the receiver a method was read off and
+-- the register it was read into. A type whose values hold more than these, and join by it, derives its
+-- own class, with a `join` and a `same`. A register no path set holds nil, which has no methods, and
+-- `luaebpf.emit.frame.typename` names what a register holds for a refusal.
+-- @type luaebpf.emit.frame.abstract
+local abstract = class{}
+shared.abstract = abstract
+
+---
+-- Makes a table of a value's fields a value of the abstract state.
+-- @function luaebpf.emit.frame.value
+-- @tparam table fields `t`, and the others the type holds
+-- @treturn luaebpf.emit.frame.abstract
+function shared.value(fields)
+	return abstract:new(fields)
+end
+
+---
+-- The handler the value's type, or its kind, declares for an opcode that reads the value: `nil` for a
+-- register a join left with several types, and for a type or a kind that declares none, where the
+-- opcode does what it does with any other value.
+-- @function luaebpf.emit.frame.abstract:handler
 -- @tparam string op the opcode's name, `GETFIELD`, or `method` for the call of a method read off it
 -- @treturn function|nil the handler
-function shared.handler(value, op)
-	local of = value ~= nil and declared[value.t] or nil
+function abstract:handler(op)
+	local of = declared[self.t]
 	if of == nil then
 		return nil
 	end
 	for _, kind in ipairs(of.kinds) do
-		if kind.is(value) then
+		if kind.is(self) then
 			return kind.reads[op]
 		end
 	end
@@ -171,31 +190,44 @@ local function joinname(t)
 end
 
 ---
--- The name a refusal gives a value: the Lua type of one the compiler holds, its type's name, a join's
--- as the type it holds first and what else it may be, nil last, so that a refusal never names it as
--- one type, or `undefined value`.
+-- The name a refusal gives a value: the Lua type of one the compiler holds, its type's name, or a
+-- join's as the type it holds first and what else it may be, nil last, so that a refusal never names
+-- it as one type.
+-- @function luaebpf.emit.frame.abstract:typename
+-- @treturn string
+function abstract:typename()
+	if self.t == OTHER and self.k ~= nil then
+		return type(self.k)
+	end
+	return typenames[self.t] or joinname(self.t)
+end
+
+---
+-- The name a refusal gives what a register holds: the value's own, or `undefined value` for a register
+-- no path set.
 -- @function luaebpf.emit.frame.typename
--- @tparam[opt] table value the value in the abstract state
+-- @tparam[opt] luaebpf.emit.frame.abstract value what the register holds
 -- @treturn string
 function shared.typename(value)
-	if value == nil then
-		return "undefined value"
-	end
-	if value.t == OTHER and value.k ~= nil then
-		return type(value.k)
-	end
-	return typenames[value.t] or joinname(value.t)
+	return value ~= nil and value:typename() or "undefined value"
 end
 
 ---
 -- Whether a value's type names one Lua type. A join widens a register to several, and the bits say
 -- which for none of them: false, nil and the integer zero are one word.
--- @function luaebpf.emit.frame.exact
--- @tparam[opt] table value the value in the abstract state
+-- @function luaebpf.emit.frame.abstract:exact
 -- @treturn boolean
-function shared.exact(value)
-	local mask = value ~= nil and value.t or 0
+function abstract:exact()
+	local mask = self.t
 	return mask ~= 0 and (mask & (mask - 1)) == 0
+end
+
+---
+-- Whether the compiler holds the value itself, rather than the register.
+-- @function luaebpf.emit.frame.abstract:held
+-- @treturn boolean
+function abstract:held()
+	return self.k ~= nil or self.t == NIL
 end
 
 ---
@@ -265,42 +297,33 @@ end
 --- The abstract state.
 -- @section state
 
--- the join of two abstract values: the types of both, the compile-time value only where every
--- path agrees on it, the map a lookup came from where the other path agrees on it or is nil, and the
--- codec a view reads with where every path agrees on it; a type's own `join` where its values have one
-local function join(a, b)
-	if a == nil or b == nil then
-		return a or b
+---
+-- The join of the value with the one another path carries: the types of both, the compile-time value
+-- only where every path agrees on it, the map a lookup came from where the other path agrees on it or
+-- is nil, and the codec a view reads with where every path agrees on it.
+-- @function luaebpf.emit.frame.abstract:join
+-- @tparam luaebpf.emit.frame.abstract other
+-- @treturn luaebpf.emit.frame.abstract the value itself where the two are the same
+function abstract:join(other)
+	if self:same(other) then
+		return self
 	end
-	if a.t == b.t and a.join ~= nil then
-		return a:join(b)
-	end
-	if a.t == b.t and a.k == b.k and a.map == b.map and a.codec == b.codec then
-		return a
-	end
-	local map = a.map == b.map and a.map or a.t == NIL and b.map or b.t == NIL and a.map or nil
-	return {t = a.t | b.t, k = a.k == b.k and a.k or nil, name = a.name == b.name and a.name or nil,
-		map = map, codec = a.codec == b.codec and a.codec or nil}
+	local map = self.map == other.map and self.map or self.t == NIL and other.map
+		or other.t == NIL and self.map or nil
+	return shared.value{t = self.t | other.t, k = self.k == other.k and self.k or nil,
+		name = self.name == other.name and self.name or nil, map = map,
+		codec = self.codec == other.codec and self.codec or nil}
 end
 
 ---
 -- Whether two values of the abstract state are the same value: the same type, constant, map and
--- codec, one value where it joins by its own `join`, which answers itself for a join that widens
--- nothing, or both undefined.
--- @function luaebpf.emit.frame.same
--- @tparam[opt] table a a value in the abstract state
--- @tparam[opt] table b another
+-- codec.
+-- @function luaebpf.emit.frame.abstract:same
+-- @tparam luaebpf.emit.frame.abstract other
 -- @treturn boolean
-local function same(a, b)
-	if a == nil or b == nil then
-		return a == b
-	end
-	if a.join ~= nil or b.join ~= nil then
-		return a == b
-	end
-	return a.t == b.t and a.k == b.k and a.map == b.map and a.codec == b.codec
+function abstract:same(other)
+	return self.t == other.t and self.k == other.k and self.map == other.map and self.codec == other.codec
 end
-shared.same = same
 
 ---
 -- A copy of an abstract state, which the arm of a branch changes and the other arm does not see.
@@ -332,8 +355,9 @@ function stackframe:reach(pc, state)
 		return
 	end
 	for i, value in pairs(state) do
-		local merged = join(entry[i], value)
-		if not same(entry[i], merged) then
+		local previous = entry[i]
+		local merged = previous == nil and value or previous:join(value)
+		if previous == nil or not previous:same(merged) then
 			entry[i] = merged
 			self.changed = true
 		end
@@ -461,12 +485,11 @@ end
 
 ---
 -- The value's name quoted, or what the caller says of one with none.
--- @function luaebpf.emit.frame.named
--- @tparam table value the value in the abstract state
+-- @function luaebpf.emit.frame.abstract:named
 -- @tparam string otherwise what a value with no name reads as
 -- @treturn string
-function shared.named(value, otherwise)
-	return value.name and string.format("'%s'", value.name) or otherwise
+function abstract:named(otherwise)
+	return self.name and string.format("'%s'", self.name) or otherwise
 end
 
 ---
@@ -478,7 +501,7 @@ end
 -- @raise `<chunk>:<line>: '<name>' may be nil here; test it first`, `a value` for one with no name
 function stackframe:tested(pc, value)
 	if value ~= nil and (value.t & classes.untested) ~= 0 then
-		self:refuse(pc, "%s may be nil here; test it first", shared.named(value, "a value"))
+		self:refuse(pc, "%s may be nil here; test it first", value:named("a value"))
 	end
 end
 
@@ -567,11 +590,10 @@ end
 
 ---
 -- Whether a value is a number and nothing else.
--- @function luaebpf.emit.frame.isinteger
--- @tparam[opt] table value the value in the abstract state
+-- @function luaebpf.emit.frame.abstract:isinteger
 -- @treturn boolean
-function shared.isinteger(value)
-	return value ~= nil and value.t == INT
+function abstract:isinteger()
+	return self.t == INT
 end
 
 ---
@@ -642,7 +664,7 @@ function stackframe:resolve(pc, state, i, value, name)
 	if kind ~= OTHER then
 		self:setimm(i, shared.word(value))
 	end
-	state[i] = {t = kind, k = value, name = name}
+	state[i] = shared.value{t = kind, k = value, name = name}
 end
 
 ---
@@ -712,7 +734,7 @@ function stackframe:decode(state, a, field, name)
 		whole(self, insn.reg.R1, field)
 	end
 	self:setreg(a, insn.reg.R1)
-	state[a] = {t = INT, name = name}
+	state[a] = shared.value{t = INT, name = name}
 end
 
 --- Loops.
@@ -1036,7 +1058,7 @@ function stackframe:narrow(pc, ins, state, word, taken, found)
 	if word ~= 0 then
 		self:setimm(ins.a, 0)
 	end
-	state[ins.a] = {t = NIL, name = value.name}
+	state[ins.a] = shared.value{t = NIL, name = value.name}
 	self:jumpto(miss, state)
 	return false
 end

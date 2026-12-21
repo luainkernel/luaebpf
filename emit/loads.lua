@@ -23,7 +23,7 @@ local otherwise = {}
 -- hands the value an opcode reads to the handler its type declares for the opcode, or to the opcode's
 -- own, with the field or the method the opcode names, where it names one
 local function dispatch(op, frame, pc, ins, state, value, name)
-	local lower = shared.handler(value, op) or otherwise[op]
+	local lower = value ~= nil and value:handler(op) or otherwise[op]
 	lower(frame, pc, ins, state, value, name)
 end
 
@@ -133,7 +133,7 @@ end
 -- an upvalue the opcode reads a field of is a value the compiler holds, which no register carries
 local function upvalueof(frame, pc, i)
 	local env, name = upvalue(frame, pc, i)
-	return {t = shared.OTHER, k = env, name = name}
+	return shared.value{t = shared.OTHER, k = env, name = name}
 end
 
 -- a field of any upvalue table is this opcode too, not only a global, which is _ENV's field
@@ -188,8 +188,8 @@ end
 
 -- a runtime, a proxy, or a value whose type lowers a method called on it
 local function hasmethods(value)
-	return value ~= nil and ((value.t & shared.classes.proxy) ~= 0 or shared.handler(value, "SELF") ~= nil
-		or shared.handler(value, "method") ~= nil)
+	return value ~= nil and ((value.t & shared.classes.proxy) ~= 0 or value:handler("SELF") ~= nil
+		or value:handler("method") ~= nil)
 end
 
 -- the receiver is past A already, where SELF or the MOVE before GETTABLE copied it for the call

@@ -100,7 +100,7 @@
  it, a call or the length of it, runs the handler the value&rsquo;s type declares for it
  (<a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.handler">luaebpf.emit.frame.handler</a>), and does its own only with a value whose type declares none.
  A lowering is called as <code>lower(f, pc, ins, state)</code>, and answers <code>false</code> where it carried the state to
- the instructions that follow itself; its refusals are those <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.refuse">luaebpf.emit.frame.refuse</a> raises.
+ the instructions that follow itself; its refusals are those <code>luaebpf.emit.frame.stackframe:refuse</code> raises.
 
 <h2 id="Functions">Functions</h2>
 <div class="tbl"><table class="function_list">
@@ -286,7 +286,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-21 11:29:10</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-21 14:36:16</span>
 </div>
 </footer>
 </body>

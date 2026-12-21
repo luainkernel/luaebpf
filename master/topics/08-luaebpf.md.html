@@ -168,7 +168,7 @@ logs <code>protocols.bpf.lua:18: out of bounds</code> to the kernel&rsquo;s trac
 <code>sudo lunatik bpf --errors protocols</code> reports
 (<a href="#when-a-program-cannot-be-compiled-or-computed">When a program cannot be compiled or computed</a>).
 The lookup and the update are two steps, so two CPUs that count the same protocol at once can lose
-one of the increments.</p>
+one of the increments; a <code>percpu_array</code> or a <code>percpu_hash</code> counts with none lost (<a href="#maps">Maps</a>).</p>
 
 <pre>
 sudo lunatik stop protocols
@@ -665,12 +665,12 @@ unaligned access&rdquo;; a TC read is not, since it copies its bytes before it r
 
 <h2 id="maps">Maps</h2>
 
-<p>The body declares a map with <a href="../modules/bpf.map.html#">bpf.map</a>: <code>map.hash(name, spec)</code>, <code>map.array(name, spec)</code> or
-<code>map.lru_hash(name, spec)</code>. The spec is <code>{key = ..., value = ..., entries = ...}</code>: the key is a
-<a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of one integer, four bytes wide in an array, the value one of those or a
-<code>struct</code> codec, both in the kernel&rsquo;s byte order but for a field the codec&rsquo;s layout marks
-<code>bigendian</code>, and <code>entries</code> the map&rsquo;s capacity. <code>lunatik run</code>
-creates the map and pins it at <code>/sys/fs/bpf/lunatik/&lt;script&gt;/&lt;name&gt;</code>, where a kernel script opens
+<p>The body declares a map with <a href="../modules/bpf.map.html#">bpf.map</a>: <code>map.hash(name, spec)</code>, <code>map.array(name, spec)</code>,
+<code>map.lru_hash(name, spec)</code>, <code>map.percpu_hash(name, spec)</code> or <code>map.percpu_array(name, spec)</code>. The
+spec is <code>{key = ..., value = ..., entries = ...}</code>: the key is a <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of one integer,
+four bytes wide in an array, the value one of those or a <code>struct</code> codec, both in the kernel&rsquo;s byte
+order but for a field the codec&rsquo;s layout marks <code>bigendian</code>, and <code>entries</code> the map&rsquo;s capacity.
+<code>lunatik run</code> creates the map and pins it at <code>/sys/fs/bpf/lunatik/&lt;script&gt;/&lt;name&gt;</code>, where a kernel script opens
 it with the constructor of the same name of the kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a>, which takes the path and the
 two specs: <code>map.hash(path, &quot;I4&quot;, &quot;I8&quot;)</code>. A map takes any name but <code>luaebpf_errors</code>, which the
 compiler gives the map it counts the errors in
@@ -695,6 +695,32 @@ takes it. A field wider than a byte, or a bitfield whose load is, is refused on 
 efficient unaligned access, as a packet read is.</li>
 </ul>
 
+
+<p>A per-CPU map, <code>percpu_hash</code> or <code>percpu_array</code>, holds a value for each CPU under one key, and a
+compiled function reaches the value of the CPU it runs on alone:</p>
+
+<ul>
+<li><code>m[k]</code> is that CPU&rsquo;s value, and <code>m[k] = v</code> writes it and no other. A key a <code>percpu_hash</code> does
+not hold is inserted with <code>v</code> on that CPU and 0 on every other.</li>
+<li><code>m[k] = nil</code> deletes the key from every CPU of a <code>percpu_hash</code>, and stops the program on a
+<code>percpu_array</code>, as on an array.</li>
+<li>A count loses no add: XDP and TC run with bottom halves off, so no other run of the program
+reaches the CPU&rsquo;s value between the lookup and the update. A <code>PREEMPT_RT</code> kernel from v6.18
+without <code>PREEMPT_RT_NEEDS_BH_LOCK</code>, its default, is the exception: there two runs on one CPU may
+interleave between the lookup and the update, and an add may be lost.</li>
+</ul>
+
+
+<pre>
+<span class="keyword">local</span> counts = map.<span class="function-name">percpu_hash</span>(<span class="string">"counts"</span>, {key = <span class="string">"I4"</span>, value = <span class="string">"I8"</span>, entries = <span class="number">1024</span>})
+
+<span class="comment">-- in the compiled function, k the key it counts under
+</span>counts[k] = (counts[k] <span class="keyword">or</span> <span class="number">0</span>) + <span class="number">1</span>
+</pre>
+
+
+<p>A reader sums each CPU&rsquo;s value under the key, which <code>bpftool map lookup</code> prints one by one. The
+kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a> has no constructor of either name, so a kernel script does not open a per-CPU map.</p>
 
 <p><a name="Calls"></a></p>
 
@@ -1299,7 +1325,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-21 11:29:10</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-21 14:36:16</span>
 </div>
 </footer>
 </body>

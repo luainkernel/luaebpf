@@ -109,6 +109,14 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 	<td class="name"><a href="#bpf.map.lru_hash">bpf.map.lru_hash (name, spec)</a></td>
 	<td class="summary">Declares an LRU hash map in a program file.</td>
 	</tr>
+	<tr>
+	<td class="name"><a href="#bpf.map.percpu_array">bpf.map.percpu_array (name, spec)</a></td>
+	<td class="summary">Declares a per-CPU array map in a program file, a value for each CPU under each <code>u32</code> index.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#bpf.map.percpu_hash">bpf.map.percpu_hash (name, spec)</a></td>
+	<td class="summary">Declares a per-CPU hash map in a program file, a value for each CPU under one key.</td>
+	</tr>
 </table></div>
 
     <h2 class="section-header" id="Declaring_a_map_in_a_program_file-details"><a name="Declaring_a_map_in_a_program_file"></a>Declaring a map in a program file  in detail</h2>
@@ -132,7 +140,18 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
  value read by field name, <code>v.ttl</code>, as the kernel module decodes such a value into a table keyed by
  the layout&rsquo;s names, and a bitfield, <code>v.ihl</code>, as the codec&rsquo;s view reads it; an index into it is
  refused, and so is a field wider than a byte on a kernel without efficient unaligned access, as a
- packet read is.
+ packet read is.</p>
+
+<p> A per-CPU map, <a href="../modules/bpf.map.html#bpf.map.percpu_hash">percpu_hash</a> or <a href="../modules/bpf.map.html#bpf.map.percpu_array">percpu_array</a>, holds a value for each CPU under one key. In a
+ compiled function <code>m[k]</code> gives the running CPU&rsquo;s own value and <code>m[k] = v</code> writes it alone; a key a
+ <a href="../modules/bpf.map.html#bpf.map.percpu_hash">percpu_hash</a> does not hold is inserted with <code>v</code> on that CPU and 0 on every other. <code>m[k] = nil</code>
+ deletes the key from every CPU of a <a href="../modules/bpf.map.html#bpf.map.percpu_hash">percpu_hash</a>, and stops the program on a <a href="../modules/bpf.map.html#bpf.map.percpu_array">percpu_array</a>, as on
+ an array. A program counts with no add lost, <code>m[k] = (m[k] or 0) + 1</code>, since XDP and TC run with
+ bottom halves off and no other run of the program reaches that CPU&rsquo;s value between the lookup and
+ the update; on a <code>PREEMPT_RT</code> kernel from v6.18 without <code>PREEMPT_RT_NEEDS_BH_LOCK</code>, its default,
+ two runs on one CPU may interleave there and lose an add. Whoever reads the count sums each CPU&rsquo;s
+ value, as <code>bpftool map lookup</code> prints them; the kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a> has no constructor of either
+ name.
           </div>
     <dl class="function">
     <dt id="bpf.map.array"><a name="bpf.map.array"></a><strong>bpf.map.array (name, spec)</strong></dt>
@@ -230,6 +249,66 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 
 
 </dd>
+    <dt id="bpf.map.percpu_array"><a name="bpf.map.percpu_array"></a><strong>bpf.map.percpu_array (name, spec)</strong></dt>
+    <dd>
+    Declares a per-CPU array map in a program file, a value for each CPU under each <code>u32</code> index.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what the object calls it, and what the loader pins it under
+        </li>
+        <li><span class="parameter">spec</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         <code>{key, value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes, the key four bytes wide
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+        the declared map
+    </ol>
+
+    <h3>Raises</h3>
+    as <a href="../modules/bpf.map.html#bpf.map.array">array</a> raises
+
+
+
+</dd>
+    <dt id="bpf.map.percpu_hash"><a name="bpf.map.percpu_hash"></a><strong>bpf.map.percpu_hash (name, spec)</strong></dt>
+    <dd>
+    Declares a per-CPU hash map in a program file, a value for each CPU under one key.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what the object calls it, and what the loader pins it under
+        </li>
+        <li><span class="parameter">spec</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         <code>{key, value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+        the declared map
+    </ol>
+
+    <h3>Raises</h3>
+    as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> raises
+
+
+
+</dd>
 </dl>
 
 
@@ -246,7 +325,7 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 <span>luaebpf master ·
 <a href="../../modules/bpf.map.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-21 11:29:10</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-21 14:36:16</span>
 </div>
 </footer>
 </body>

@@ -800,6 +800,17 @@ function stackframe:labelof(pc)
 end
 
 ---
+-- Jumps from the code being emitted to the instruction at `pc`, and carries the state there.
+-- @function luaebpf.emit.frame.stackframe:jumpto
+-- @tparam integer pc the target
+-- @tparam table state the abstract state the jump carries
+-- @raise what `labelof` raises
+function stackframe:jumpto(pc, state)
+	self.code:jump(self:labelof(pc))
+	self:reach(pc, state)
+end
+
+---
 -- The tail taken where the interpreter would raise, through the destroys of the loops the code is in:
 -- the error verdict of the program's type in its own frame, and the flag that carries the stop one
 -- frame up everywhere else.
@@ -1002,15 +1013,13 @@ function stackframe:narrow(pc, ins, state, word, taken, found)
 	code:branchi(insn.jump.JEQ, self:fetch(ins.a, insn.reg.R1), word, absent)
 	local narrowed = shared.copy(state)
 	found(self, pc, narrowed, ins.a, value)
-	code:jump(self:labelof(hit))
-	self:reach(hit, narrowed)
+	self:jumpto(hit, narrowed)
 	code:place(absent)
 	if word ~= 0 then
 		self:setimm(ins.a, 0)
 	end
-	code:jump(self:labelof(miss))
 	state[ins.a] = {t = NIL, name = value.name}
-	self:reach(miss, state)
+	self:jumpto(miss, state)
 	return false
 end
 

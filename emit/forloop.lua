@@ -58,8 +58,7 @@ end
 local function counted(frame, pc, ins, state, a)
 	local init, limit, step = state[a].k, state[a + 1].k, state[a + 2].k
 	if (step > 0 and init > limit) or (step < 0 and init < limit) then
-		frame.code:jump(frame:labelof(pc + ins.bx + 2))
-		frame:reach(pc + ins.bx + 2, state)
+		frame:jumpto(pc + ins.bx + 2, state)
 		return true
 	end
 	if step > 0 then

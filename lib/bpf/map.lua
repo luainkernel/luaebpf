@@ -75,8 +75,10 @@ local function unreadable(spec)
 	end
 end
 
--- a struct codec, whose layout says where every field and every bitfield's load sits and how wide it is
-local function record(spec)
+-- a struct codec, whose layout says where every field sits and how wide it is, and its fields in the
+-- order codec:pack takes them; a value reads its bitfields too, which a key packs as padding, as
+-- codec:pack does
+local function record(spec, bitfields)
 	if type(spec) ~= "table" or spec.pack == nil or spec.layout == nil then
 		return nil
 	end
@@ -84,10 +86,10 @@ local function record(spec)
 	for _, field in ipairs(spec.layout.fields) do
 		fields[field.name] = field
 	end
-	for _, field in ipairs(spec.layout.bitfields or {}) do
+	for _, field in ipairs(bitfields and spec.layout.bitfields or {}) do
 		fields[field.name] = field
 	end
-	return {size = spec.size, fields = fields, native = true}
+	return {size = spec.size, fields = fields, order = spec.fields, native = true}
 end
 
 local function named(kind, name, spec)
@@ -103,11 +105,11 @@ local function named(kind, name, spec)
 end
 
 local function codecs(spec)
-	local key = scalar(spec.key)
+	local key = scalar(spec.key) or record(spec.key, false)
 	if key == nil then
-		error("a map key spec packs one value", CHECK)
+		error("a map key spec packs one value or is a struct codec", CHECK)
 	end
-	local value = scalar(spec.value) or record(spec.value)
+	local value = scalar(spec.value) or record(spec.value, true)
 	if value == nil then
 		error("a map value spec packs one value or is a struct codec", CHECK)
 	end
@@ -126,6 +128,9 @@ local function readable(spec, key, value)
 end
 
 local function sized(kind, key, entries)
+	if indexed[kind] and key.fields ~= nil then
+		error("an array map is keyed by an integer, not a struct codec", CHECK)
+	end
 	if indexed[kind] and key.size ~= INDEX then
 		error(("an array map is keyed by %d bytes, not %d"):format(INDEX, key.size), CHECK)
 	end
@@ -164,7 +169,10 @@ end
 -- compiler's, the map it counts a program's errors in.
 --
 -- In a compiled function a map reads as a table: `m[k]` gives the value or nil, `m[k] = v`
--- inserts or replaces, `m[k] = nil` deletes. A lookup's value is used only after `if v then` tests
+-- inserts or replaces, `m[k] = nil` deletes. A hash, an LRU hash or a per-CPU hash keyed by a
+-- `struct` codec is keyed by a table the function builds, its fields given by name,
+-- `m[{saddr = saddr, dport = dport}]`, as the kernel module keys it, whose bytes are those
+-- `codec:pack` writes. A lookup's value is used only after `if v then` tests
 -- it, which is what the verifier requires of the pointer underneath; any other use is refused,
 -- "'<name>' may be nil here; test it first". A lookup in an array within its entries always finds
 -- a value, 0 where nothing was written. A key or a value its spec cannot pack, and an update or a
@@ -192,22 +200,28 @@ end
 -- Declares a hash map in a program file, which `lunatik bpf` compiles.
 -- @function bpf.map.hash
 -- @tparam string name what the object calls it, and what the loader pins it under
--- @tparam table spec `{key, value, entries}`; `key` is a `string.pack` format of one fixed-size
---   integer, `value` is one of those or a `struct` codec, and `entries` is the map's capacity
+-- @tparam table spec `{key, value, entries}`; `key` and `value` are each a `string.pack` format of
+--   one fixed-size integer or a `struct` codec, and `entries` is the map's capacity
 -- @treturn table the declared map, a table proxy inside a compiled function
 -- @raise `map.hash takes a name and a spec`, `a map name is a C identifier, not '<name>'`, `a
---   map key spec packs one value`, `a map value spec packs one value or is a struct codec`, `a
---   map is read in the kernel's byte order, not '<spec>'`, `a map reads 1, 2, 4 or 8 bytes at a
---   time, not <n>`, `a map holds between 1 and 4294967295 entries, not <n>`, `'<name>' is
---   declared twice`, or `'luaebpf_errors' is the map a program's errors are counted in`
+--   map key spec packs one value or is a struct codec`, `a map value spec packs one value or is a
+--   struct codec`, `a map is read in the kernel's byte order, not '<spec>'`, `a map reads 1, 2, 4
+--   or 8 bytes at a time, not <n>`, `a map holds between 1 and 4294967295 entries, not <n>`,
+--   `'<name>' is declared twice`, or `'luaebpf_errors' is the map a program's errors are counted in`;
+--   and where a compiled function keys a map keyed by a `struct` codec, `a map key has no field
+--   '<name>'`, `the map key lacks field '<name>'`, `a map key is given its fields by name`, `a map key
+--   field is a number here`, `the map key field '<name>' <n> does not fit '<item>'`, `the map '<name>'
+--   is keyed by a struct; its key is a table of its fields`, `a map key cannot be copied in a
+--   compiled function`, or `'a map key' is read from a value the compiler cannot resolve`
 
 ---
 -- Declares an array map in a program file, whose keys are its `u32` indices.
 -- @function bpf.map.array
 -- @tparam string name what the object calls it, and what the loader pins it under
--- @tparam table spec `{key, value, entries}`, as `hash` takes, the key four bytes wide
+-- @tparam table spec `{key, value, entries}`, as `hash` takes, the key a format four bytes wide
 -- @treturn table the declared map
--- @raise as `hash` raises, plus `an array map is keyed by 4 bytes, not <n>`
+-- @raise as `hash` raises, plus `an array map is keyed by an integer, not a struct codec` and `an
+--   array map is keyed by 4 bytes, not <n>`
 
 ---
 -- Declares an LRU hash map in a program file.
@@ -229,7 +243,7 @@ end
 -- Declares a per-CPU array map in a program file, a value for each CPU under each `u32` index.
 -- @function bpf.map.percpu_array
 -- @tparam string name what the object calls it, and what the loader pins it under
--- @tparam table spec `{key, value, entries}`, as `hash` takes, the key four bytes wide
+-- @tparam table spec `{key, value, entries}`, as `hash` takes, the key a format four bytes wide
 -- @treturn table the declared map
 -- @raise as `array` raises
 

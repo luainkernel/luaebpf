@@ -5,10 +5,10 @@
 
 ---
 -- What every lowering shares: the declaration of a type a Lua register may hold, and the four
--- `resolve` gives, the words each frame reserves, the abstract state the walk carries along each
--- edge, where a Lua register lives and the truth Lua reads in it, the loops whose iterator a jump
--- out of them destroys, the jumps, and the way out of a check that stops the program, which counts
--- the stop at its place and logs the error Lua raises there.
+-- `resolve` gives, the words each frame reserves and those a lowering holds, the abstract state the
+-- walk carries along each edge, where a Lua register lives and the truth Lua reads in it, the loops
+-- whose iterator a jump out of them destroys, the jumps, and the way out of a check that stops the
+-- program, which counts the stop at its place and logs the error Lua raises there.
 -- @module luaebpf.emit.frame
 
 local class = require("lunatik.class")
@@ -32,6 +32,9 @@ local KEY      <const> = -SLOT * 3
 local VALUE    <const> = -SLOT * 4
 
 local PAST     <const> = math.maxinteger -- where an abort jumps to: past every loop
+
+-- the widths of a store, the widest first
+local widths = {8, 4, 2, 1}
 
 -- the kfuncs of the kernel's open-coded iterator (kernel/bpf/bpf_iter.c), which counts the passes of
 -- a loop whose bound the program computes, and which the kernel holds until the program destroys it
@@ -72,10 +75,10 @@ local nextbit = 1
 -- value of it does under each opcode that reads it. A handler is keyed by the opcode's name and called
 -- as `handler(frame, pc, ins, state, value)`, `value` the one the opcode reads: the container of
 -- `GETTABUP`, `SETTABUP`, `GETFIELD`, `SETFIELD`, `GETI`, `GETTABLE`, `SETI` and `SETTABLE`, a field's
--- name following it for `GETTABUP` and `GETFIELD`, the receiver of `SELF`, the operand of `LEN` and the
--- callee of `CALL`; `method`, the call of a method `SELF` read off the value, is called with the
--- method, which carries the value as `recv`. An opcode does its own with a value whose type declares
--- no handler for it.
+-- name following it for `GETTABUP` and `GETFIELD`, the receiver of `SELF`, the source of `MOVE`, the
+-- operand of `LEN` and the callee of `CALL`; `method`, the call of a method `SELF` read off the value,
+-- is called with the method, which carries the value as `recv`. An opcode does its own with a value
+-- whose type declares no handler for it.
 -- @function luaebpf.emit.frame.type
 -- @tparam string name what a refusal calls a value of the type
 -- @param ... the names of the classes the type joins, of `luaebpf.emit.frame.classes`, and last, if
@@ -206,7 +209,9 @@ local stackframe = class{}
 --   `loops`
 -- @treturn luaebpf.emit.frame.stackframe
 function shared.new(fields)
-	return stackframe:new(fields)
+	local frame = stackframe:new(fields)
+	frame.held, frame.holds = {}, 0
+	return frame
 end
 
 -- the chunk and the line a refusal names, and a stop logs, as Lua's own error spells them
@@ -256,12 +261,16 @@ end
 --- The abstract state.
 -- @section state
 
--- the join of two abstract values: the types of both, the compile-time value only where every
--- path agrees on it, the map a lookup came from where the other path agrees on it or is nil, and the
--- codec a view reads with where every path agrees on it
+-- the join of two abstract values: their own `join` where both are of a type whose values have one;
+-- else the types of both, the compile-time value only where every path agrees on it, the map a lookup
+-- came from where the other path agrees on it or is nil, and the codec a view reads with where every
+-- path agrees on it
 local function join(a, b)
 	if a == nil or b == nil then
 		return a or b
+	end
+	if a.t == b.t and a.join ~= nil then
+		return a:join(b)
 	end
 	if a.t == b.t and a.k == b.k and a.map == b.map and a.codec == b.codec then
 		return a
@@ -273,13 +282,17 @@ end
 
 ---
 -- Whether two values of the abstract state are the same value: the same type, constant, map and
--- codec, or both undefined.
+-- codec, one value where it joins by its own `join`, which answers itself for a join that widens
+-- nothing, or both undefined.
 -- @function luaebpf.emit.frame.same
 -- @tparam[opt] table a a value in the abstract state
 -- @tparam[opt] table b another
 -- @treturn boolean
 local function same(a, b)
 	if a == nil or b == nil then
+		return a == b
+	end
+	if a.join ~= nil or b.join ~= nil then
 		return a == b
 	end
 	return a.t == b.t and a.k == b.k and a.map == b.map and a.codec == b.codec
@@ -335,13 +348,18 @@ local function offset(i)
 	return -SLOT * (i - NREGS + 1 + RESERVED)
 end
 
+-- the words above those the lowerings hold: the ones every frame reserves and the Lua registers that spill
+local function above(frame)
+	return math.max(frame.proto.maxstacksize - NREGS, 0) + RESERVED
+end
+
 ---
--- The bytes a frame holds: the words it reserves, the Lua registers that spill below them, and the
--- iterator of each loop the code being emitted is in.
+-- The bytes a frame holds: the words it reserves, the Lua registers that spill below them, the words
+-- its lowerings hold, and the iterator of each loop the code being emitted is in.
 -- @function luaebpf.emit.frame.stackframe:depth
 -- @treturn integer
 function stackframe:depth()
-	return (math.max(self.proto.maxstacksize - NREGS, 0) + RESERVED + #self.loops) * SLOT
+	return (above(self) + self.holds + #self.loops) * SLOT
 end
 
 ---
@@ -358,6 +376,27 @@ function stackframe:stack(pc, bytes)
 end
 
 ---
+-- The word of the frame a lowering keeps a value in from one instruction to another, one per `owner`,
+-- below the Lua registers that spill and above the iterators of the loops. A word the frame takes
+-- walks the function again, since that walk laid its loops out where the word now sits.
+-- @function luaebpf.emit.frame.stackframe:hold
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam string owner what the word is kept for, the same at every walk
+-- @treturn integer the offset of the word from the frame pointer
+-- @raise what `stack` raises, where the word takes the frame past what eBPF allows
+function stackframe:hold(pc, owner)
+	local word = self.held[owner]
+	if word == nil then
+		self.holds = self.holds + 1
+		word = self.holds
+		self.held[owner] = word
+		self.changed = true
+		self:stack(pc, self:depth())
+	end
+	return -SLOT * (above(self) + word)
+end
+
+---
 -- Takes `size` bytes below the frame's deepest word, in whole words, for a call that reads them by
 -- address: nothing outlives the call there.
 -- @function luaebpf.emit.frame.stackframe:below
@@ -369,6 +408,37 @@ function stackframe:below(pc, size)
 	local bottom = self:depth() + (size + SLOT - 1) // SLOT * SLOT
 	self:stack(pc, bottom)
 	return -bottom
+end
+
+-- the widest store of `left` bytes at `at` the verifier takes, which refuses a store to the stack not
+-- aligned to its width
+local function piece(at, left)
+	for _, width in ipairs(widths) do
+		if width <= left and at % width == 0 then
+			return width
+		end
+	end
+end
+
+---
+-- Stores the low `size` bytes of R1 at `at`, as one store of that width lays them out, in the widest
+-- pieces aligned to their width, R2 carrying each piece shifted down out of R1.
+-- @function luaebpf.emit.frame.stackframe:storebytes
+-- @tparam integer at the offset from the frame pointer
+-- @tparam integer size the bytes
+function stackframe:storebytes(at, size)
+	local done = 0
+	while done < size do
+		local width = piece(at + done, size - done)
+		local shift = (self.unit.bigendian and size - done - width or done) * BYTE
+		local src = insn.reg.R1
+		if shift ~= 0 then
+			src = self:move(insn.reg.R1, insn.reg.R2)
+			self.code:alui(insn.alu.RSH, src, shift)
+		end
+		self.code:store(insn.reg.FP, at + done, src, width)
+		done = done + width
+	end
 end
 
 ---

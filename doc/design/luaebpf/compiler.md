@@ -212,7 +212,10 @@ frame has 512 bytes, so a function uses at most 64 Lua registers, and one that n
 refused: "the function needs 520 bytes of stack, over the 512 eBPF allows". A call into the
 kernel Lua runtime writes the runtime's name and its arguments below the frame's deepest word,
 where nothing outlives the call, and the same refusal names its line where the frame and those
-words pass 512 bytes.
+words pass 512 bytes. A table a function builds as a map's key holds a word of the frame per field
+it is given, below the Lua registers that spill and above the iterators of the loops, where the
+field waits until a map's handler packs the key, below the frame's deepest word too, for the helper
+that reads it.
 
 ### Where the interpreter would raise
 
@@ -341,11 +344,15 @@ what `frame.lua` holds:
   packet reads the context struct, so the two proxies are one module.
 * `map.lua`: a lookup, an update and a delete through the kernel's helpers, the test that narrows
   a lookup, and the value or the struct field a lookup found.
+* `key.lua`: `NEWTABLE`, the table a function builds as the key of a map keyed by a `struct` codec,
+  a class whose fields `SETFIELD` gives it, which two paths join by its own `join`, and which packs
+  itself as `codec:pack` does where a map's handler takes it.
 * `runtime.lua`: the `run` method of a runtime, which `SELF` hands it, a call into the kernel Lua
   runtime, which `CALL` hands it, and the test of its answer, which `TEST` and `EQK` hand it.
 
-An opcode none of them lowers is refused with the reason `emit/init.lua` keeps for it, a table
-constructor's: "a table constructor cannot run in the kernel; build it in the file body".
+An opcode none of them lowers is refused with the reason `emit/init.lua` keeps for it, a positional
+table constructor's, `SETLIST`: "a table constructor cannot run in the kernel; build it in the file
+body".
 
 `LUAEBPF_DROP`, an environment variable the CLI has no option for, names one mechanism the
 compiler then leaves out, `divisor`, `bounds`, `loadbytes`, `verdict`, `action`, `lineinfo` or
@@ -359,7 +366,8 @@ eBPF has no heap, no call through a register and no recursion; its one exception
 never returns to the program; and a compiled function calls no metamethod. So each of these is
 refused at its line:
 
-* a table constructor, and `..`: "'..' cannot be applied in a compiled function";
+* a table constructor but the key of a map keyed by a `struct` codec, and `..`: "'..' cannot be
+  applied in a compiled function";
 * a closure made at run time, an assignment to an upvalue or a global, a write to a table that is
   not a map, a generic `for`, a to-be-closed variable and a `global` declaration;
 * a vararg function, and a call with a variable number of values;

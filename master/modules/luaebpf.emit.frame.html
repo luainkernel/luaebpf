@@ -405,7 +405,7 @@
     Declares what a Lua register may hold, a bit each, by the lowering whose code first gives a register
  that type, so a construct adds its own without editing a list every lowering shares, with what a
  value of it does under each opcode that reads it.  A handler is keyed by the opcode&rsquo;s name and called
- as <code>handler(f, pc, ins, state, value)</code>, <code>value</code> the one the opcode reads: the container of
+ as <code>handler(frame, pc, ins, state, value)</code>, <code>value</code> the one the opcode reads: the container of
  <code>GETTABUP</code>, <code>SETTABUP</code>, <code>GETFIELD</code>, <code>SETFIELD</code>, <code>GETI</code>, <code>GETTABLE</code>, <code>SETI</code> and <code>SETTABLE</code>, a field&rsquo;s
  name following it for <code>GETTABUP</code> and <code>GETFIELD</code>, the receiver of <code>SELF</code>, the operand of <code>LEN</code> and the
  callee of <code>CALL</code>; <a href="../modules/luaebpf.emit.method.html">method</a>, the call of a method <code>SELF</code> read off the value, is called with the
@@ -1419,7 +1419,7 @@
         </li>
         <li><span class="parameter">found</span>
             <span class="types"><span class="type">function</span></span>
-         <code>found(f, pc, state, i, value)</code>, the narrowing of register <code>i</code> on that arm
+         <code>found(frame, pc, state, i, value)</code>, the narrowing of register <code>i</code> on that arm
         </li>
     </ul>
 
@@ -1501,7 +1501,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.frame.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-21 16:08:50</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-21 16:22:59</span>
 </div>
 </footer>
 </body>

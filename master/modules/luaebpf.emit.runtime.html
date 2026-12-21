@@ -97,7 +97,7 @@
 	<td class="summary">Whether a register holds what a call into the runtime answered, alone or joined with another type.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.runtime.test">luaebpf.emit.runtime.test (f, pc, ins, state, taken)</a></td>
+	<td class="name"><a href="#luaebpf.emit.runtime.test">luaebpf.emit.runtime.test (frame, pc, ins, state, taken)</a></td>
 	<td class="summary">Narrows the answer of a call into the runtime where the program tests it: <code>if v then</code> and <code>v == nil</code>
  compare it with the kfunc&rsquo;s -1.</td>
 	</tr>
@@ -131,7 +131,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.runtime.test"><a name="luaebpf.emit.runtime.test"></a><strong>luaebpf.emit.runtime.test (f, pc, ins, state, taken)</strong></dt>
+    <dt id="luaebpf.emit.runtime.test"><a name="luaebpf.emit.runtime.test"></a><strong>luaebpf.emit.runtime.test (frame, pc, ins, state, taken)</strong></dt>
     <dd>
     Narrows the answer of a call into the runtime where the program tests it: <code>if v then</code> and <code>v == nil</code>
  compare it with the kfunc&rsquo;s -1.
@@ -139,7 +139,7 @@
 
     <h3>Parameters</h3>
     <ul>
-        <li><span class="parameter">f</span>
+        <li><span class="parameter">frame</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
          the frame of the function being lowered
         </li>
@@ -191,7 +191,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.runtime.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-21 16:08:50</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-21 16:22:59</span>
 </div>
 </footer>
 </body>

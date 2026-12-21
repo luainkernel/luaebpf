@@ -259,14 +259,15 @@ $ sudo luaebpf --errors /sys/fs/bpf/lunatik/protocols
 ```
 
 The count takes every stop, those the rate limit keeps out of the trace ring among them, on every
-CPU, and lasts while the program runs: each run starts it at zero, and `luaebpf stop` or `lunatik
-stop` takes it down with the program. The trace ring says when a stop happened and on which CPU,
-and laps; the count says how many there were. The object keeps the counts in a map of its own,
-`luaebpf_errors`, an entry per place and CPU, which the run pins beside the maps the file declares,
-at `<root>/luaebpf_errors`, and the lines of the places beside it, at `luaebpf_errors-lines`, so a
-map of the file cannot take that name: "'luaebpf_errors' is the map a program's errors are counted
-in". A program that may stop nowhere declares neither. A stop costs a lookup of its place's entry
-and an add before its line is logged; where the program does not stop, nothing changes.
+CPU, and lasts while the program runs: each run starts it at zero, as a replacement of its object
+does, and `luaebpf stop` or `lunatik stop` takes it down with the program. The trace ring says when
+a stop happened and on which CPU, and laps; the count says how many there were. The object keeps
+the counts in a map of its own, `luaebpf_errors`, an entry per place and CPU, which the run pins
+beside the maps the file declares, at `<root>/luaebpf_errors`, and the lines of the places beside
+it, at `luaebpf_errors-lines`, so a map of the file cannot take that name: "'luaebpf_errors' is the
+map a program's errors are counted in". A program that may stop nowhere declares neither. A stop
+costs a lookup of its place's entry and an add before its line is logged; where the program does
+not stop, nothing changes.
 
 ## The Lua a program may use
 

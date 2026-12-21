@@ -185,6 +185,29 @@ under `sudo`.
   and a link another pin still holds is off the device too. Closing a link's last descriptor frees
   it in the call (`bpf_link_release`, [#L3451](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/syscall.c#L3451)),
   so an attach whose pin failed leaves nothing attached once its handle closes.
+* **A link takes a new program in place, and only XDP checks its hook.** `BPF_LINK_UPDATE` calls the
+  link's `update_prog` ([syscall.c#L6023](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/syscall.c#L6023)):
+  tcx swaps the program in its slot of the chain
+  ([tcx.c#L232-L234](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/tcx.c#L232-L234)), and
+  XDP installs the new program over the old one
+  ([net/core/dev.c#L10655](https://github.com/torvalds/linux/blob/v7.2/net/core/dev.c#L10655)), so a
+  packet at the hook meets one program or the other. XDP refuses a program of another type or attach
+  type ([#L10640-L10641](https://github.com/torvalds/linux/blob/v7.2/net/core/dev.c#L10640-L10641)),
+  and tcx one of another type alone, through the old program's id it hands `bpf_mprog_attach`
+  ([mprog.c#L244-L246](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/mprog.c#L244-L246),
+  [#L43](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/mprog.c#L43)), so an egress program
+  would take an ingress link's slot, and the CLI compares `linkinfo`'s hook with `programs`' before
+  any update. Either kind of link then puts its reference on the old program
+  ([tcx.c#L237-L238](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/tcx.c#L237-L238),
+  [dev.c#L10661-L10662](https://github.com/torvalds/linux/blob/v7.2/net/core/dev.c#L10661-L10662)),
+  which nothing else may hold, so `update` opens every old program before the first link takes its
+  new one, to give it back where the kernel refuses a later link.
+* **A pinned map is adopted where its five attributes match.** libbpf adopts a pinned map whose type,
+  sizes, entries and flags match the declaration, and its `map_extra`, which the emitter never writes
+  ([libbpf.c#L5251-L5256](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.c#L5251-L5256)),
+  and fails the load on one that does not, and a failed load unpins only the maps it pinned itself
+  ([#L9015](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.c#L9015)), so a load
+  that names the maps to adopt and pins no other leaves the root as it was.
 * **tcx is libbpf 1.3.0.** `bpf_program__attach_tcx`, the `tcx` options of `bpf_link_create`
   the loader attaches with, and the `tcx/ingress` and `tcx/egress` sections arrive there
   ([libbpf.map#L393-L400](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.map#L393-L400),

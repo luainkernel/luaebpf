@@ -680,6 +680,24 @@ call.
   and one over an empty directory takes it. A stop exits 1 for a directory of
   ordinary files, which it keeps, for an empty and a missing one, and for a
   user other than root, and goes on to the roots after one it refuses.
+- **relink**: the calls of `luaebpf.loader` that read what a running script's
+  links and maps are and give its links the programs of a new object, driven
+  from `relink.host.lua` over a `luaebpf run` on the suite's device.
+  `linkinfo` reads an XDP link's type and the program the device carries, and
+  the link at each tcx hook its hook, and `programs` reads each program's type
+  and hook from its section; `mapinfo` of a pinned map answers what `maps`
+  answers of its file, which lists the declared maps and not
+  `luaebpf_errors`. A load that names the map the root pins pins nothing and
+  leaves the map its entry; an update gives an XDP link, and then the two tcx
+  links at once, the new object's programs, which the device carries, each
+  link keeping its id and the new XDP program reading the map the load named;
+  `pin` then pins the map the new object adds and the map of the counts and
+  the lines of its places. A list whose second link the kernel refuses, an
+  XDP link given a TC program, gives the first link its old program back, and
+  one whose second pin holds no link or whose second program the object lacks
+  is refused before any link is updated, as is a load that names a map the
+  object lacks. `linkinfo` and `mapinfo` of a path that pins nothing answer
+  nil and a message. The tcx rows skip where the loader has no tcx.
 
 One case reads the others rather than the compiler:
 

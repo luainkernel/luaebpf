@@ -125,9 +125,12 @@ local function compare(frame, pc, ins, state, relation, b)
 		frame:getreg(pc, state, ins.b, insn.reg.R2))
 end
 
-function branch.EQ(frame, pc, ins, state) return compare(frame, pc, ins, state, "EQ", state[ins.b]) end
-function branch.LT(frame, pc, ins, state) return compare(frame, pc, ins, state, "LT", state[ins.b]) end
-function branch.LE(frame, pc, ins, state) return compare(frame, pc, ins, state, "LE", state[ins.b]) end
+-- a comparison of two registers, the opcode named for its relation
+for _, relation in ipairs({"EQ", "LT", "LE"}) do
+	branch[relation] = function(frame, pc, ins, state)
+		return compare(frame, pc, ins, state, relation, state[ins.b])
+	end
+end
 
 local function compareconst(frame, pc, ins, state, relation, value)
 	local a, b = state[ins.a], {t = typeof(value), k = value}
@@ -147,11 +150,12 @@ local function compareconst(frame, pc, ins, state, relation, value)
 	return testjump(frame, pc, state, relations[relation][ins.k], insn.reg.R1, insn.reg.R2)
 end
 
-function branch.EQI(frame, pc, ins, state) return compareconst(frame, pc, ins, state, "EQ", ins.sb) end
-function branch.LTI(frame, pc, ins, state) return compareconst(frame, pc, ins, state, "LT", ins.sb) end
-function branch.LEI(frame, pc, ins, state) return compareconst(frame, pc, ins, state, "LE", ins.sb) end
-function branch.GTI(frame, pc, ins, state) return compareconst(frame, pc, ins, state, "GT", ins.sb) end
-function branch.GEI(frame, pc, ins, state) return compareconst(frame, pc, ins, state, "GE", ins.sb) end
+-- a comparison of a register with the immediate sB, the opcode named for its relation and I
+for relation in pairs(relations) do
+	branch[relation .. "I"] = function(frame, pc, ins, state)
+		return compareconst(frame, pc, ins, state, relation, ins.sb)
+	end
+end
 
 function branch.EQK(frame, pc, ins, state)
 	return compareconst(frame, pc, ins, state, "EQ", frame:constant(pc, ins.b))

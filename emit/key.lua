@@ -9,7 +9,6 @@
 -- the bytes `codec:pack` writes for the same fields.
 -- @module luaebpf.emit.key
 
-local class  = require("lunatik.class")
 local insn   = require("luaebpf.insn")
 local shared = require("luaebpf.emit.frame")
 
@@ -28,7 +27,7 @@ local NUMBER <const> = "a map key field is a number here"
 -- it out of its constructor's register, as `copied`. Its register holds no word: each field waits in a
 -- word of the frame until a map's handler packs the key.
 -- @type luaebpf.emit.key.mapkey
-local mapkey = class{}
+local mapkey = shared.abstract:new{}
 
 local key = {}
 
@@ -87,15 +86,28 @@ end
 
 ---
 -- The key two paths carry: the constructor where both agree on it, the fields both gave, and a copy
--- either made. The key itself where the join leaves it as it is, so the walk settles.
+-- either made. The key itself where the join leaves it as it is, so the walk settles. A value of
+-- another type joins as `luaebpf.emit.frame.abstract:join` does.
 -- @function luaebpf.emit.key.mapkey:join
--- @tparam luaebpf.emit.key.mapkey other the key of the other path
--- @treturn luaebpf.emit.key.mapkey
+-- @tparam luaebpf.emit.frame.abstract other the value of the other path
+-- @treturn luaebpf.emit.frame.abstract
 function mapkey:join(other)
+	if not key.is(other) then
+		return shared.abstract.join(self, other)
+	end
 	local site = self.site == other.site and self.site or nil
 	local given, widened = meet(self.given, site ~= nil and other.given or {})
 	local copied = self.copied or other.copied
 	return self:keeps(site, widened, copied) and self or new(site, given, copied)
+end
+
+---
+-- Whether the other value is this very key, which a join that widens nothing answers.
+-- @function luaebpf.emit.key.mapkey:same
+-- @tparam luaebpf.emit.frame.abstract other
+-- @treturn boolean
+function mapkey:same(other)
+	return self == other
 end
 
 -- whether `register` holds the key where its constructor built it: a copy would share the words its
@@ -194,7 +206,7 @@ local function fieldvalue(frame, pc, ins, state)
 		return insn.reg.R1, held
 	end
 	local value = state[ins.c]
-	if not shared.isinteger(value) then
+	if value == nil or not value:isinteger() then
 		frame:refuse(pc, NUMBER)
 	end
 	return frame:getreg(pc, state, ins.c, insn.reg.R1), value.k

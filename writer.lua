@@ -129,8 +129,13 @@ end
 -- map in a DATASEC of that name (tools/lib/bpf/libbpf.c). The section's bytes are read only for
 -- their length, so zeros of the right size are enough.
 local function attributes(map)
-	return {{name = "type", value = map.type}, {name = "max_entries", value = map.entries},
-		{name = "key_size", value = map.key.size}, {name = "value_size", value = map.value.size}}
+	local list = {{name = "type", value = map.type}, {name = "max_entries", value = map.entries}}
+	-- a queue has no key, and its key_size stays 0 where no member names one
+	if map.key ~= nil then
+		table.insert(list, {name = "key_size", value = map.key.size})
+	end
+	table.insert(list, {name = "value_size", value = map.value.size})
+	return list
 end
 
 local function maplayout(object, types, declared)

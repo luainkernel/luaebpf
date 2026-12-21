@@ -46,6 +46,7 @@ instruction alone computes something else, the compiler emits what lies between:
 | `if v then`, `v == nil` on an answer | false and true where the call answered nil | a test of zero reads `-1` as true | a comparison with `-1`, the branch that finds it storing the zero word nil is everywhere else |
 | `m[k] = v`, `m[k] = nil` | the kernel's `bpf.map` raises when the map refuses the update, or refuses the delete for any reason but an absent key | the helper's return code | the helper, and a stop on any code but zero, or `-ENOENT` from a delete |
 | `m[k]` with `k` outside the key's spec | `string.pack` raises | a store that keeps the low bytes | a key the compiler holds packed when the function is compiled, and one the program computes tested, which stops the program; a value alike |
+| `q:push(a, b)` | the kernel's `bpf.map` packs the record with the spec, raising where a value does not fit, and answers `false` where the queue is full | the helper reads the record by address, `value_size` bytes the verifier refuses until each is written, and answers 0 or `-E2BIG` | the record zeroed below the frame, each value held to its field's spec and stored at its offset, swapped by `BPF_END` where the layout marks it `bigendian`, then `bpf_map_push_elem` with flags 0, its 0 turned into `true` and any other code into `false` |
 | `v.field` of a struct value | the field the codec decodes, most significant byte first where the layout marks it `bigendian`, and a bitfield as the codec's view takes it out of its load | a load the verifier refuses until the program tests the lookup, in the kernel's byte order | a load at the field's offset and width, a `BPF_END` to big-endian where the layout marks a field wider than a byte `bigendian`, and the sign extended where the field is signed; for a bitfield, the load that covers it shifted right and masked, and the weight of its sign bit taken twice where it is signed, as the view computes it |
 | `return v`, the verdict | the kernel's Lua answers a value outside its type's actions, or a boolean, with the hook's fallback | `r0`, whose low 32 bits the kernel reads as an action, a boolean as 1 or 0 | `v` tested against the first and the last action, which stops the program outside them; a boolean refused, and so is a known `v` outside them |
 | any stop | the error, `<file>:<line>: <reason>`, which the hook logs, rate limited, in `luakfunc_invoke` | nothing: a program writes no log | a block per check, after the instructions where the function stops, that adds one to this CPU's count of the line's place in the map `luaebpf_errors`, then hands `bpf_trace_printk` the line, a constant of the object's `.data.luaebpf_errors`, under a window of `bpf_jiffies64` that lets ten lines through every five seconds, and goes on to them; a callee's stop is counted and logged by the callee alone |
@@ -831,6 +832,94 @@ which a field wider than a byte that the layout marks `bigendian` follows with `
 swap on a little-endian kernel, so the field reads as the codec decodes it. A bitfield is the load
 that covers it, shifted right by its shift and masked by its mask, `ihl` of an IPv4 header the low
 nibble of its first byte on a little-endian kernel.
+
+## Queues
+
+```Lua
+local map    = require("bpf.map")
+local struct = require("struct")
+local xdp    = require("bpf.xdp")
+local action = require("linux.xdp").action
+
+local event = struct{size = 8, fields = {{name = "port", offset = 0, size = 2},
+	{name = "length", offset = 4, size = 4}}}
+
+local events = map.queue("events", {value = event, entries = 2})
+local drops  = map.array("drops", {key = "I4", value = "I8", entries = 1})
+
+return xdp.program(function(ctx)
+	local p = ctx:packet()
+	local port = p:getuint16(36)
+	if not events:push(port, #p) then
+		local n = drops[0]
+		if n then
+			drops[0] = n + 1
+		end
+	end
+	return action.PASS
+end, {default = action.PASS})
+```
+
+`events:push(port, #p)` takes the values `event:pack` takes, in the order of the codec's `fields`.
+The helper reads the record by address, so the record is laid out below the frame, under the Lua
+registers, where nothing outlives the call: zeroed whole first, as `pack` zeroes the padding, then
+each value stored at its field's offset, held to its width as [Maps](#maps) holds a key. The helper
+is called by number, 87 `bpf_map_push_elem`. Instructions 0 to 15 read `port`, as
+[The packet](#the-packet) reads.
+
+```
+     line 15: if not events:push(port, #p) then
+ 16  *(u64 *)(r10 -48) = r8        port, to Lua register 5, past the receiver
+ 17  to 20: #p, to Lua register 6, at r10 -56
+ 21  *(u64 *)(r10 -64) = 0         the record, a word below the frame, zeroed
+ 22  r1 = *(u64 *)(r10 -48)        port
+ 23  r5 = r1
+ 24  r5 >>= 16
+ 25  if r5 != 0 goto 114           wider than I2: stops
+ 26  *(u16 *)(r10 -64) = r1        port, at offset 0
+ 27  to 30: #p held to I4, jumping to 145
+ 31  *(u32 *)(r10 -60) = r1        #p, at offset 4
+ 32  r1 = map events               two slots, relocated by libbpf
+ 34  r2 = r10
+ 35  r2 += -64                     the record, by address
+ 36  r3 = 0                        the flags: a full queue keeps its oldest record
+ 37  call 87                       bpf_map_push_elem
+ 38  r1 = 1
+ 39  if r0 == 0 goto 41            queued: true
+ 40  r1 = 0                        -E2BIG, the queue full: false
+ 41  r9 = r1                       what push answered
+ 42  to 44: if it is true, goto 78
+     lines 16 to 18: the drop counted
+ 45  to 77: drops[0] read, tested, and written back plus one, as Maps writes
+     line 21: return action.PASS
+ 78  to 80: r0 is 2, and the exit
+     line 22: end, {default = action.PASS})
+ 81  r0 = 0                        XDP_ABORTED, where Lua would raise
+ 82  exit
+     line 14: local port = p:getuint16(36)
+ 83  to 113: logs "queues.bpf.lua:14: out of bounds", then goto 81
+     line 15: if not events:push(port, #p) then
+114  to 144: logs "queues.bpf.lua:15: unsigned overflow", then goto 81
+145  to 175: the same, for #p
+     line 18: drops[0] = n + 1
+176  to 206: logs "queues.bpf.lua:18: the map 'drops' refused the update", then goto 81
+```
+
+Four frames, one after the other, on a little-endian kernel, over a queue that starts empty:
+
+| Frame | `port` | Path | `events` after | `drops[0]` after |
+|-------|--------|------|----------------|------------------|
+| 64 bytes, `35 00` at 36 | 53 | 37 answers 0, so 44 jumps to 78 | one record, `35 00 00 00 40 00 00 00` | 0 |
+| 64 bytes, `bb 01` at 36 | 443 | the same | two records | 0 |
+| 64 bytes, `50 00` at 36 | 80 | 37 answers `-E2BIG`, the queue holds its two entries, so 45 to 77 add one | unchanged | 1 |
+| 14 bytes | none | the read of the port jumps to 83, which logs "queues.bpf.lua:14: out of bounds", before the push | unchanged | 1 |
+
+Each run returns 2 but the last, which stops and returns 0, `XDP_ABORTED`. A kernel script opens
+the queue with the kernel's `bpf.map`, as `map.queue("/sys/fs/bpf/lunatik/<script>/events",
+event)`, and pops `{port = 53, length = 64}`, then `{port = 443, length = 64}`, then nil. A field
+wider than a byte that the layout marks `bigendian` is swapped by `BPF_END` before its store, as a
+read swaps it after its load, and a field at an offset its width does not divide is refused: the
+verifier takes a store to the stack only at an offset its width divides.
 
 ## Loops
 

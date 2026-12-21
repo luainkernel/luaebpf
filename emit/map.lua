@@ -5,16 +5,18 @@
 
 ---
 -- The maps a program file declares: a read, a write and a delete through the kernel's helpers, the
--- test that narrows a lookup, and the value or the struct fields the lookup found.
+-- test that narrows a lookup, the value or the struct fields the lookup found, and the push of a
+-- record to a queue.
 -- @module luaebpf.emit.map
 
 local insn  = require("luaebpf.insn")
 local maps  = require("luaebpf.maps")
+local proto = require("luaebpf.proto")
 local frame = require("luaebpf.emit.frame")
 
--- what each opcode that reads a value does, of a map the body declared and of a struct map value,
--- declared in place below
-local mapreads, recordreads = {}, {}
+-- what each opcode that reads a value does, of a map the body declared, of a queue it declared and of
+-- a struct map value, declared in place below
+local mapreads, queuereads, recordreads = {}, {}, {}
 
 local BYTE   <const> = frame.BYTE
 local KEY    <const> = frame.KEY
@@ -223,11 +225,94 @@ function mapreads.SETTABLE(f, pc, ins, state, container)
 	mapstore(f, pc, ins, state, target, packed(f, pc, state, ins.b, target.key, "key", insn.reg.R3))
 end
 
--- a table the body declared as a map
+-- a table the body declared as a map with a key
 local function ismap(value)
-	return maps.declares(value.k)
+	return maps.declares(value.k) and value.k.key ~= nil
 end
 frame.kind(frame.OTHER, ismap, mapreads)
+
+-- a queue is declared without a key, and a compiled function reaches it only through 'push'
+local function unkeyed(f, pc, _, _, container)
+	f:refuse(pc, "'%s' is a queue, which a compiled function only pushes to", container.k.name)
+end
+for _, op in ipairs({"GETTABUP", "SETTABUP", "GETFIELD", "SETFIELD", "GETI", "GETTABLE", "SETI", "SETTABLE"}) do
+	queuereads[op] = unkeyed
+end
+
+-- one value of the record at its offset: the verifier takes a store to the stack only at an offset
+-- its width divides, and a field the layout marks bigendian goes most significant byte first
+local function stagevalue(f, pc, state, i, value, bottom)
+	local offset = value.offset or 0
+	if offset % value.size ~= 0 then
+		f:refuse(pc, "a push stores a field whole, and %d is not a multiple of its %d bytes", offset,
+			value.size)
+	end
+	local src = packed(f, pc, state, i, value, "value", insn.reg.R1)
+	if value.bigendian and value.size > 1 then
+		src = f:move(src, insn.reg.R1)
+		f.code:swap(src, value.size)
+	end
+	f.code:store(insn.reg.FP, bottom + offset, src, value.size)
+end
+
+-- the record goes below the frame, where no Lua register lives and nothing outlives the call, zeroed
+-- whole first, as pack zeroes the padding and every bitfield
+local function stage(f, pc, ins, state, spec, values)
+	local words = (spec.size + frame.SLOT - 1) // frame.SLOT
+	local bottom = f:depth() + words * frame.SLOT
+	f:stack(pc, bottom)
+	for i = 1, words do
+		f.code:storei(insn.reg.FP, -bottom + (i - 1) * frame.SLOT, 0)
+	end
+	for i, value in ipairs(values) do
+		stagevalue(f, pc, state, ins.a + 1 + i, value, -bottom)
+	end
+	return -bottom
+end
+
+-- push answers true where the helper queued the record, and false where it answered an error
+local function queued(f, ins, state)
+	local code, done = f.code, f.code:label()
+	code:set(insn.reg.R1, 1)
+	code:branchi(insn.jump.JEQ, insn.reg.R0, 0, done)
+	code:set(insn.reg.R1, 0)
+	code:place(done)
+	f:setreg(ins.a, insn.reg.R1)
+	state[ins.a] = {t = frame.BOOL}
+end
+
+-- the values pack takes, after the receiver: one integer for a scalar spec, one per field of a codec
+local function push(f, pc, ins, state, queue)
+	local values = queue.value.values or {queue.value}
+	local nargs = ins.b - 2
+	if nargs ~= #values then
+		f:refuse(pc, "a push to '%s' is called with %d values, and its spec packs %d", queue.name, nargs,
+			#values)
+	end
+	local at = stage(f, pc, ins, state, queue.value, values)
+	f.code:map(insn.reg.R1, queue.name)
+	f:address(insn.reg.R2, at)
+	f.code:set(insn.reg.R3, ANY)
+	f.code:helper(proto.script("linux.bpf").func.map_push_elem)
+	if ins.c > 1 then
+		queued(f, ins, state)
+	end
+end
+
+-- 'push' is the one method a queue has
+function queuereads.method(f, pc, ins, state, callee)
+	if callee.name ~= "push" then
+		f:refuse(pc, "a queue has no method '%s' in a compiled function, which only pushes to it",
+			callee.name)
+	end
+	push(f, pc, ins, state, callee.recv.k)
+end
+
+-- a table the body declared as a queue
+local function isqueue(value)
+	return maps.declares(value.k) and value.k.key == nil
+end
+frame.kind(frame.OTHER, isqueue, queuereads)
 
 -- the value behind a pointer the program has just found non-null, which is the only place the
 -- verifier lets it be read. A struct stays the pointer it is, and its fields are read one at a

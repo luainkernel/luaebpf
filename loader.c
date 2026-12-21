@@ -569,6 +569,35 @@ static const char *lualoader_repin(lua_State *L, lualoader_t *loader, const char
 	return NULL;
 }
 
+/* the links of the paths lualoader_scan left on the top of the stack, none of them open yet */
+static lualoader_link_t *lualoader_newlinks(lua_State *L, int n)
+{
+	lualoader_link_t *links = lua_newuserdatauv(L, n * sizeof(lualoader_link_t), 0);
+	int i;
+
+	for (i = 0; i < n; i++) {
+		lua_rawgeti(L, -2, i + 1);
+		links[i].path = lua_tostring(L, -1); /* the table keeps it */
+		lua_pop(L, 1);
+		links[i].fd = links[i].old = -1;
+		links[i].program = NULL;
+	}
+	return links;
+}
+
+/* the link and its old program, which lualoader_match opened */
+static void lualoader_closelinks(lualoader_link_t *links, int n)
+{
+	int i;
+
+	for (i = 0; i < n; i++) {
+		if (links[i].fd >= 0)
+			close(links[i].fd);
+		if (links[i].old >= 0)
+			close(links[i].old);
+	}
+}
+
 /* every check that can refuse, the verifier's included, runs before the first link is updated */
 static const char *lualoader_swap(lua_State *L, lualoader_t *loader, const char *root, lualoader_link_t *links, int n)
 {
@@ -593,27 +622,15 @@ static int lualoader_replace(lua_State *L)
 {
 	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
 	const char *root = luaL_checkstring(L, 2);
-	int n = lualoader_scan(L, root), i;
+	int n = lualoader_scan(L, root);
 	lualoader_link_t *links;
 	const char *err;
 
 	if (n < 0)
 		return lualoader_fail(L, "couldn't open %s: %s", root, lualoader_strerror(errno));
-	links = lua_newuserdatauv(L, n * sizeof(lualoader_link_t), 0);
-	for (i = 0; i < n; i++) {
-		lua_rawgeti(L, -2, i + 1);
-		links[i].path = lua_tostring(L, -1); /* the table keeps it */
-		lua_pop(L, 1);
-		links[i].fd = links[i].old = -1;
-		links[i].program = NULL;
-	}
+	links = lualoader_newlinks(L, n);
 	err = lualoader_swap(L, loader, root, links, n);
-	for (i = 0; i < n; i++) {
-		if (links[i].fd >= 0)
-			close(links[i].fd);
-		if (links[i].old >= 0)
-			close(links[i].old);
-	}
+	lualoader_closelinks(links, n);
 	if (err != NULL)
 		return lualoader_fail(L, "%s", err);
 	err = lualoader_repin(L, loader, root);

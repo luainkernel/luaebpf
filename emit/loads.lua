@@ -70,8 +70,7 @@ end
 
 function loads.LFALSESKIP(frame, pc, ins, state)
 	frame:resolve(pc, state, ins.a, false)
-	frame.code:jump(frame:labelof(pc + 2))
-	frame:reach(pc + 2, state)
+	frame:jumpto(pc + 2, state)
 	return false
 end
 

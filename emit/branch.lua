@@ -36,9 +36,7 @@ local function settled(frame, pc, state, taken)
 		frame:reach(pc + 2, state)
 		return false
 	end
-	local target = frame:jumptarget(pc + 1)
-	frame.code:jump(frame:labelof(target))
-	frame:reach(target, state)
+	frame:jumpto(frame:jumptarget(pc + 1), state)
 	return false
 end
 
@@ -195,18 +193,14 @@ function branch.TESTSET(frame, pc, ins, state)
 	local taken = shared.copy(state)
 	frame:setreg(ins.a, insn.reg.R1)
 	taken[ins.a] = state[ins.b]
-	local target = frame:jumptarget(pc + 1)
-	frame.code:jump(frame:labelof(target))
+	frame:jumpto(frame:jumptarget(pc + 1), taken)
 	frame.code:place(skip)
-	frame:reach(target, taken)
 	frame:reach(pc + 2, state)
 	return false
 end
 
 function branch.JMP(frame, pc, _, state)
-	local target = frame:jumptarget(pc)
-	frame.code:jump(frame:labelof(target))
-	frame:reach(target, state)
+	frame:jumpto(frame:jumptarget(pc), state)
 	return false
 end
 

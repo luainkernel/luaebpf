@@ -282,6 +282,100 @@ local function placelayout(object, indexes, places)
 	named(object, indexes, datalayout(object, PLACES, places))
 end
 
+-- each function of a program, lowered into the unit its kind names and gathered into what the object
+-- carries of it: its calls, its kfuncs, its constants and its entry symbol
+local function lowerprogram(built, types, program, hook)
+	program.drop = hook
+	program.names = built.names
+	program.places = built.places
+	local entries = section(built.units, built.sections, program.section)
+	for i, frame in ipairs(emit.program(program)) do
+		local unit = i == 1 and entries or built.text
+		local at = place(types, unit, frame, built.cache, built.subprograms)
+		report(built.calls, frame)
+		extern(built.externs, built.called, program, frame)
+		constants(built.strings, built.kept, built.places, frame)
+		if i == 1 then
+			table.insert(built.order, {name = frame.name, section = program.section, value = at,
+				size = frame.code:len() * insn.SIZE, bind = elf.bind.GLOBAL,
+				type = elf.type.FUNC})
+		end
+	end
+end
+
+-- every program lowered, and what the object carries of them: the units of code, the symbols, the
+-- constants, the kfuncs and the calls into the kernel Lua runtime
+local function lowerall(declared, hook, types)
+	local text = blob(TEXT)
+	local built = {text = text, units = {text}, sections = {}, names = {}, cache = {}, called = {}, kept = {},
+		subprograms = {}, order = {}, externs = {}, calls = {}, strings = {}, places = {}}
+	-- maps, kfuncs and luaebpf_errors take their names before any function does, so a relocation names one symbol
+	for _, map in ipairs(maps.declared()) do
+		built.names[map.name] = true
+	end
+	reserve(built.names, declared)
+	for _, program in ipairs(declared) do
+		lowerprogram(built, types, program, hook)
+	end
+	return built
+end
+
+-- a section per unit of code that holds any
+local function codesections(object, units)
+	for _, unit in ipairs(units) do
+		if unit.at > 0 then
+			object:section{name = unit.name, type = elf.section.PROGBITS,
+				flags = elf.flags.ALLOC | elf.flags.EXEC, data = table.concat(unit.code), align = 8}
+		end
+	end
+end
+
+-- the sections of data and the symbols of what the object names, and the index of each symbol by the
+-- name a relocation looks it up by
+local function symbols(object, types, built, hook)
+	local indexes = {}
+	local mapsymbols = maplayout(object, types, objectmaps(built.places))
+	local datasymbols = datalayout(object, DATA, built.strings)
+	named(object, indexes, built.subprograms)
+	named(object, indexes, datasymbols)
+	placelayout(object, indexes, built.places)
+	for _, entry in ipairs(built.order) do
+		object:symbol(entry)
+	end
+	named(object, indexes, mapsymbols)
+	ksyms(object, types, built.externs, hook, indexes)
+	return indexes
+end
+
+-- the relocations of each unit of code, against the symbols' indexes
+local function relocate(object, units, indexes)
+	for _, unit in ipairs(units) do
+		local records = {}
+		for _, call in ipairs(unit.relocations) do
+			table.insert(records, {at = call.at, symbol = indexes[call.name], type = call.type})
+		end
+		if #records > 0 then
+			object:relocations(unit.name, records)
+		end
+	end
+end
+
+-- the license, and the BTF that describes each unit's functions and the lines they came from
+local function describe(object, types, units, license, hook)
+	object:section{name = "license", type = elf.section.PROGBITS, flags = elf.flags.ALLOC |
+		elf.flags.WRITE, data = license .. "\0", align = 1}
+	local described = {}
+	for _, unit in ipairs(units) do
+		if unit.at > 0 then
+			table.insert(described, {name = unit.name, funcs = unit.funcs,
+				lines = hook ~= "lineinfo" and unit.lines or {}})
+		end
+	end
+	local ext = types:ext(described) -- it interns the section names in .BTF's strings, so before pack
+	btfsection(object, ".BTF", types:pack())
+	btfsection(object, ".BTF.ext", ext)
+end
+
 ---
 -- Lowers the programs and writes the object that carries them.
 -- @function luaebpf.writer.write
@@ -293,75 +387,12 @@ end
 --   `<file>:<line>: calls the runtime '<name>'`
 -- @raise `<file>:<line>: <reason>` for every construct the subset refuses
 function writer.write(declared, hook)
-	local object, types, cache = elf.new(emit.bigendian), btf.new(emit.bigendian), {}
-	local text = blob(TEXT)
-	local units, sections = {text}, {}
-	local names, subprograms, order, externs, called, calls = {}, {}, {}, {}, {}, {}
-	local strings, kept, places = {}, {}, {}
-	-- maps, kfuncs and luaebpf_errors take their names before any function does, so a relocation names one symbol
-	for _, map in ipairs(maps.declared()) do
-		names[map.name] = true
-	end
-	reserve(names, declared)
-	for _, program in ipairs(declared) do
-		program.drop = hook
-		program.names = names
-		program.places = places
-		local entries = section(units, sections, program.section)
-		for i, frame in ipairs(emit.program(program)) do
-			local unit = i == 1 and entries or text
-			local at = place(types, unit, frame, cache, subprograms)
-			report(calls, frame)
-			extern(externs, called, program, frame)
-			constants(strings, kept, places, frame)
-			if i == 1 then
-				table.insert(order, {name = frame.name, section = program.section, value = at,
-					size = frame.code:len() * insn.SIZE, bind = elf.bind.GLOBAL,
-					type = elf.type.FUNC})
-			end
-		end
-	end
-
-	local indexes = {}
-	for _, unit in ipairs(units) do
-		if unit.at > 0 then
-			object:section{name = unit.name, type = elf.section.PROGBITS,
-				flags = elf.flags.ALLOC | elf.flags.EXEC, data = table.concat(unit.code), align = 8}
-		end
-	end
-	local mapsymbols = maplayout(object, types, objectmaps(places))
-	local datasymbols = datalayout(object, DATA, strings)
-	named(object, indexes, subprograms)
-	named(object, indexes, datasymbols)
-	placelayout(object, indexes, places)
-	for _, entry in ipairs(order) do
-		object:symbol(entry)
-	end
-	named(object, indexes, mapsymbols)
-	ksyms(object, types, externs, hook, indexes)
-	for _, unit in ipairs(units) do
-		local records = {}
-		for _, call in ipairs(unit.relocations) do
-			table.insert(records, {at = call.at, symbol = indexes[call.name], type = call.type})
-		end
-		if #records > 0 then
-			object:relocations(unit.name, records)
-		end
-	end
-
-	object:section{name = "license", type = elf.section.PROGBITS, flags = elf.flags.ALLOC |
-		elf.flags.WRITE, data = declared[1].license .. "\0", align = 1}
-	local described = {}
-	for _, unit in ipairs(units) do
-		if unit.at > 0 then
-			table.insert(described, {name = unit.name, funcs = unit.funcs,
-				lines = hook ~= "lineinfo" and unit.lines or {}})
-		end
-	end
-	local ext = types:ext(described) -- it interns the section names in .BTF's strings, so before pack
-	btfsection(object, ".BTF", types:pack())
-	btfsection(object, ".BTF.ext", ext)
-	return object:pack(), calls
+	local object, types = elf.new(emit.bigendian), btf.new(emit.bigendian)
+	local built = lowerall(declared, hook, types)
+	codesections(object, built.units)
+	relocate(object, built.units, symbols(object, types, built, hook))
+	describe(object, types, built.units, declared[1].license, hook)
+	return object:pack(), built.calls
 end
 
 return writer

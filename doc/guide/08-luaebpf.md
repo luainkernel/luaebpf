@@ -303,12 +303,13 @@ where it names none; "refused" means
 | [`m[k] = v`, `m[k] = nil`](09-luaebpf-by-example.md#maps) | the entry inserted or replaced, or deleted | the map refuses; `k` or `v` does not fit its spec | a known `k` or `v` does not fit it |
 | [`m[{len = 32, addr = addr}]`, `m` an `lpm_trie`](09-luaebpf-by-example.md#a-struct-key) | the value of the longest prefix the map holds that contains the address, no longer than `len`, or nil | a field does not fit its width and sign | as `m[k]` keyed by a `struct` is |
 | [`m[{saddr = saddr, dport = dport}]`, `m` keyed by a `struct`](09-luaebpf-by-example.md#a-struct-key) | the key `codec:pack` writes for the same fields, as `m[k]` takes it | a field does not fit its width and sign | a field is missing or the codec lacks it; a known field does not fit; the key is an integer |
-| [`local flow = {proto = proto}`, then `flow.dport = dport`](09-luaebpf-by-example.md#a-struct-key) | a key of a map keyed by a `struct`, its fields given by name | never | a field is given by index or a computed name, or is not a number; `flow` is used other than as a map's key or copied into another local |
+| [`local flow = {proto = proto}`, then `flow.dport = dport`](09-luaebpf-by-example.md#a-struct-key) | a key of a map keyed by a `struct`, or a record of a queue of one, its fields given by name | never | a field is given by index or a computed name, or is not a number; `flow` is used other than as a map's key or a push's value, or copied into another local |
+| [`q:push(n)`, `q:push({port = port, length = length})`, `q` a queue](09-luaebpf-by-example.md#queues) | `true` with the record queued, or `false` where it is not, as where the queue is full | `n` does not fit its spec, or a field its width and sign | the push takes no value or more than one; `n` is not a number, or the value of a `struct` spec not a table the function builds; a field is missing or the codec lacks it; a known value does not fit; a field's offset is not a multiple of its width; `q[k]`, `q[k] = v`, another method |
 | [`v.field`, `v` a struct value](09-luaebpf-by-example.md#maps) | the field, or the bitfield taken out of its load | never | the field does not exist; a write |
 | [`return v`, the verdict](09-luaebpf-by-example.md#the-verdict) | `v`, an action of the program's type | `v` is no action of it | `v` may be nil or a boolean; a known `v` is no action |
 
 Besides what the table refuses, these are refused: a table constructor but as the key of a map
-keyed by a `struct`, `..`, a closure, an assignment to an upvalue or a global, a write to a table
+keyed by a `struct` or the value of a push, `..`, a closure, an assignment to an upvalue or a global, a write to a table
 that is not a map, a generic `for`, `while`, `repeat`, a vararg function and a to-be-closed variable.
 So is a function with a jump that spans more instructions than a jump's offset holds, at the line the
 function is defined at.
@@ -385,9 +386,9 @@ unaligned access"; a TC read is not, since it copies its bytes before it reads t
 ## Maps
 
 The body declares a map with `bpf.map`: `map.hash(name, spec)`, `map.array(name, spec)`,
-`map.lru_hash(name, spec)`, `map.percpu_hash(name, spec)`, `map.percpu_array(name, spec)` or
-`map.lpm_trie(name, spec)`. The spec is `{key = ..., value = ..., entries = ...}`: the key is a
-`string.pack` format of one integer, four bytes wide in an array, or, in a hash, an LRU hash or a
+`map.lru_hash(name, spec)`, `map.percpu_hash(name, spec)`, `map.percpu_array(name, spec)`,
+`map.lpm_trie(name, spec)` or `map.queue(name, spec)`, whose spec has no key ([below](#queues)). The
+spec is `{key = ..., value = ..., entries = ...}`: the key is a `string.pack` format of one integer, four bytes wide in an array, or, in a hash, an LRU hash or a
 per-CPU hash, a `struct` codec, the only key an `lpm_trie` takes, the value one of those or a
 `struct` codec, each in the kernel's byte order but for a field the codec's layout marks
 `bigendian`, and `entries` the map's capacity. `lunatik run` creates the map and pins it at
@@ -463,10 +464,10 @@ end, {default = action.PASS})
 A kernel script reads the same entries through `map.lru_hash(path, tuple, "I8")`, keyed by a table
 of the same fields, and a program on the host writes one with the bytes `tuple:pack` gives. A field
 the program computes outside its width and sign stops the program with `string.pack`'s "unsigned
-overflow" or "integer overflow". The table is a key and nothing else: it is given every field of
-the layout on every path to its use, by name, it is used where its constructor built it and not
-through a copy, and any other use is refused, each at its line with a message of
-[Messages](#messages). Each field it is given takes a word of the function's stack, and the key's
+overflow" or "integer overflow". The table is a key, or a [queue](#queues)'s record, and nothing
+else: it is given every field of the layout on every path to its use, by name, it is used where its
+constructor built it and not through a copy, and any other use is refused, each at its line with a
+message of [Messages](#messages). Each field it is given takes a word of the function's stack, and the key's
 bytes take its size below them while the map's helper reads them.
 
 A longest-prefix-match map, `lpm_trie`, holds a value per network, and a program looks an address up
@@ -550,6 +551,54 @@ counts[k] = (counts[k] or 0) + 1
 
 A reader sums each CPU's value under the key, which `bpftool map lookup` prints one by one. The
 kernel's `bpf.map` has no constructor of either name, so a kernel script does not open a per-CPU map.
+
+### Queues
+
+A queue, `map.queue(name, {value = ..., entries = ...})`, hands a kernel script a stream of records
+without a call into Lua for each. A compiled function appends one with `q:push(value)`, and a kernel
+script pops them, first in first out:
+
+```Lua
+local event = struct{size = 8, fields = {
+	{name = "port", offset = 0, size = 2, signed = false},
+	{name = "length", offset = 4, size = 4, signed = false},
+}}
+
+local events = map.queue("events", {value = event, entries = 1024})
+local drops  = map.array("drops", {key = "I4", value = "I8", entries = 1})
+
+-- in the compiled function, port and length two numbers it read
+if not events:push({port = port, length = length}) then
+	drops[0] = (drops[0] or 0) + 1
+end
+```
+
+The kernel script opens it with the kernel's `map.queue`, which takes the path and the value's spec,
+`map.queue("/sys/fs/bpf/lunatik/<script>/events", event)`, and `events:pop()` answers
+`{port = ..., length = ...}`, or nil once the queue is empty.
+
+* `push` takes one value, as the kernel's `push` takes it: a number for a `string.pack` format,
+  `seen:push(port)`, and a table of the codec's fields by name for a `struct` codec, so the same line
+  pushes a record in a kernel script. It queues the bytes the spec's `pack` writes, zero over the
+  layout's bitfields.
+* The table is built as [a struct key](#maps) is, in the call or in a local given its fields before it.
+  A record that lacks a field is refused, "the map value lacks field 'length'", as the kernel's `push`
+  raises on it, and so is one that names a field the codec has not or a bitfield, "a map value has no
+  field 'len'", which the kernel's `push` leaves out.
+* `push` answers `true` for a record it queued and `false` for one it did not, and the program goes
+  on: a full queue keeps the records it holds. From Linux 6.15 `false` is also the answer where the
+  kernel gives up on the queue's lock, whose wait it bounds.
+* A value its field cannot pack stops the program, as one a map's spec cannot pack does.
+* A field whose offset is not a multiple of its width is refused: "a push stores a field whole, and 2
+  is not a multiple of its 4 bytes".
+* A compiled function has no other use of a queue: `q[k]`, `q[k] = v`, `q:pop()` and `q:peek()` are
+  refused.
+
+A push calls a helper the kernel gives a program under any license, and needs no module's BTF. A value
+the program computes for a field narrower than eight bytes may stop it, and a program that may stop
+loads only under a GPL-compatible license ([The license](#the-license)). The helper's number is
+`map_push_elem` of Lunatik's `linux.bpf`: over the kernel scripts of a Lunatik without it, a file that
+pushes is refused, "carries no 'func.map_push_elem'" ([Messages](#messages)).
 
 ## Calls
 
@@ -818,11 +867,20 @@ Each refusal reads `luaebpf: <file>:<line>: <message>`.
 | a map key has no field 'sprot' | `flows[{sprot = sport, ...}]` | the names of the codec's layout |
 | the map key lacks field 'dport' | `flows[flow]`, `flow.dport` given on one path only | the field on every path |
 | the map key field 'proto' 300 does not fit 'I1' | `{proto = 300, ...}` | a value the field's width and sign hold |
-| a map key is given its fields by name | `flow[1] = saddr`, `flow[name] = saddr` | `flow.saddr = saddr` |
+| a map key or value is given its fields by name | `flow[1] = saddr`, `flow[name] = saddr` | `flow.saddr = saddr` |
 | the map 'flows' is keyed by a struct; its key is a table of its fields | `flows[1]` | `flows[{saddr = saddr, ...}]` |
-| a map key cannot be copied in a compiled function | `local copy = flow`, then `flows[copy]`; `flow = {...}`, `flow` a local declared above | `flows[flow]`; `local flow = {...}` |
-| 'a map key' is read from a value the compiler cannot resolve | `flow.saddr`, `flow[1]`, `flow` a map key | the value the field was given |
-| a map key field is a number here | `{saddr = true, ...}` | a number |
+| a map key or value cannot be copied in a compiled function | `local copy = flow`, then `flows[copy]` or `events:push(copy)`; `flow = {...}`, `flow` a local declared above | `flows[flow]`; `local flow = {...}` |
+| 'a map key or value' is read from a value the compiler cannot resolve | `flow.saddr`, `flow[1]`, `flow` a map key or a queue's record | the value the field was given |
+| a map key or value field is a number here | `{saddr = true, ...}` | a number |
+| a queue map has no key | `map.queue("events", {key = "I4", ...})` | `{value = ..., entries = ...}` |
+| 'events' is a queue, which a compiled function only pushes to | `events[1]`, `events[1] = 1`, `events.x` | `events:push(...)` |
+| a queue has no method 'pop' in a compiled function, which only pushes to it | `events:pop()`, `events:peek()` | the kernel's `bpf.map` in a kernel script |
+| a push to 'events' takes one value, not 2 | `events:push(port, length)`, `events:push()` | `events:push({port = port, length = length})` |
+| the queue 'events' holds a struct; its value is a table of its fields | `events:push(port)`, or a table of the body | a table the function builds, `events:push({port = port, ...})` |
+| the map value lacks field 'length' | `events:push({port = port})`, `length` given on one path only | the field on every path |
+| a map value has no field 'len' | `events:push({len = length, ...})`, `v.len`, `v` a struct value | the names of the codec's layout; a push takes no bitfield |
+| a push stores a field whole, and 2 is not a multiple of its 4 bytes | a push to a queue whose codec has a four-byte field at offset 2 | the field at a multiple of its width |
+| the map value field 'port' 65536 does not fit 'I2' | `events:push({port = 65536, ...})` | a value the field's width and sign hold |
 | '..' cannot be applied in a compiled function | `a .. b` | the string in the body |
 | 'print' is not a Lua function this program file declares | `print`, `pcall`, `math.floor`, `ipairs` in a generic `for` | a Lua function of the file |
 | global 'limit' is not a compile-time value | a global the body never set | set it in the body |

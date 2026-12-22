@@ -70,8 +70,9 @@ the program reads, `xdp_md` or `__sk_buff`, the field each of its methods reads,
 write, and the method that opens the packet, and the kfunc its type's module registers,
 `bpf_luaxdp_run` or `bpf_luatc_run`, which a call into the kernel Lua runtime lowers to.
 `bpf.map.hash`, `bpf.map.array`, `bpf.map.lru_hash`, `bpf.map.percpu_hash`,
-`bpf.map.percpu_array` and `bpf.map.lpm_trie` check a map's spec and leave the map in
-`maps.lua`, and a table a compiled function reaches is a map exactly when `maps.lua` holds it.
+`bpf.map.percpu_array`, `bpf.map.lpm_trie` and `bpf.map.queue` check a map's spec and leave the map in
+`maps.lua`, a queue's with no key, and a table a compiled function reaches is a map exactly when
+`maps.lua` holds it.
 `lunatik.runtime`, of the compile-time twin of the kernel's `lunatik`, takes the script a runtime
 runs and returns a proxy of the metatable `emit/runtime.lua` keeps, and a method a compiled function
 reads off a value goes to that module exactly when it finds its metatable on the value.
@@ -207,9 +208,10 @@ the call of that method, its length and a call of it. The opcode looks the handl
 value's type, the value's `handler`, and does its own, a read of a table the body holds or a refusal,
 with a value whose type declares none, which a register several types joined in is. A value of
 one type may read in more than one way: a table the body holds is a compile-time value whether it
-is a map, a struct codec or a runtime, and a lookup a map value whether its map holds a struct, so
-the module that reads it declares a kind of the type, `frame.kind`, a test of the value and the
-handlers it reads by, while the name a refusal gives the value and the join read the type alone.
+is a map, a queue, a struct codec or a runtime, and a lookup a map value whether its map holds a
+struct, so the module that reads it declares a kind of the type, `frame.kind`, a test of the value
+and the handlers it reads by, while the name a refusal gives the value and the join read the type
+alone.
 
 `emit/init.lua` walks a function's bytecode carrying an abstract state, the type of each register
 and the value the compiler holds for it, if any. Each edge leaves its state at the instruction it
@@ -232,10 +234,10 @@ frame has 512 bytes, so a function uses at most 64 Lua registers, and one that n
 refused: "the function needs 520 bytes of stack, over the 512 eBPF allows". A call into the
 kernel Lua runtime writes the runtime's name and its arguments below the frame's deepest word,
 where nothing outlives the call, and the same refusal names its line where the frame and those
-words pass 512 bytes. A table a function builds as a map's key holds a word of the frame per field
-it is given, below the Lua registers that spill and above the iterators of the loops, where the
-field waits until a map's handler packs the key, below the frame's deepest word too, for the helper
-that reads it.
+words pass 512 bytes. A table a function builds as a map's key or a queue's record holds a word of
+the frame per field it is given, below the Lua registers that spill and above the iterators of the
+loops, where the field waits until a handler packs the table, below the frame's deepest word too, for
+the helper that reads it.
 
 ### Where the interpreter would raise
 
@@ -372,9 +374,13 @@ what `frame.lua` holds:
   packet reads the context struct, so the two proxies are one module.
 * `map.lua`: a lookup, an update and a delete through the kernel's helpers, the test that narrows
   a lookup, and the value or the struct field a lookup found.
-* `key.lua`: `NEWTABLE`, the table a function builds as the key of a map keyed by a `struct` codec,
-  a class whose fields `SETFIELD` gives it, which two paths join by its own `join`, and which packs
-  itself as `codec:pack` does where a map's handler takes it.
+* `key.lua`: `NEWTABLE`, the table a function builds as the key of a map keyed by a `struct` codec, or
+  as the record it pushes to a queue of one, a class whose fields `SETFIELD` gives it, which two paths
+  join by its own `join`, and which packs itself as `codec:pack` does where the handler of a map or of
+  a queue takes it. A refusal made where it is packed names the key or the value, and one made before,
+  where the compiler does not hold yet which of the two it is, names both.
+* `queue.lua`: the push of one value to a queue, a number packed below the frame or a table that
+  `key.lua` packs there, and the refusal of every other use of one.
 * `runtime.lua`: the `run` method of a runtime, which `SELF` hands it, a call into the kernel Lua
   runtime, which `CALL` hands it, and the test of its answer, which `TEST` and `EQK` hand it.
 
@@ -394,8 +400,8 @@ eBPF has no heap, no call through a register and no recursion; its one exception
 never returns to the program; and a compiled function calls no metamethod. So each of these is
 refused at its line:
 
-* a table constructor but the key of a map keyed by a `struct` codec, and `..`: "'..' cannot be
-  applied in a compiled function";
+* a table constructor but the key of a map keyed by a `struct` codec or the value pushed to a queue
+  of one, and `..`: "'..' cannot be applied in a compiled function";
 * a closure made at run time, an assignment to an upvalue or a global, a write to a table that is
   not a map, a generic `for`, a to-be-closed variable and a `global` declaration;
 * a vararg function, and a call with a variable number of values;

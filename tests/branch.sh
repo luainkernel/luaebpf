@@ -6,10 +6,13 @@
 # Tests comparisons and branches against the interpreter.
 #   - == ~= < <= > >= in their register (EQ, LT, LE) and immediate (EQI, LTI, LEI, GTI, GEI,
 #     EQK) forms, over pairs that put a negative against a positive on every relation, which an
-#     unsigned jump gets wrong
+#     unsigned jump gets wrong, and both sides on one value, the register on the constant in the
+#     immediate forms, where a strict relation and its non-strict neighbour answer apart
 #   - if/elseif/else, and, or, not, TEST and TESTSET
 #   - Lua's truth, which the bits do not carry: 0 is true, and only false and nil are not
-#   - a comparison held in a register as a boolean, and an 'or' of two, then tested
+#   - a comparison held in a register as a boolean, and an 'or' of two, then tested: held, LT,
+#     LEI, GTI and GEI compile to the jump taken when the relation holds, where an 'if' alone
+#     compiles each to the one taken when it fails, and run over the same pairs
 #   - '==' against nil, true, false and a string the body captured, where the compiler holds the
 #     other side's type but not its value, so only the two types answer: in a register, false,
 #     nil and the integer zero are one word

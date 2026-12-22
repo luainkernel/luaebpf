@@ -30,7 +30,7 @@ TITLE="luaebpf: a netfilter rule after a TC program at tcx ingress counts the pa
 
 DIR="$(dirname "$(readlink -f "$0")")"
 
-source /usr/local/share/lunatik/tests/lib.sh || exit 1
+source /usr/local/share/luaebpf/tests/lib.sh || exit 1
 source "$DIR/common.sh"
 
 LUAEBPF_RUNS="mark"

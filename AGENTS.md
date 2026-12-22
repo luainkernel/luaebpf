@@ -31,7 +31,7 @@ compiled on the host into a BPF object that `luaebpf run` attaches to a device, 
 ## Build, install, test
 
     make LUNATIK=<a Lunatik checkout>    # .. by default
-    sudo make install tests_install
+    sudo make install tests_install LUNATIK=<the same checkout>
     sudo make uninstall tests_uninstall
     make clean
 
@@ -44,13 +44,13 @@ checkout's `autogen` and `bin/lunatic` targets build, from its `luac/` and the k
 `LUA_PATH` as `luaebpf/`, `standalone/` in it, the loader under `LUA_CPATH` as `luaebpf/loader.so`, and
 `bin/luaebpf` in `/usr/local/bin`.
 
-`sudo make tests_install` puts the cases of `tests/`, their program files and their host Lua under
+`sudo make tests_install` puts the cases of `tests/`, their program files, their host Lua and the
+`tests/lib.sh` of the checkout `LUNATIK` names, which every case sources, under
 `/usr/local/share/luaebpf/tests`, and the kernel scripts they call under
 `/lib/modules/lua/tests_luaebpf`, a root whose name does not begin with `luaebpf`, which `init.lua`'s
-searcher claims through the host's `package.path`. The cases source the `tests/lib.sh` Lunatik's
-`make tests_install` puts under `/usr/local/share/lunatik/tests`, and run its CLI and its modules, so a
-run takes Lunatik's `make install` and `make tests_install` first, then this tree's
-`make && sudo make install tests_install`, then the suite:
+searcher claims through the host's `package.path`. The cases run Lunatik's CLI and its modules, so a run
+takes Lunatik's `make install` first, then this tree's `make` and `sudo make install tests_install`, then
+the suite:
 
     bash harness/tools/lunatik-host sudo bash /usr/local/share/luaebpf/tests/run.sh
 

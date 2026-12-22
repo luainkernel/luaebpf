@@ -5,12 +5,12 @@ The cases of the compiler. Output follows
 
 ## Requirements
 
-- Lunatik installed, with its tests: `sudo make install tests_install` in a
-  Lunatik checkout, whose `tests/lib.sh` every case sources from
-  `/usr/local/share/lunatik/tests`
-- the compiler and this suite installed: `make && sudo make install tests_install`
-  here, which puts the cases under `/usr/local/share/luaebpf/tests` and the
-  kernel scripts they call under `/lib/modules/lua/tests_luaebpf`
+- Lunatik installed: `sudo make install` in a Lunatik checkout
+- the compiler and this suite installed: `make LUNATIK=<a Lunatik checkout>` and
+  `sudo make install tests_install LUNATIK=<the same checkout>` here, which puts
+  the cases under `/usr/local/share/luaebpf/tests`, with that checkout's
+  `tests/lib.sh`, which every case sources, and the kernel scripts they call
+  under `/lib/modules/lua/tests_luaebpf`
 - Root privileges
 
 ## Running
@@ -27,10 +27,10 @@ One case:
 sudo bash /usr/local/share/luaebpf/tests/pass.sh
 ```
 
-`run.sh` exits 1 naming Lunatik's `make tests_install` where its `lib.sh` is
-missing, and a case run alone exits 1 at the line that sources it, where bash
-names the file it could not read. The cases of `lunatik run --dev`,
-`lunatik stop` and `lunatik unload` are Lunatik's, in its `tests/luaebpf`.
+`run.sh` exits 1 naming `make tests_install` where `lib.sh` is missing, and
+a case run alone exits 1 at the line that sources it, where bash names the file
+it could not read. The cases of `lunatik run --dev`, `lunatik stop` and
+`lunatik unload` are Lunatik's, in its `tests/luaebpf`.
 
 ## Cases
 
@@ -57,9 +57,9 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
 
 - **helpers**: no program: a copy of `run.sh`, alone in a scratch directory,
   runs in a mount namespace of its own whose tmpfs over
-  `/usr/local/share/lunatik/tests` hides Lunatik's `lib.sh` there and leaves
-  the host's in place. It exits 1, its message names Lunatik's
-  `make tests_install`, and it runs no case. Skips when `unshare` is missing.
+  `/usr/local/share/luaebpf/tests` hides `lib.sh` there and leaves the host's
+  in place. It exits 1, its message names `make tests_install`, and it runs no
+  case. Skips when `unshare` is missing.
 - **host**: the body runs from the chunk `lunatic` compiles, rewritten for
   the CLI's Lua, and computes as the kernel does: `10 / 4` is the integer 2,
   and `"10" // 3` is 3 through the metamethod event the rewrite renumbers. It
@@ -629,9 +629,9 @@ publishes no BTF for the module whose kfunc its programs call.
 
 One case reads the others rather than the compiler:
 
-- **alone**: each `.sh` beside it but `run.sh` and `common.sh`, itself
+- **alone**: each `.sh` beside it but `run.sh`, `common.sh` and `lib.sh`, itself
   included, runs its lines through its first `source` in a scratch directory,
-  where Lunatik's `lib.sh` is named as a file the directory does not hold, with
-  a line after them that exits 0: each exits 1, and a case that sources nothing
-  fails without running.
+  where `lib.sh` is named as a file the directory does not hold, with a line
+  after them that exits 0: each exits 1, and a case that sources nothing fails
+  without running.
 

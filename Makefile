@@ -13,8 +13,9 @@ LUA_CPATH = $(shell $(LUA) -E -e 'print(package.cpath:match("([^;]*)/%?%.so;"))'
 LUAEBPF_INSTALL_PATH = ${LUA_PATH}/luaebpf
 BIN_INSTALL_PATH = /usr/local/bin
 
-# the suite's cases and the program files they compile, and the kernel scripts they run and require
-# under a root not named luaebpf*, a name init.lua's searcher claims through the host's path
+# the suite's cases, the program files they compile and the lib.sh of LUNATIK they source, and the
+# kernel scripts they run and require under a root not named luaebpf*, a name init.lua's searcher
+# claims through the host's path
 TESTS_INSTALL_PATH = /usr/local/share/luaebpf/tests
 TESTS_SCRIPTS_INSTALL_PATH = /lib/modules/lua/tests_luaebpf
 TESTS_SCRIPTS := $(filter-out %.bpf.lua %.host.lua,$(wildcard tests/*.lua))
@@ -90,6 +91,7 @@ tests_install:
 	${RM} -r ${TESTS_INSTALL_PATH} ${TESTS_SCRIPTS_INSTALL_PATH}
 	${MKDIR} ${TESTS_INSTALL_PATH} ${TESTS_SCRIPTS_INSTALL_PATH}
 	${INSTALL} -m 0755 tests/*.sh ${TESTS_INSTALL_PATH}
+	${INSTALL} -m 0644 ${LUNATIK}/tests/lib.sh ${TESTS_INSTALL_PATH}
 	${INSTALL} -m 0644 tests/*.bpf.lua tests/*.host.lua ${TESTS_INSTALL_PATH}
 	${INSTALL} -m 0644 ${TESTS_SCRIPTS} ${TESTS_SCRIPTS_INSTALL_PATH}
 

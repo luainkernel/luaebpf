@@ -66,7 +66,7 @@ ktap_plan $CASES
 reason=
 command -v readelf >/dev/null || reason="readelf is not installed"
 command -v bpftool >/dev/null || reason="bpftool is not installed"
-lua5.5 "$DIR/searchpath.host.lua" luaebpf.insn 2>/dev/null \
+lua5.5 "$DIR/searchpath.host.lua" luaebpf.insn >/dev/null 2>&1 \
 	|| reason="luaebpf is not installed; run make and make install"
 if [ -n "$reason" ]; then
 	skip_script "luaebpf: $reason"

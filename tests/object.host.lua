@@ -4,6 +4,8 @@
 --
 -- Writes an XDP program assembled by hand, for the object case (see object.sh).
 
+require("luaebpf.standalone") -- ahead of the modules that require lunatik.class and lunatik.config
+
 local insn = require("luaebpf.insn")
 local elf  = require("luaebpf.elf")
 local btf  = require("luaebpf.btf")

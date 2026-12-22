@@ -31,7 +31,7 @@ compiled on the host into a BPF object that `luaebpf run` attaches to a device, 
 ## Build, install, test
 
     make LUNATIK=<a Lunatik checkout>    # .. by default
-    sudo make install tests_install LUNATIK=<the same checkout>
+    sudo make install tests_install LUNATIK=<the same> # luaebpf and its suite
     sudo make uninstall tests_uninstall
     make clean
 
@@ -48,9 +48,9 @@ checkout's `autogen` and `bin/lunatic` targets build, from its `luac/` and the k
 `tests/lib.sh` of the checkout `LUNATIK` names, which every case sources, under
 `/usr/local/share/luaebpf/tests`, and the kernel scripts they call under
 `/lib/modules/lua/tests_luaebpf`, a root whose name does not begin with `luaebpf`, which `init.lua`'s
-searcher claims through the host's `package.path`. The cases run Lunatik's CLI and its modules, so a run
-takes Lunatik's `make install` first, then this tree's `make` and `sudo make install tests_install`, then
-the suite:
+searcher claims through the host's `package.path`. A case whose program calls a runtime skips where
+Lunatik is not installed, so luaebpf's whole suite takes Lunatik's `make install` before this tree's
+`make` and install, then:
 
     bash harness/tools/lunatik-host sudo bash /usr/local/share/luaebpf/tests/run.sh
 

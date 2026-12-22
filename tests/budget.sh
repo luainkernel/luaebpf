@@ -7,8 +7,8 @@
 # caught here rather than against the million-instruction limit.
 #   - the "processed N insns" figure the verifier's log prints for the heaviest program of each
 #     corpus is reported as a KTAP comment and asserted under a ceiling
-#   - the calls into the kernel Lua runtime are among them only where the kernel publishes luaxdp's
-#     BTF, in which libbpf resolves their kfunc
+#   - the calls into the kernel Lua runtime are among them only where Lunatik is installed and the
+#     kernel publishes luaxdp's BTF, in which libbpf resolves their kfunc
 # The ceiling is set from what was measured, not predicted; the figures are in
 # luaebpf/doc/design/luaebpf/plan.md.
 #

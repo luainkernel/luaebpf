@@ -8,8 +8,9 @@ build, load and attach a program and drive a ping through it); its `tests/bpf/` 
 pinned maps from the shell. Read both, plus its `tests/lib.sh`, which `make tests_install`
 puts beside the cases here, and every one of them sources, before writing anything new.
 
-The suite is `tests/`. Once a Lunatik checkout has run `sudo make install`, this tree runs
-`make LUNATIK=<that checkout>` and `sudo make install tests_install LUNATIK=<that checkout>`, then
+The suite is `tests/`. This tree runs `make LUNATIK=<a Lunatik checkout>` and
+`sudo make install tests_install LUNATIK=<that checkout>`, after that checkout's `sudo make install`,
+without which the cases that need a kernel Lua runtime skip, then
 `bash harness/tools/lunatik-host sudo bash /usr/local/share/luaebpf/tests/run.sh`. The cases of
 `lunatik run --dev`, `lunatik stop` and `lunatik unload` are Lunatik's, in its `tests/luaebpf/`, and
 run with `sudo lunatik test luaebpf`.
@@ -72,10 +73,10 @@ front, so a crashed run does not poison the next.
 
 **Feature skips, not failures.** A kernel without `may_goto` runs the runtime-bound loop tests
 without asserting the header; a libbpf without `bpf_program__attach_tcx` skips the TC attach tests;
-a kernel that publishes no BTF for `luaxdp` or `luatc` skips the cases whose programs call that
-module's kfunc; a machine whose trace ring is not mounted at `/sys/kernel/tracing`, or whose tracing
-is off, skips the cases that read the line a stop logs; a machine without `bpftool` skips the suite
-with the reason.
+a host without Lunatik, or a kernel that publishes no BTF for `luaxdp` or `luatc`, skips the cases
+whose programs call that module's kfunc; a machine whose trace ring is not mounted at
+`/sys/kernel/tracing`, or whose tracing is off, skips the cases that read the line a stop logs; a
+machine without `bpftool` skips the suite with the reason.
 
 ## Test matrix
 

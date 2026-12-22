@@ -34,7 +34,8 @@ luaebpf_start 2
 
 # BYTECODE=1 installs a module as the stripped chunk lunatic writes
 echo 'return {width = 10 / 4}' > "$LUAEBPF_WORK/kernelchunk.lua"
-lunatic -s -o "$LUAEBPF_KERNELCHUNK" "$LUAEBPF_WORK/kernelchunk.lua" || fail "luaebpf: lunatic wrote no chunk"
+PATH="$(luaebpf_installed luaebpf.proto)/standalone:$PATH" lunatic -s -o "$LUAEBPF_KERNELCHUNK" \
+	"$LUAEBPF_WORK/kernelchunk.lua" || fail "luaebpf: lunatic wrote no chunk"
 
 # modules the host installs, named as kernel scripts; the C one is an empty file, which the C
 # searcher would hand to dlopen ahead of the kernel scripts
@@ -50,7 +51,8 @@ mkdir "$shadow/luaebpf"
 echo 'return "host"' > "$shadow/luaebpf/probe.lua"
 
 # the versioned names are what lua5.5 reads first, whatever the environment exports
-output=$(LUA_PATH_5_5="$shadow/?.lua;;" LUA_CPATH_5_5="$shadow/?.so;;" luaebpf_compile host)
+output=$(LUAEBPF_KERNEL=$(luaebpf_scripts) LUA_PATH_5_5="$shadow/?.lua;;" LUA_CPATH_5_5="$shadow/?.so;;" \
+	luaebpf_compile host)
 if [ $? -ne 0 ]; then
 	comment "$output"
 	fail "luaebpf: the body does not run lunatic's bytecode, reads a host module, or hands over other bytecode"

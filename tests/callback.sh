@@ -28,7 +28,7 @@
 #     the one extern of that name
 #   - the key the call stores reads back as the runtime's name from an object of either byte order,
 #     as llvm-objdump disassembles it for that order; skipped where llvm-objdump is not installed
-# The runtime cases skip where the kernel publishes no BTF for luaxdp.
+# The runtime cases skip where Lunatik is not installed or the kernel publishes no BTF for luaxdp.
 #
 # Usage: sudo bash tests/callback.sh
 

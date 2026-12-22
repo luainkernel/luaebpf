@@ -132,7 +132,7 @@ under `sudo`.
 
 ### What the loader rests on
 
-`luaebpf.loader` (`bin/luaebpf/loader.c`) is the libbpf half of `lunatik run`, a C module of the CLI's Lua.
+`luaebpf.loader` (`loader.c`) is the libbpf half of `lunatik run`, a C module of the CLI's Lua.
 
 * **The verifier's log comes through the open options.** With `kernel_log_buf` set and
   `kernel_log_level` left at 0
@@ -709,7 +709,7 @@ the body and the program. What that chunk carries, and what the rewrite changes:
 * The functions the body hands over are closures of that chunk: `string.dump` gives each one's
   prototype, read back with the CLI's tables, and `debug.getupvalue` its captured environment. A
   module the body requires from the kernel scripts' tree loads the same way, through `lunatic`,
-  source or a chunk `BYTECODE=1` installed; the compile-time modules under `bin/luaebpf/` are the
+  source or a chunk `BYTECODE=1` installed; the compile-time modules under luaebpf's `lib/` are the
   CLI's own Lua. A function from anywhere else, the compile-time modules or a string given to
   `load`, is refused as a compiled function.
 

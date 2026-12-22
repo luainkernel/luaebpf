@@ -1,6 +1,6 @@
 # The Lua to eBPF compiler
 
-How `bin/luaebpf` takes a program file to a program attached to a device, for whoever changes the
+How `luaebpf` takes a program file to a program attached to a device, for whoever changes the
 compiler. What the author of a program file reads is the guide page,
 [Compiling Lua to eBPF](../../guide/08-luaebpf.md), and what each construct compiles to is listed
 in [Lua to eBPF by example](../../guide/09-luaebpf-by-example.md).
@@ -49,7 +49,7 @@ requires, installed as source".
 
 The order in which `require` finds a module in the body is in
 [Program files](https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#program-files). `compile`, in `init.lua`, builds
-it: while the body runs, `package.path` is the compile-time modules in `bin/luaebpf/lib/` and
+it: while the body runs, `package.path` is the compile-time modules in `lib/` and
 `package.cpath` is empty, a searcher `init.lua` adds finds the compiler's own `luaebpf.*` through
 the host's path, and the last one, which `proto.lua` adds, loads a module under `/lib/modules/lua/`,
 or the directory `lunatik bpf --scripts=` names, through `lunatic`, as the program file is loaded.
@@ -161,10 +161,12 @@ report reads the lines the kernel holds for the running program, not the object 
 
 ### Building and installing
 
-`make` builds `bin/lunatic`, the two bytecode tables and `bin/luaebpf/loader.so`. `make install`
-puts `lunatic` beside `lunatik`, the compiler under the host's Lua path as `luaebpf/`, and the
-loader under its C path, and then runs `lunatik bpf` over the program files of `examples/` and
-`tests/`, but the `luaebpf` suite's, leaving each object at its script's path under
+Lunatik's `make` builds `bin/lunatic` and, in `luaebpf/`, where it mounts this repository, the two
+bytecode tables and `loader.so`; this repository's `make` builds the tables and the loader alone.
+`make install` of either puts the compiler under the host's Lua path as `luaebpf/` and the
+loader under its C path. Lunatik's also puts `lunatic` beside `lunatik`, and then runs
+`lunatik bpf` over the program files of its `examples/` and `tests/`, but the `luaebpf`
+suite's, leaving each object at its script's path under
 `/usr/local/lib/bpf/luaebpf/`, `LUAEBPF_OBJECTS_INSTALL_PATH`, where `lunatik run` looks for it
 ([Compiled programs](https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#compiled-programs)), once it has removed
 what its previous run left under `examples/` and `tests/` there.

@@ -757,8 +757,10 @@ pins the link that holds it at `/sys/fs/bpf/lunatik/minimal/<name>-link`, the wa
 program's link, so the scheduler stays registered once the command has exited; `lunatik stop minimal`
 unregisters it and the kernel's default scheduler takes over again.
 
-`init` [stops](#when-a-program-cannot-be-compiled-or-computed) where a device program does and
-returns `-1` there. `sched_ext` then disables the scheduler as it enables it and logs
+`init` returns an `s32`, and one that returns no value returns `0`. A boolean is refused, `the verdict
+may be a boolean here; return an action`, and so is a value the compiler holds that no `s32` does, `the
+verdict 4294967296 is not an s32`. It [stops](#when-a-program-cannot-be-compiled-or-computed) where a
+device program does, and where it computes such a value, and returns `-1` there. `sched_ext` then disables the scheduler as it enables it and logs
 `ops.init() failed (-1)`, and the run reports no failure, since `sched_ext` reports a failed `init`
 in the kernel's log rather than to the registration. A program file declares one scheduler, since
 `sched_ext` enables one at a time, and no device program beside it, which `lunatik run` would not

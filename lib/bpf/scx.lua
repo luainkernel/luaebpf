@@ -62,7 +62,7 @@ local scx = {}
 -- @treturn table the declared `init` program
 -- @raise `scx.scheduler takes a Lua function`, `a program file declares one scheduler`, `a scheduler
 --   name is a C identifier, not '<name>'`, or
---   `<file>:<line>: a scheduler callback takes no argument yet`, or `the kernel BTF has no struct
+--   `<file>:<line>: a program takes no argument`, or `the kernel BTF has no struct
 --   'sched_ext_ops'` on a kernel without sched_ext
 function scx.scheduler(opts)
 	-- sched_ext enables one scheduler at a time, refusing another with EBUSY (scx_ops_enable)

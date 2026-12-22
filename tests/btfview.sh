@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests bpf.vmlinux, which reads a kernel struct's layout out of the kernel's BTF,
-# /sys/kernel/btf/vmlinux or the raw BTF file `lunatik bpf --btf` names. A program file's body asks
+# /sys/kernel/btf/vmlinux or the raw BTF file `luaebpf --btf` names. A program file's body asks
 # it for five structs and writes what it answered beside the object; the case compares that with
 # `bpftool btf dump file /sys/kernel/btf/vmlinux format raw`, the same BTF read by a different
 # program.
@@ -257,7 +257,7 @@ ktap_pass "luaebpf: a struct the kernel does not publish raises a message naming
 
 cp /sys/kernel/btf/vmlinux "$LUAEBPF_WORK/vmlinux.btf" && mkdir -p "$LUAEBPF_WORK/copy" \
 	|| fail "luaebpf: the kernel BTF could not be copied"
-output=$(cd "$LUAEBPF_WORK/copy" && lunatik bpf --btf="$LUAEBPF_WORK/vmlinux.btf" \
+output=$(cd "$LUAEBPF_WORK/copy" && luaebpf --btf="$LUAEBPF_WORK/vmlinux.btf" \
 	-o "$LUAEBPF_WORK/copy/btfview.bpf.o" "$LUAEBPF_SRC/btfview.bpf.lua" 2>&1) \
 	|| { comment "$output"; fail "luaebpf: btfview.bpf.lua did not compile through --btf"; }
 cmp -s "$LUAEBPF_WORK/copy/layout.txt" "$LAYOUT" \

@@ -103,7 +103,7 @@ ktap_pass "luaebpf: a key in the host's explicit order is refused for an object 
 for order in $host $other; do
 	for spec in "${prefix[$order]}I4" "=I4" "I4"; do
 		keyed ownkey $order "$spec"
-		output=$(cd "$LUAEBPF_WORK" && lunatik bpf -o "$LUAEBPF_WORK/ownkey.bpf.o" "$LUAEBPF_WORK/ownkey.bpf.lua" 2>&1) \
+		output=$(cd "$LUAEBPF_WORK" && luaebpf -o "$LUAEBPF_WORK/ownkey.bpf.o" "$LUAEBPF_WORK/ownkey.bpf.lua" 2>&1) \
 			|| { comment "$output"; fail "luaebpf: a key '$spec' does not compile for a $order-endian object"; }
 	done
 done

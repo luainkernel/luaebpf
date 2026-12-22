@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests what a stop counts, in the map `luaebpf_errors` the object declares, an entry per place, the
-# line a stop logs, and what `lunatik bpf --errors` reports of it.
+# line a stop logs, and what `luaebpf --errors` reports of it.
 #   - the runs of a program on two CPUs at once, each counting in its own entry, sum to the runs made;
 #     skipped on a host with one CPU
 #   - the places of count.bpf.lua are its lines, each once in the order the compiler met them: the
@@ -16,17 +16,17 @@
 #   - a program file that stops nowhere declares no map to count in, and no section of lines
 #   - a program file that stops nowhere keeps the name `luaebpf_errors` all the same: its program of
 #     that name takes `luaebpf_error_2` and its function `luaebpf_error_3`, as a second and a third
-#     function of one name do; `lunatik run` pins the program's link as
-#     `luaebpf_error_2-<device>-link`, and `lunatik bpf --errors` prints nothing and exits 0, the
+#     function of one name do; `luaebpf run` pins the program's link as
+#     `luaebpf_error_2-<device>-link`, and `luaebpf --errors` prints nothing and exits 0, the
 #     root pinning no map to count in
-#   - `lunatik run` pins the map of the counts and the lines of the places beside the program's link
-#   - `lunatik bpf --errors` prints nothing before a stop, then the count of the place that
+#   - `luaebpf run` pins the map of the counts and the lines of the places beside the program's link
+#   - `luaebpf --errors` prints nothing before a stop, then the count of the place that
 #     stopped, 1 and then 2, and the line it logs, its file, line and reason, and not the place that
 #     did not stop; the program is run by the id the device carries, on a frame of the Ethernet
 #     header alone, which no frame the device receives is
 #   - a second run starts every count at zero
 #   - a stop takes the pins down with the root, and `--errors` then exits 1, nothing running; with
-#     `-o`, `--btf` or `--scripts`, with a second script, or with no script, it exits 2 with the
+#     `-o`, `--btf` or `--scripts`, with a second root, or with no root, it exits 2 with the
 #     usage
 # Every case after the first reads the counts as the first does, through the reader `--errors`
 # calls.
@@ -38,7 +38,6 @@ DIR="$(dirname "$(readlink -f "$0")")"
 source /usr/local/share/luaebpf/tests/lib.sh || exit 1
 source "$DIR/common.sh"
 
-LUAEBPF_RUNS="stopper nowhere"
 trap cleanup EXIT
 
 luaebpf_start 10
@@ -117,32 +116,32 @@ grep -qaF ".data.luaebpf_errors" "$LUAEBPF_WORK/pass.bpf.o" &&
 	fail "luaebpf: a program file that stops nowhere carries the lines of places"
 ktap_pass "luaebpf: a program file that stops nowhere declares no map to count in"
 
-output=$(luaebpf_stage nowhere) || { comment "$output"; fail "luaebpf: nowhere.bpf.lua did not compile"; }
+output=$(luaebpf_compile nowhere) || { comment "$output"; fail "luaebpf: nowhere.bpf.lua did not compile"; }
 functions=$(bpftool btf dump file "$LUAEBPF_WORK/nowhere.bpf.o" | grep -oP "FUNC '\K[^']+(?=' .*linkage=)" |
 	tr '\n' ' ')
-output=$(lunatik run --dev="$LUAEBPF_DEV" tests_luaebpf/nowhere 2>&1)
+output=$(luaebpf_run nowhere)
 ran=$?
-pinned=$(ls "$LUAEBPF_ROOT/nowhere" 2>/dev/null | tr '\n' ' ')
-cli bpf --errors tests_luaebpf/nowhere
-lunatik stop tests_luaebpf/nowhere > /dev/null 2>&1
+pinned=$(ls "$LUAEBPF_ROOT" 2>/dev/null | tr '\n' ' ')
+errors=$(luaebpf --errors "$LUAEBPF_ROOT" 2>&1)
+status=$?
+luaebpf stop "$LUAEBPF_ROOT" > /dev/null 2>&1
 [ "$functions" = "luaebpf_error_2 luaebpf_error_3 " ] ||
 	fail "luaebpf: a program file that stops nowhere names '$functions'"
 [ "$ran" -eq 0 ] && [ -z "$output" ] || { comment "$output"; fail "luaebpf: the run of nowhere exited $ran"; }
 [ "$pinned" = "luaebpf_error_2-$LUAEBPF_DEV-link " ] || fail "luaebpf: the root of nowhere holds '$pinned'"
-[ "$status" -eq 0 ] && [ -z "$out$err" ] ||
-	{ comment "$out$err"; fail "luaebpf: --errors of a program that stops nowhere exited $status"; }
+[ "$status" -eq 0 ] && [ -z "$errors" ] ||
+	{ comment "$errors"; fail "luaebpf: --errors of a program that stops nowhere exited $status"; }
 ktap_pass "luaebpf: a program file that stops nowhere keeps the name luaebpf_errors, pins its link, and reports nothing"
 
-ROOT="$LUAEBPF_ROOT/stopper"
 STOPPED=$(luaebpf_logline stopper "local kind" "$BOUNDS")
 
-output=$(luaebpf_stage stopper) || { comment "$output"; fail "luaebpf: stopper.bpf.lua did not compile"; }
-output=$(lunatik run --dev="$LUAEBPF_DEV" tests_luaebpf/stopper 2>&1)
+output=$(luaebpf_compile stopper) || { comment "$output"; fail "luaebpf: stopper.bpf.lua did not compile"; }
+output=$(luaebpf_run stopper)
 status=$?
-pinned=$(ls "$ROOT" 2>/dev/null | tr '\n' ' ')
+pinned=$(ls "$LUAEBPF_ROOT" 2>/dev/null | tr '\n' ' ')
 [ "$status" -eq 0 ] && [ -z "$output" ] || { comment "$output"; fail "luaebpf: the run of stopper exited $status"; }
 [ "$pinned" = "luaebpf_errors luaebpf_errors-lines stopper-$LUAEBPF_DEV-link " ] || fail "luaebpf: the root of stopper holds '$pinned'"
-ktap_pass "luaebpf: lunatik run pins the counts and the lines of the places beside the link"
+ktap_pass "luaebpf: luaebpf run pins the counts and the lines of the places beside the link"
 
 # what --errors prints after <runs> runs of the program the device carries, on the frame of 14 bytes
 reported() {
@@ -151,7 +150,7 @@ reported() {
 	for _ in $(seq "$1"); do
 		luaebpf_returned id "$id" data_in "$LUAEBPF_WORK/packet.bin" > /dev/null
 	done
-	lunatik bpf --errors tests_luaebpf/stopper 2>&1
+	luaebpf --errors "$LUAEBPF_ROOT" 2>&1
 }
 
 none=$(reported 0)
@@ -160,37 +159,39 @@ two=$(reported 1)
 [ -z "$none" ] || { comment "$none"; fail "luaebpf: --errors printed a place before any stop"; }
 [ "$one" = "1 $STOPPED" ] || { comment "$one"; fail "luaebpf: --errors did not report one error"; }
 [ "$two" = "2 $STOPPED" ] || { comment "$two"; fail "luaebpf: --errors did not report two errors"; }
-ktap_pass "luaebpf: lunatik bpf --errors reports the place that stopped, by its line, and no other"
+ktap_pass "luaebpf: luaebpf --errors reports the place that stopped, by its line, and no other"
 
-output=$(lunatik run --dev="$LUAEBPF_DEV" tests_luaebpf/stopper 2>&1)
-again=$(lunatik bpf --errors tests_luaebpf/stopper 2>&1)
+output=$(luaebpf stop "$LUAEBPF_ROOT" 2>&1; luaebpf_run stopper)
+again=$(luaebpf --errors "$LUAEBPF_ROOT" 2>&1)
 [ -z "$output" ] || { comment "$output"; fail "luaebpf: the second run of stopper failed"; }
 [ -z "$again" ] || { comment "$again"; fail "luaebpf: a second run kept the counts of the first"; }
 ktap_pass "luaebpf: a second run starts every count at zero"
 
-lunatik stop tests_luaebpf/stopper > /dev/null 2>&1
-left=$(ls -d "$ROOT" 2>/dev/null)
-cli bpf --errors tests_luaebpf/stopper
+luaebpf stop "$LUAEBPF_ROOT" > /dev/null 2>&1
+left=$(ls -d "$LUAEBPF_ROOT" 2>/dev/null)
+errors=$(luaebpf --errors "$LUAEBPF_ROOT" 2>&1)
+status=$?
 [ -z "$left" ] || fail "luaebpf: the stop left $left"
-[ "$status" -eq 1 ] && [ -z "$out" ] && [ "$err" = "lunatik: tests_luaebpf/stopper has no compiled program running" ] ||
-	{ comment "$err"; fail "luaebpf: --errors of a script nothing runs exited $status"; }
+[ "$status" -eq 1 ] && [ "$errors" = "luaebpf: $LUAEBPF_ROOT has no compiled program running" ] ||
+	{ comment "$errors"; fail "luaebpf: --errors of a root no program runs under exited $status"; }
 ktap_pass "luaebpf: a stop takes the counts down with the root, and --errors then exits 1"
 
 # each wrong use of --errors that does not exit 2 with the usage: the options a compile alone takes,
-# a second script, and no script
+# a second root, and no root
 misused() {
-	local use
+	local use errors status
 	for use in "-o $LUAEBPF_WORK/stopper.o $1" "--btf=/sys/kernel/btf/vmlinux $1" "--scripts=$LUAEBPF_WORK $1" \
 		"$1 $1" ""; do
 		# shellcheck disable=SC2086 # a use is the words of one command line
-		cli bpf --errors $use
-		[ "$status" -eq 2 ] && grep -qF "usage:" <<< "$err" || echo "--errors $use exited $status: $err"
+		errors=$(luaebpf --errors $use 2>&1)
+		status=$?
+		[ "$status" -eq 2 ] && grep -qF "usage:" <<< "$errors" || echo "--errors $use exited $status: $errors"
 	done
 }
 
-output=$(misused tests_luaebpf/stopper)
+output=$(misused "$LUAEBPF_ROOT")
 [ -z "$output" ] || { comment "$output"; fail "luaebpf: a wrong use of --errors did not exit 2 with the usage"; }
-ktap_pass "luaebpf: --errors with -o, or with no script, exits 2 with the usage"
+ktap_pass "luaebpf: --errors with -o, or with no root, exits 2 with the usage"
 
 check_dmesg
 ktap_totals

@@ -8,21 +8,21 @@
 # scratch directory, in either byte order, the kernel's BTF swapped into the other, the load into a
 # pin root, the differential run against the oracle a program file's own body wrote while it
 # compiled, the line a stop writes into the trace ring and the count it adds at its place, and, for
-# the loader cases, the device they attach to and what a refused `lunatik run` may not leave behind.
+# the cases of `luaebpf run`, the device they attach to and what a refused run may not leave behind.
 # Source this file, and the lib.sh installed beside it, from each case.
 
 # the program files install beside the cases, out of the tree the kernel's require reads
 LUAEBPF_SRC=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
 LUAEBPF_SCRIPTS=/lib/modules/lua/tests_luaebpf
-LUAEBPF_OBJECTS=/usr/local/lib/bpf/luaebpf/tests_luaebpf
 LUAEBPF_PINS=/sys/fs/bpf/tests_luaebpf
 LUAEBPF_KERNELCHUNK=$LUAEBPF_SCRIPTS/kernelchunk.lua
 LUAEBPF_MAPS=/sys/fs/bpf/tests_luaebpf/maps
-LUAEBPF_ROOT=/sys/fs/bpf/lunatik/tests_luaebpf
+# the root of a case's `luaebpf run`, which a case that removes $LUAEBPF_PINS still has a parent for
+LUAEBPF_ROOT=/sys/fs/bpf/tests_luaebpf_run
 LUAEBPF_DEV=tests_luaebpf0
 LUAEBPF_PEER=tests_luaebpf1
 LUAEBPF_WORK=
-# the scripts a loader case runs, which the cleanup stops; set before luaebpf_start
+# the kernel scripts a case runs, which the cleanup stops; set before luaebpf_start
 LUAEBPF_RUNS=
 
 cleanup() {
@@ -30,7 +30,7 @@ cleanup() {
 	for name in $LUAEBPF_RUNS; do
 		lunatik stop "tests_luaebpf/$name" > /dev/null 2>&1
 	done
-	rm -rf "$LUAEBPF_PINS" "$LUAEBPF_ROOT" "$LUAEBPF_OBJECTS"
+	rm -rf "$LUAEBPF_PINS" "$LUAEBPF_ROOT"
 	rm -f "$LUAEBPF_KERNELCHUNK"
 	# both ends: a killed case can leave the peer with another device, or in a namespace
 	ip link del "$LUAEBPF_DEV" 2>/dev/null
@@ -41,7 +41,7 @@ cleanup() {
 
 # why the case cannot run, or nothing at all
 luaebpf_reason() {
-	command -v lunatic  >/dev/null || { echo "lunatic is not installed; run make and make install"; return; }
+	command -v luaebpf  >/dev/null || { echo "luaebpf is not installed; run make and make install"; return; }
 	command -v bpftool  >/dev/null || { echo "bpftool is not installed"; return; }
 	mountpoint -q /sys/fs/bpf      || { echo "/sys/fs/bpf is not mounted"; return; }
 	[ -r /sys/kernel/btf/vmlinux ] || { echo "the kernel publishes no BTF"; return; }
@@ -51,6 +51,7 @@ luaebpf_reason() {
 # why a case cannot load a program calling the kernel Lua runtime through <module>'s kfunc, which
 # libbpf resolves in the module's BTF, or nothing at all
 luaebpf_kfunc() {
+	lunatik load > /dev/null 2>&1
 	[ -r "/sys/kernel/btf/$1" ] || echo "$1 publishes no BTF; run make btf_install, then make install"
 }
 
@@ -90,7 +91,7 @@ luaebpf_standalone() {
 luaebpf_compile() {
 	local name="$1"
 	( cd "$LUAEBPF_WORK" && LUAEBPF_DROP="${2:-}" \
-		lunatik bpf -o "$LUAEBPF_WORK/$name.bpf.o" "$LUAEBPF_SRC/$name.bpf.lua" ) 2>&1
+		luaebpf -o "$LUAEBPF_WORK/$name.bpf.o" "$LUAEBPF_SRC/$name.bpf.lua" ) 2>&1
 }
 
 # no type argument: the section a program's entry sits in is what libbpf reads its type from.
@@ -174,8 +175,8 @@ luaebpf_logged() {
 }
 
 # the counts of the stops of the object luaebpf_loadall loaded, `<count>\t<line>` per place in the
-# order of their entries, read as `lunatik bpf --errors` reads them: bpftool pins the map of the
-# lines by its section's name, which the case pins again under the one `lunatik run` gives it
+# order of their entries, read as `luaebpf --errors` reads them: bpftool pins the map of the
+# lines by its section's name, which the case pins again under the one `luaebpf run` gives it
 luaebpf_counts() {
 	local lines="$LUAEBPF_MAPS/luaebpf_errors-lines"
 	[ -e "$lines" ] || bpftool map pin pinned "$LUAEBPF_MAPS/_data_luaebpf_errors" "$lines" 2>/dev/null
@@ -276,7 +277,7 @@ luaebpf_differential() {
 luaebpf_written() {
 	local name="$1"
 	shift
-	( cd "$LUAEBPF_WORK" && lunatik bpf "$@" -o "$LUAEBPF_WORK/$name.bpf.o" "$LUAEBPF_WORK/$name.bpf.lua" )
+	( cd "$LUAEBPF_WORK" && luaebpf "$@" -o "$LUAEBPF_WORK/$name.bpf.o" "$LUAEBPF_WORK/$name.bpf.lua" )
 }
 
 # luaebpf_refuses <name> <pattern> [<option>...]: a refused construct, the program file compiled with
@@ -327,7 +328,7 @@ luaebpf_ordered() {
 		cat "$LUAEBPF_SRC/$name.bpf.lua"
 	} > "$dir/$name.bpf.lua"
 	# the copy by its name alone, so the line each stop logs names one chunk in either order
-	( cd "$dir" && lunatik bpf "$@" -o "$dir/$name.bpf.o" "$name.bpf.lua" ) 2>&1
+	( cd "$dir" && luaebpf "$@" -o "$dir/$name.bpf.o" "$name.bpf.lua" ) 2>&1
 }
 
 # luaebpf_swapped <btf> <out>: the raw BTF <btf> written to <out> in the other byte order. Past the
@@ -337,13 +338,12 @@ luaebpf_swapped() {
 	lua5.5 "$LUAEBPF_SRC/swapped.host.lua" "$1" "$2"
 }
 
-# `make install` compiles no program file of this suite, so a loader case puts its own object
-# where `lunatik run` looks for it, at the script's path under /usr/local/lib/bpf/luaebpf
-luaebpf_stage() {
-	luaebpf_compile "$@" && mkdir -p "$LUAEBPF_OBJECTS" && cp "$LUAEBPF_WORK/$1.bpf.o" "$LUAEBPF_OBJECTS/"
+# the object <name> compiled into, run on the case's device by `luaebpf run`
+luaebpf_run() {
+	luaebpf run --dev="$LUAEBPF_DEV" "$LUAEBPF_WORK/$1.bpf.o" "$LUAEBPF_ROOT" 2>&1
 }
 
-# a veth pair of the suite's own, so a loader case never races tests/xdp on lunatik0
+# a veth pair of the suite's own, so a case of `luaebpf run` never races tests/xdp on lunatik0
 luaebpf_device() {
 	ip link add "$LUAEBPF_DEV" type veth peer name "$LUAEBPF_PEER" || return 1
 	ip link set "$LUAEBPF_DEV" up && ip link set "$LUAEBPF_PEER" up
@@ -358,22 +358,20 @@ luaebpf_attached() {
 # what a refused run may not leave behind
 luaebpf_residue() {
 	local left=
-	[ -d "$LUAEBPF_ROOT/$1" ] && left="$left a pin root"
-	lunatik list | grep -qxF "tests_luaebpf/$1" && left="$left a runtime"
+	[ -d "$LUAEBPF_ROOT" ] && left="$left a pin root"
 	[ -n "$(luaebpf_attached)" ] && left="$left a program on $LUAEBPF_DEV"
 	echo "$left"
 }
 
-# luaebpf_undone <title> <name> <status> <pattern> [<option>...]: the run of tests_luaebpf/<name>
-# exits <status> with a message matching <pattern> and leaves nothing behind. The teardown runs
-# before the checks, so a failing row leaves the next one a clean device.
+# luaebpf_undone <title> <name> <status> <pattern>: luaebpf_run <name> exits <status> with a message
+# matching <pattern> and leaves nothing behind. The teardown runs before the checks, so a failing row
+# leaves the next one a clean device.
 luaebpf_undone() {
 	local title="$1" name="$2" expected="$3" pattern="$4" output status left
-	shift 4
-	output=$(lunatik run "$@" "tests_luaebpf/$name" 2>&1)
+	output=$(luaebpf_run "$name")
 	status=$?
-	left=$(luaebpf_residue "$name")
-	lunatik stop "tests_luaebpf/$name" > /dev/null 2>&1
+	left=$(luaebpf_residue)
+	luaebpf stop "$LUAEBPF_ROOT" > /dev/null 2>&1
 	if [ "$status" -ne "$expected" ]; then
 		comment "the run exited $status, not $expected"
 	elif ! grep -qE "$pattern" <<< "$output"; then

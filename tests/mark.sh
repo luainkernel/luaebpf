@@ -5,7 +5,7 @@
 #
 # Tests that the mark a compiled TC program sets is the one the netfilter rules after it read: the
 # program, which sets skb:mark(PASSED) on every packet and lets it through, is attached by
-# `lunatik run --dev` at the tcx ingress of a bridge's port, a veth whose peer sits in a network
+# `luaebpf run --dev` at the tcx ingress of a bridge's port, a veth whose peer sits in a network
 # namespace, and a rule of an nft bridge table at prerouting counts the echo requests that carry
 # PASSED. __netif_receive_skb_core runs sch_handle_ingress, where tcx runs, before the bridge's
 # rx_handler, and br_handle_frame runs the NF_BR_PRE_ROUTING hooks on the same skb
@@ -13,7 +13,7 @@
 #   - PINGS pings from the namespace to the bridge's address are answered, and the rule counts
 #     PINGS echo requests, where a program that set no mark, or another field, leaves it at 0
 # Skips without nft, on a kernel whose configuration lacks a bridge, nftables' bridge family or
-# tcx, and where the CLI's loader names a libbpf older than tcx.
+# tcx, and where luaebpf's loader names a libbpf older than tcx.
 #
 # Usage: sudo bash tests/mark.sh
 
@@ -33,10 +33,8 @@ DIR="$(dirname "$(readlink -f "$0")")"
 source /usr/local/share/luaebpf/tests/lib.sh || exit 1
 source "$DIR/common.sh"
 
-LUAEBPF_RUNS="mark"
-
-# common.sh's cleanup, which stops the run and deletes the port, and the table, the namespace and
-# the bridge the case adds
+# common.sh's cleanup, which removes the run's root and deletes the port, and the table, the
+# namespace and the bridge the case adds
 teardown() {
 	cleanup
 	nft delete table bridge "$TABLE" 2>/dev/null
@@ -57,7 +55,7 @@ luaebpf_start 1
 
 command -v nft >/dev/null || skip_script "luaebpf: nft is not installed"
 option=$(lacking $OPTIONS) && skip_script "luaebpf: the kernel lacks $option"
-output=$(luaebpf_stage mark) || { comment "$output"; fail "luaebpf: mark.bpf.lua did not compile"; }
+output=$(luaebpf_compile mark) || { comment "$output"; fail "luaebpf: mark.bpf.lua did not compile"; }
 
 ip netns add "$NETNS"
 ip link add "$BRIDGE" type bridge || fail "luaebpf: the case could not create a bridge"
@@ -74,7 +72,7 @@ ip netns exec "$NETNS" ip link set "$LUAEBPF_PEER" up
 	nft add rule bridge "$TABLE" prerouting icmp type echo-request meta mark "$PASSED" counter; } ||
 	fail "luaebpf: the case could not add its nft rule"
 
-output=$(lunatik run --dev="$LUAEBPF_DEV" tests_luaebpf/mark 2>&1)
+output=$(luaebpf_run mark)
 status=$?
 grep -qF "$NOTCX" <<< "$output" && skip_script "luaebpf: $NOTCX"
 ip netns exec "$NETNS" ping -c "$PINGS" -i 0.2 -w 5 "$HOST" > /dev/null 2>&1

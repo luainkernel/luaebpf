@@ -61,9 +61,9 @@ local scx = {}
 --   the scheduler is to load
 -- @treturn table the declared `init` program
 -- @raise `scx.scheduler takes a Lua function`, `a program file declares one scheduler`, `a scheduler
---   name is a C identifier, not '<name>'`, or
---   `<file>:<line>: a program takes no argument`, or `the kernel BTF has no struct
---   'sched_ext_ops'` on a kernel without sched_ext
+--   name is a C identifier, not '<name>'`, `<file>:<line>: scx.scheduler's file declares a device
+--   program`, the line where `init` is defined, or `the kernel BTF has no struct 'sched_ext_ops'` on a
+--   kernel without sched_ext; the compile raises `<file>:<line>: a program takes no argument`
 function scx.scheduler(opts)
 	-- sched_ext enables one scheduler at a time, refusing another with EBUSY (scx_ops_enable)
 	if #structops.declared() > 0 then
@@ -74,14 +74,13 @@ function scx.scheduler(opts)
 	end
 	local ops = vmlinux.members(STRUCT)
 	local init, field = ops.members.init, ops.members.name
-	local program = programs.declare("scx.scheduler", opts.init, {section = "struct_ops/init",
-		default = PROCEED, error = STOP, actions = actions})
+	local program = {section = "struct_ops/init", default = PROCEED, error = STOP, actions = actions}
 	local name = opts.name:sub(1, field.size - 1)
 	structops.declare{name = name, struct = STRUCT, size = ops.size, members = {
 		{name = "init", offset = init.offset, program = program},
 		{name = "name", offset = field.offset, bytes = name .. ("\0"):rep(field.size - #name)},
 	}}
-	return program
+	return programs.declare("scx.scheduler", opts.init, program)
 end
 
 return scx

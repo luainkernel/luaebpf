@@ -195,16 +195,20 @@ luaebpf_logs() {
 	luaebpf_counted "$before" "$(luaebpf_counts)" "$line" 1
 }
 
+# luaebpf_check <title> <output>: the case passes where the check that printed <output> printed nothing
+luaebpf_check() {
+	[ -z "$2" ] || { comment "$2"; ktap_fail "luaebpf: $1"; return; }
+	ktap_pass "luaebpf: $1"
+}
+
 # luaebpf_logcase <title> <check>...: the case passes where each check, a luaebpf_logs, prints
 # nothing, fails with what they printed, and skips where the case cannot read the trace ring
 luaebpf_logcase() {
-	local title="$1" reason output
+	local title="$1" reason
 	shift
 	reason=$(luaebpf_tracing)
 	[ -z "$reason" ] || { ktap_skip "luaebpf: $title ($reason)"; return; }
-	output=$("$@")
-	[ -z "$output" ] || { comment "$output"; ktap_fail "luaebpf: $title"; return; }
-	ktap_pass "luaebpf: $title"
+	luaebpf_check "$title" "$("$@")"
 }
 
 # what a pinned map holds under a key, as bpftool prints it, on one line, or "absent": bpftool prints
@@ -297,6 +301,21 @@ luaebpf_refused() {
 	else
 		ktap_pass "luaebpf: $1 is refused with its message"
 	fi
+}
+
+# luaebpf_declared <name> <message> <declaration>: a program file whose body makes <declaration>, its
+# fifth line, one the object cannot carry, is refused at that line with <message>
+luaebpf_declared() {
+	local name="$1" message="$2" declaration="$3"
+	{
+		echo 'local map = require("bpf.map")'
+		echo 'local struct = require("struct")'
+		echo 'local xdp = require("bpf.xdp")'
+		echo 'local action = require("linux.xdp").action'
+		echo "$declaration"
+		echo 'return xdp.program(function(_) return 0 end, {default = action.PASS})'
+	} > "$LUAEBPF_WORK/$name.bpf.lua"
+	luaebpf_refused "$name" "$name.bpf.lua:5: $message"
 }
 
 # luaebpf_ordered <order> <name> [<option>...]: the program file <name> compiled, with the options

@@ -330,6 +330,21 @@ luaebpf_refused() {
 	fi
 }
 
+# luaebpf_declared <name> <message> <declaration>: a program file whose body makes <declaration>, its
+# fifth line, one the object cannot carry, is refused at that line with <message>
+luaebpf_declared() {
+	local name="$1" message="$2" declaration="$3"
+	{
+		echo 'local map = require("bpf.map")'
+		echo 'local struct = require("struct")'
+		echo 'local xdp = require("bpf.xdp")'
+		echo 'local action = require("linux.xdp").action'
+		echo "$declaration"
+		echo 'return xdp.program(function(_) return 0 end, {default = action.PASS})'
+	} > "$LUAEBPF_WORK/$name.bpf.lua"
+	luaebpf_refused "$name" "$name.bpf.lua:5: $message"
+}
+
 # luaebpf_ordered <order> <name> [<option>...]: the program file <name> compiled, with the options
 # given, from a copy whose first line sets luaebpf.emit.bigendian to <order>, little or big, in a
 # directory of that order's own, so the copy carries the name the object takes

@@ -24,7 +24,10 @@
 #     copy, and the two write the same object
 #   - a copy whose linux/xdp.lua lacks action.ABORTED, whose linux/tc.lua lacks action.SHOT or whose
 #     linux/bpf.lua lacks func.skb_load_bytes refuses a program of that type naming the script and
-#     the entry, one that cannot stop included, and no object is written
+#     the entry, one that cannot stop included, and no object is written; so does one whose
+#     linux/bpf.lua lacks the whole max, for a program that cannot stop, and one whose linux/bpf.lua
+#     lacks func.map_lookup_elem or whose linux/ratelimit.lua lacks default, for a program that stops.
+#     The message carries no position of the compiler, and the compile exits 1
 #
 # Usage: sudo bash tests/scripts.sh
 
@@ -105,22 +108,25 @@ cmp -s "$LUAEBPF_WORK/copy.bpf.o" "$LUAEBPF_WORK/default.bpf.o" \
 	|| fail "luaebpf: --scripts on a copy of $SCRIPTS writes another object"
 ktap_pass "luaebpf: --scripts on a copy of $SCRIPTS reads the copy and writes the object $SCRIPTS gives"
 
-# predates <script> <entry> <program file>: a copy of $SCRIPTS whose linux/<script>.lua lacks <entry>
-# refuses the program file naming both, exits non-zero and writes no object
+# predates <script> <entry> <program file>: a copy of $SCRIPTS whose linux/<script>.lua lacks <entry>,
+# a whole table or one entry of it, refuses the program file naming both, exits 1 and writes no object
 predates() {
 	local script="$1" entry="$2" program="$3" copy="$LUAEBPF_WORK/predates" output
 	rm -rf "$copy" && cp -r "$SCRIPTS" "$copy" || fail "luaebpf: $SCRIPTS could not be copied"
-	sed -i "/\[\"${entry##*.}\"\]/d" "$copy/linux/$script.lua"
+	sed -i "/^$script\.${entry/./..}\>/d" "$copy/linux/$script.lua" # the ".." is the [" before an entry
 	output=$(cd "$LUAEBPF_WORK" && lunatik bpf --scripts="$copy" -o "$LUAEBPF_WORK/predates.bpf.o" \
 		"$LUAEBPF_SRC/$program" 2>&1)
-	[ $? -ne 0 ] && grep -qF "$copy/linux/$script.lua carries no '$entry': the kernel scripts under $copy predate the compiler" \
+	[ $? -eq 1 ] && grep -qxF "lunatik: $copy/linux/$script.lua carries no '$entry': the kernel scripts under $copy predate the compiler" \
 		<<< "$output" && [ ! -e "$LUAEBPF_WORK/predates.bpf.o" ] \
 		|| { comment "$output"; fail "luaebpf: a linux/$script.lua without $entry does not refuse $program"; }
 }
 predates xdp action.ABORTED scripts.bpf.lua
 predates tc action.SHOT nonlinear.bpf.lua
 predates bpf func.skb_load_bytes nonlinear.bpf.lua
-ktap_pass "luaebpf: kernel scripts that lack an entry the compile reads refuse every program that reads it"
+predates bpf max scripts.bpf.lua
+predates bpf func.map_lookup_elem stopper.bpf.lua
+predates ratelimit default stopper.bpf.lua
+ktap_pass "luaebpf: kernel scripts that lack a table or an entry the compile reads refuse every program that reads it"
 
 check_dmesg
 ktap_totals

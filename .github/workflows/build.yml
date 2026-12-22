@@ -29,3 +29,31 @@ jobs:
       run: bash harness/tools/retry.sh 5 90 sudo sh -c 'apt-get update -qq && apt-get install -yq libbpf-dev lua5.5 linux-headers-$(uname -r)'
     - name: Build
       run: make LUNATIK=.lunatik
+    - name: Verify install
+      run: |
+        dest="$RUNNER_TEMP/install"
+        prefix=(INSTALL=install LUA_PATH="$dest/share" LUA_CPATH="$dest/lib" BIN_INSTALL_PATH="$dest/bin" TESTS_INSTALL_PATH="$dest/tests" TESTS_SCRIPTS_INSTALL_PATH="$dest/lua/tests_luaebpf")
+        # what other installs put in each prefix, which make keeps
+        mkdir -p "$dest"/{share,lib,bin,lua}
+        touch "$dest"/{share/kept.lua,lib/kept.so,bin/kept,lua/kept.lua}
+        before=$(find "$dest" | sort)
+        # what an earlier install leaves: a file the tree dropped
+        mkdir -p "$dest"/{share/luaebpf,tests,lua/tests_luaebpf}
+        touch "$dest"/{share/luaebpf/stale.lua,tests/stale.sh,lua/tests_luaebpf/stale.lua}
+        make install tests_install LUNATIK=.lunatik "${prefix[@]}"
+        # quotePath: git would write tests/ação.bpf.lua in octal escapes
+        list() { git -c core.quotePath=false ls-files "$@"; }
+        diff <(find "$dest" ! -type d ! -name 'kept*' -printf '%P\n' | sort) <({
+          list '*.lua' ':!tests' | sed 's,^,share/luaebpf/,'
+          printf '%s\n' share/luaebpf/bytecode/{host,kernel}.lua lib/luaebpf/loader.so bin/luaebpf
+          # the copies make takes of the Lunatik checkout
+          printf '%s\n' share/luaebpf/standalone/{lunatic,lunatik/{class,config}.lua,scripts/{class,struct}.lua} tests/lib.sh
+          (cd .lunatik/autogen && printf 'share/luaebpf/standalone/scripts/%s\n' linux/*.lua)
+          list 'tests/*.sh' 'tests/*.bpf.lua' 'tests/*.host.lua'
+          list 'tests/*.lua' ':!tests/*.bpf.lua' ':!tests/*.host.lua' | sed 's,^tests/,lua/tests_luaebpf/,'
+        } | sort) || { echo "make install put other files (<) than the tree's (>)"; exit 1; }
+        make uninstall tests_uninstall "${prefix[@]}"
+        diff <(find "$dest" | sort) <(echo "$before") || { echo "make uninstall left (<) or removed (>) a file"; exit 1; }
+        make clean
+        # .lunatik/ is the checkout the job cloned
+        diff <(git status --ignored --porcelain) <(echo '!! .lunatik/') || { echo "make clean did not leave the checkout as cloned (<)"; exit 1; }

@@ -207,11 +207,11 @@ end
 -- value, as `bpftool map lookup` prints them; the kernel's `bpf.map` has no constructor of either
 -- name.
 --
--- A queue has no key, and a compiled function only appends to it: `q:push(...)` takes the values the
--- spec's `pack` takes, one integer or one per field of a `struct` codec in the order of their offsets,
--- and queues the bytes `pack` writes. It answers `true` for a record it queued and `false` for one it
--- did not, as when the queue is full, and the program goes on either way; a value its field cannot pack
--- stops it.
+-- A queue has no key, and a compiled function only appends to it: `q:push(value)` takes one value, as the
+-- kernel module's does, a number, or for a `struct` codec a table the function builds, its fields given
+-- by name, `q:push({port = port, length = length})`, and queues the bytes the spec's `pack` writes. It
+-- answers `true` for a record it queued and `false` for one it did not, as when the queue is full, and
+-- the program goes on either way; a value its spec cannot pack stops it.
 -- @section declare
 
 ---
@@ -227,10 +227,11 @@ end
 --   or 8 bytes at a time, not <n>`, `a map holds between 1 and 4294967295 entries, not <n>`,
 --   `'<name>' is declared twice`, or `'luaebpf_errors' is the map a program's errors are counted in`;
 --   and where a compiled function keys a map keyed by a `struct` codec, `a map key has no field
---   '<name>'`, `the map key lacks field '<name>'`, `a map key is given its fields by name`, `a map key
---   field is a number here`, `the map key field '<name>' <n> does not fit '<item>'`, `the map '<name>'
---   is keyed by a struct; its key is a table of its fields`, `a map key cannot be copied in a
---   compiled function`, or `'a map key' is read from a value the compiler cannot resolve`
+--   '<name>'`, `the map key lacks field '<name>'`, `a map key or value is given its fields by name`, `a
+--   map key or value field is a number here`, `the map key field '<name>' <n> does not fit '<item>'`,
+--   `the map '<name>' is keyed by a struct; its key is a table of its fields`, `a map key or value
+--   cannot be copied in a compiled function`, or `'a map key or value' is read from a value the
+--   compiler cannot resolve`
 
 ---
 -- Declares an array map in a program file, whose keys are its `u32` indices.
@@ -273,11 +274,13 @@ end
 -- @tparam table spec `{value, entries}`, as `hash` takes them, with no `key`
 -- @treturn table the declared map, whose one method inside a compiled function is `push`
 -- @raise what `hash` raises for the name, the value and the entries, plus `a queue map has no key`; and
---   where a compiled function uses it, `a push to '<name>' is called with <n> values, and its spec packs
---   <m>`, `a map value is a number here`, `the map value <n> does not fit '<item>'`, `the map value field
---   '<name>' <n> does not fit '<item>'`, `a push stores a field whole, and <offset> is not a multiple of
---   its <width> bytes`, `'<name>' is a queue, which a compiled function only pushes to`, or `a queue has
---   no method '<name>' in a compiled function, which only pushes to it`
+--   where a compiled function uses it, `a push to '<name>' takes one value, not <n>`, `a map value is a
+--   number here`, `the queue '<name>' holds a struct; its value is a table of its fields`, `a map value
+--   has no field '<name>'`, `the map value lacks field '<name>'`, `the map value <n> does not fit
+--   '<item>'`, `the map value field '<name>' <n> does not fit '<item>'`, those of `hash` that name `a map
+--   key or value`, `a push stores a field whole, and <offset> is not a multiple of its <width> bytes`,
+--   `'<name>' is a queue, which a compiled function only pushes to`, or `a queue has no method '<name>'
+--   in a compiled function, which only pushes to it`
 
 return map
 

@@ -4,15 +4,16 @@
 --
 
 ---
--- The queue maps a program file declares: `queue:push(...)` packs a record below the frame, as
--- `string.pack` or `codec:pack` packs it, and appends it through the kernel's helper; every other use of
--- a queue is refused.
+-- The queue maps a program file declares: `queue:push(value)` packs a record below the frame, a number as
+-- `string.pack` packs it and a table of a codec's fields as `luaebpf.emit.key` packs a key, and appends it
+-- through the kernel's helper; every other use of a queue is refused.
 -- @module luaebpf.emit.queue
 
 local insn   = require("luaebpf.insn")
 local maps   = require("luaebpf.maps")
 local proto  = require("luaebpf.proto")
 local shared = require("luaebpf.emit.frame")
+local mapkey = require("luaebpf.emit.key")
 
 -- what each opcode that reads a value does, of a queue the body declared, declared in place below
 local queuereads = {}
@@ -28,40 +29,49 @@ for _, op in ipairs({"GETTABUP", "GETFIELD", "GETI", "GETTABLE", "SETTABUP", "SE
 	queuereads[op] = unindexed
 end
 
--- the fields pack takes values for, in its order: a scalar spec is one field, at the record's start
-local function fieldsof(spec)
-	return spec.order or {{offset = 0, size = spec.size, signed = spec.signed}}
-end
-
--- what a refusal calls the number a field is given
-local function named(field)
-	return field.name and string.format("map value field '%s'", field.name) or "map value"
-end
-
-local function packvalue(frame, pc, state, register, field, at)
-	if field.offset % field.size ~= 0 then
-		frame:refuse(pc, "a push stores a field whole, and %d is not a multiple of its %d bytes", field.offset,
-			field.size)
-	end
+-- a record of a scalar spec is the one number string.pack packs, as a field at its start
+local function packnumber(frame, pc, state, register, spec)
 	local value = state[register]
 	if not shared.isinteger(value) then
 		frame:refuse(pc, "a map value is a number here")
 	end
+	local at = frame:zeroed(pc, spec.size)
 	frame:into(pc, state, register, insn.reg.R1)
-	frame:packfield(pc, at, field, value.k or true, named(field))
+	frame:packfield(pc, at, {offset = 0, size = spec.size, signed = spec.signed}, value.k or true, "map value")
+	return at
 end
 
--- the offset from the frame pointer of the record the call's arguments make
+-- refuses a codec with a field at an offset its width does not divide
+local function whole(frame, pc, spec)
+	for _, field in ipairs(spec.order) do
+		if field.offset % field.size ~= 0 then
+			frame:refuse(pc, "a push stores a field whole, and %d is not a multiple of its %d bytes", field.offset,
+				field.size)
+		end
+	end
+end
+
+local function packtable(frame, pc, state, register, target)
+	local built = state[register]
+	if not mapkey.is(built) then
+		frame:refuse(pc, "the queue '%s' holds a struct; its value is a table of its fields", target.name)
+	end
+	whole(frame, pc, target.value)
+	local source = built:passed(frame, pc, register)
+	return state[source]:pack(frame, pc, source, target.value, "map value")
+end
+
+-- the offset from the frame pointer of the record the call's one argument makes, as bpf.map encodes it
 local function pack(frame, pc, ins, state, target)
-	local fields, nargs = fieldsof(target.value), ins.b - 1 - RECEIVER
-	if nargs ~= #fields then
-		frame:refuse(pc, "a push to '%s' is called with %d values, and its spec packs %d", target.name, nargs, #fields)
+	local nargs = ins.b - 1 - RECEIVER
+	if nargs ~= 1 then
+		frame:refuse(pc, "a push to '%s' takes one value, not %d", target.name, nargs)
 	end
-	local at = frame:zeroed(pc, target.value.size)
-	for i, field in ipairs(fields) do
-		packvalue(frame, pc, state, ins.a + RECEIVER + i, field, at)
+	local register = ins.a + RECEIVER + 1
+	if target.value.fields == nil then
+		return packnumber(frame, pc, state, register, target.value)
 	end
-	return at
+	return packtable(frame, pc, state, register, target)
 end
 
 -- the helper answers 0 for a record it queued, and an errno, E2BIG from a full queue, for one it did not

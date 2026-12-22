@@ -4,28 +4,30 @@
 --
 
 ---
--- The table a compiled function builds as the key of a map keyed by a `struct` codec: `NEWTABLE` makes
--- it, `SETFIELD` gives it a field, which waits in a word of the frame, and a map's handler packs it in
--- the bytes `codec:pack` writes for the same fields.
+-- The table a compiled function builds as the key of a map keyed by a `struct` codec, or as the record
+-- it pushes to a queue of one: `NEWTABLE` makes it, `SETFIELD` gives it a field, which waits in a word
+-- of the frame, and the handler of a map or of a queue packs it in the bytes `codec:pack` writes for the
+-- same fields.
 -- @module luaebpf.emit.key
 
 local class  = require("lunatik.class")
 local insn   = require("luaebpf.insn")
 local shared = require("luaebpf.emit.frame")
 
--- what each opcode that reads a map key does, declared in place below
+-- what each opcode that reads such a table does, declared in place below: which of the two it is shows
+-- only where it is packed
 local keyreads = {}
 
-local KEYTABLE <const> = shared.type("map key", keyreads)
+local KEYTABLE <const> = shared.type("map key or value", keyreads)
 
-local COPIED <const> = "a map key cannot be copied in a compiled function"
-local NUMBER <const> = "a map key field is a number here"
+local COPIED <const> = "a map key or value cannot be copied in a compiled function"
+local NUMBER <const> = "a map key or value field is a number here"
 
 ---
--- A map key in the abstract state: the `NEWTABLE` that built it, as `site`, the fields it was given,
--- each with the number the compiler holds for it or `true`, as `given`, and the instruction that copied
--- it out of its constructor's register, as `copied`. Its register holds no word: each field waits in a
--- word of the frame until a map's handler packs the key.
+-- A map key, or a queue's record, in the abstract state: the `NEWTABLE` that built it, as `site`, the
+-- fields it was given, each with the number the compiler holds for it or `true`, as `given`, and the
+-- instruction that copied it out of its constructor's register, as `copied`. Its register holds no word:
+-- each field waits in a word of the frame until a handler packs the table.
 -- @type luaebpf.emit.key.mapkey
 local mapkey = class{}
 
@@ -36,7 +38,7 @@ local function new(site, given, copied)
 end
 
 ---
--- Whether a value is a map key and nothing else.
+-- Whether a value is such a table and nothing else.
 -- @function luaebpf.emit.key.is
 -- @tparam[opt] table value the value in the abstract state
 -- @treturn boolean
@@ -115,47 +117,66 @@ function mapkey:word(frame, pc, name)
 	return frame:hold(pc, string.format("%d.%s", self.site, name))
 end
 
--- refuses a field the layout lacks, the first by name, since bpf.map would pack the table without it
-function mapkey:known(frame, pc, spec)
+-- whether codec:pack takes a value for the field `name`, which it takes for none of the bitfields
+local function packs(spec, name)
+	local field = spec.fields[name]
+	return field ~= nil and field.mask == nil
+end
+
+-- refuses a field pack takes no value for, the first by name, since bpf.map would pack the table without it
+function mapkey:known(frame, pc, spec, what)
 	local names = {}
 	for name in pairs(self.given) do
-		if spec.fields[name] == nil then
+		if not packs(spec, name) then
 			table.insert(names, name)
 		end
 	end
 	table.sort(names)
 	if #names > 0 then
-		frame:refuse(pc, "a map key has no field '%s'", names[1])
+		frame:refuse(pc, "a %s has no field '%s'", what, names[1])
 	end
 end
 
-local function packfield(frame, pc, at, field, held, word)
+local function packfield(frame, pc, at, field, held, word, what)
 	frame.code:load(insn.reg.R1, insn.reg.FP, word)
-	frame:packfield(pc, at, field, held, string.format("map key field '%s'", field.name))
+	frame:packfield(pc, at, field, held, string.format("%s field '%s'", what, field.name))
 end
 
 ---
--- Packs the key in `register` below the frame, as `bpf.map` packs the table of its fields with the
--- codec: each field in the order `codec:pack` takes them.
+-- The register to pack a call's table from: the local the `MOVE` right before the `CALL` read, since
+-- nothing between the two gives the table a field, or `register` itself.
+-- @function luaebpf.emit.key.mapkey:passed
+-- @tparam luaebpf.emit.frame.stackframe frame the frame of the function being lowered
+-- @tparam integer pc the `CALL`
+-- @tparam integer register the Lua register of the argument
+-- @treturn integer the Lua register
+function mapkey:passed(frame, pc, register)
+	return self.copied == pc - 1 and frame.proto.code[self.copied].b or register
+end
+
+---
+-- Packs the table in `register` below the frame, as `bpf.map` packs it with the codec: each field in the
+-- order `codec:pack` takes them.
 -- @function luaebpf.emit.key.mapkey:pack
 -- @tparam luaebpf.emit.frame.stackframe frame the frame of the function being lowered
 -- @tparam integer pc the instruction, whose line a refusal names
 -- @tparam integer register the Lua register
--- @tparam table spec the map's key spec, `{size, fields, order}`
--- @treturn integer the offset of the key's bytes from the frame pointer
--- @raise `<chunk>:<line>: a map key cannot be copied in a compiled function`, `a map key has no field
---   '<name>'`, `the map key lacks field '<name>'`, `the map key field '<name>' <n> does not fit
+-- @tparam table spec the spec of the map's key or value, `{size, fields, order}`
+-- @tparam string what which of the two it is, `map key` or `map value`
+-- @treturn integer the offset of its bytes from the frame pointer
+-- @raise `<chunk>:<line>: a map key or value cannot be copied in a compiled function`, `a <what> has no
+--   field '<name>'`, `the <what> lacks field '<name>'`, `the <what> field '<name>' <n> does not fit
 --   '<item>'`, and what `luaebpf.emit.frame.stackframe:below` raises
-function mapkey:pack(frame, pc, register, spec)
+function mapkey:pack(frame, pc, register, spec, what)
 	self:uncopied(frame, pc, register)
-	self:known(frame, pc, spec)
+	self:known(frame, pc, spec, what)
 	local at = frame:zeroed(pc, spec.size)
 	for _, field in ipairs(spec.order) do
 		local held = self.given[field.name]
 		if held == nil then
-			frame:refuse(pc, "the map key lacks field '%s'", field.name)
+			frame:refuse(pc, "the %s lacks field '%s'", what, field.name)
 		end
-		packfield(frame, pc, at, field, held, self:word(frame, pc, field.name))
+		packfield(frame, pc, at, field, held, self:word(frame, pc, field.name), what)
 	end
 	return at
 end
@@ -185,33 +206,34 @@ function keyreads.SETFIELD(frame, pc, ins, state, built)
 	state[ins.a] = built:give(name, held)
 end
 
--- a call's argument is such a copy too, which the call refuses itself
+-- a call's argument is such a copy too, which a queue's push reads through and any other call refuses
 function keyreads.MOVE(_, pc, ins, state, built)
 	state[ins.a] = built:copy(pc)
 end
 
--- the kernel holds a map key only as the bytes a map's handler packs
+-- the kernel holds such a table only as the bytes a handler packs
 local function unread(frame, pc)
-	frame:refuse(pc, "'a map key' is read from a value the compiler cannot resolve")
+	frame:refuse(pc, "'a map key or value' is read from a value the compiler cannot resolve")
 end
 keyreads.GETFIELD, keyreads.GETI = unread, unread
 
 function keyreads.GETTABLE(frame, pc, ins, state)
 	local index = state[ins.c]
 	if index == nil or index.k == nil then
-		frame:refuse(pc, "'a map key' is indexed by a value the compiler cannot resolve")
+		frame:refuse(pc, "'a map key or value' is indexed by a value the compiler cannot resolve")
 	end
 	unread(frame, pc)
 end
 
--- bpf.map packs a struct key from the table's fields by name
+-- bpf.map packs a struct from the table's fields by name
 local function unnamed(frame, pc)
-	frame:refuse(pc, "a map key is given its fields by name")
+	frame:refuse(pc, "a map key or value is given its fields by name")
 end
 keyreads.SETTABLE, keyreads.SETI = unnamed, unnamed
 
 ---
--- A table the function builds, the key of a map keyed by a struct, with no field yet.
+-- A table the function builds, the key of a map keyed by a struct or the record of a queue, with no
+-- field yet.
 -- @function luaebpf.emit.key.NEWTABLE
 -- @tparam luaebpf.emit.frame.stackframe frame the frame of the function being lowered
 -- @tparam integer pc the instruction

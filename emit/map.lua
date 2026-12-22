@@ -89,7 +89,7 @@ local function keyed(frame, pc, state, register, map)
 	if not mapkey.is(built) then
 		untabled(frame, pc, map)
 	end
-	return built:pack(frame, pc, register, spec)
+	return built:pack(frame, pc, register, spec, "map key")
 end
 
 -- the address of a key the instruction carries, an integer, held to the map's spec

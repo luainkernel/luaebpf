@@ -152,9 +152,9 @@ row unsigned 11 "the map key field 'b' 256 does not fit 'I1'" $'\tlocal value = 
 row negative 11 "the map key field 'a' -1 does not fit 'I4'" $'\tkeyed[{a = -1, b = 0}] = nil\n\treturn 0'
 row signedfield 11 "the map key field 's' 128 does not fit 'i1'" $'\tlocal value = small[{s = 128}]\n\treturn 0' \
 	"local small = map.hash(\"small\", {key = $SMALL, value = \"I4\", entries = 8})"
-row computed 13 "a map key is given its fields by name" \
+row computed 13 "a map key or value is given its fields by name" \
 	$'\tlocal name = "a"\n\tlocal key = {b = 1}\n\tkey[name] = 1\n\treturn 0'
-row byindex 12 "a map key is given its fields by name" $'\tlocal key = {b = 1}\n\tkey[1] = 1\n\treturn 0'
+row byindex 12 "a map key or value is given its fields by name" $'\tlocal key = {b = 1}\n\tkey[1] = 1\n\treturn 0'
 row positional 11 "a table constructor cannot run in the kernel; build it in the file body" \
 	$'\tlocal key = {1, 2}\n\treturn 0'
 row integer 11 "the map 'keyed' is keyed by a struct; its key is a table of its fields" \
@@ -164,25 +164,25 @@ row integerreg 12 "the map 'keyed' is keyed by a struct; its key is a table of i
 row byname 11 "the map 'keyed' is keyed by a struct; its key is a table of its fields" \
 	$'\tlocal value = keyed.a\n\treturn 0'
 row scalarmap 11 "a map key is a number here" $'\tlocal value = plain[{a = 1}]\n\treturn 0'
-row notnumber 11 "a map key field is a number here" $'\tlocal key = {a = true}\n\treturn 0'
-row copy 12 "a map key cannot be copied in a compiled function" \
+row notnumber 11 "a map key or value field is a number here" $'\tlocal key = {a = true}\n\treturn 0'
+row copy 12 "a map key or value cannot be copied in a compiled function" \
 	$'\tlocal key = {a = 1, b = 2}\n\tlocal copy = key\n\tlocal value = keyed[copy]\n\treturn 0'
-row loopcopy 15 "a map key cannot be copied in a compiled function" \
+row loopcopy 15 "a map key or value cannot be copied in a compiled function" \
 	$'\tlocal prev = {a = 0, b = 1}\n\tfor i = 1, 2 do\n\t\tlocal key = {a = i, b = 1}\n'\
 $'\t\tkeyed[prev] = 1\n\t\tprev = key\n\tend\n\treturn 0'
-row movedback 14 "a map key cannot be copied in a compiled function" \
+row movedback 14 "a map key or value cannot be copied in a compiled function" \
 	$'\tlocal key = {a = 1, b = 1}\n\tlocal copy = key\n\tkey.b = ctx:queue()\n'\
 $'\tkey = copy\n\tkeyed[key] = 1\n\treturn 0'
-row fieldread 12 "'a map key' is read from a value the compiler cannot resolve" \
+row fieldread 12 "'a map key or value' is read from a value the compiler cannot resolve" \
 	$'\tlocal key = {a = 1}\n\treturn key.a'
-row indexread 12 "'a map key' is read from a value the compiler cannot resolve" \
+row indexread 12 "'a map key or value' is read from a value the compiler cannot resolve" \
 	$'\tlocal key = {a = 1}\n\treturn key[1]'
-row indexreg 13 "'a map key' is indexed by a value the compiler cannot resolve" \
+row indexreg 13 "'a map key or value' is indexed by a value the compiler cannot resolve" \
 	$'\tlocal key = {a = 1}\n\tlocal queue = ctx:queue()\n\treturn key[queue]'
 row length 12 "'#' cannot be applied in a compiled function" $'\tlocal key = {a = 1}\n\treturn #key'
-row argument 12 "argument #1 is a map key, and a compiled call passes numbers and packets" \
+row argument 12 "argument #1 is a map key or value, and a compiled call passes numbers and packets" \
 	$'\tlocal key = {a = 1}\n\tlocal value = pass(key)\n\treturn value'
-row returned 12 "a map key has no value in the kernel here" $'\tlocal key = {a = 1}\n\treturn key'
+row returned 12 "a map key or value has no value in the kernel here" $'\tlocal key = {a = 1}\n\treturn key'
 row stored 12 "a map value is a number here" $'\tlocal key = {a = 1}\n\tplain[1] = key\n\treturn 0'
 # a key of 480 bytes below the frame's four reserved words and the word its field waits in
 row stack 11 "the function needs 520 bytes of stack, over the 512 eBPF allows" $'\tbig[{f = 1}] = nil\n\treturn 0' \

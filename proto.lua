@@ -18,6 +18,7 @@ local standalone = require("luaebpf.standalone")
 local kernel     = require("luaebpf.bytecode.kernel")
 local host       = require("luaebpf.bytecode.host")
 local undump     = require("luaebpf.undump")
+local shell      = require("luaebpf.shell")
 
 local LUNATIC   <const> = standalone.lunatic .. " -o - -- "
 local SCRIPTS   <const> = "/lib/modules/lua" -- the kernel's LUA_ROOT
@@ -49,10 +50,6 @@ local loaded = {}
 local modules = INSTALLED
 local scripts = {} -- the kernel scripts luaebpf.proto.script read from modules, by name
 
-local function quote(word)
-	return "'" .. word:gsub("'", "'\\''") .. "'"
-end
-
 ---
 -- Compiles the file at `path` with `lunatic` and loads the chunk in the CLI's Lua.
 -- @function luaebpf.proto.load
@@ -61,7 +58,7 @@ end
 -- @raise `<path>: lunatic could not compile it`, after `lunatic`'s own message, or the error
 --   `load` gives a chunk it refuses
 function proto.load(path)
-	local pipe = io.popen(LUNATIC .. quote(path), "r")
+	local pipe = io.popen(LUNATIC .. shell.quote(path), "r")
 	local bytes = pipe:read("a")
 	if not pipe:close() then
 		error(string.format("%s: lunatic could not compile it", path), 0)

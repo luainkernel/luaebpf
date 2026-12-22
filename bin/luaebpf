@@ -5,6 +5,7 @@
 --
 
 local luaebpf = require("luaebpf")
+local shell   = require("luaebpf.shell")
 
 local USAGE <const> = [=[
 usage: luaebpf [--btf=<file>] [--scripts=<dir>] [-o <object>] <program>
@@ -59,7 +60,7 @@ end
 
 -- whether the root pins a link, <program>-<device>-link, as luaebpf.loader's attach names it
 local function attached(root)
-	return os.execute("ls -- '" .. root:gsub("'", "'\\''") .. "'/*-link > /dev/null 2>&1")
+	return os.execute("ls -- " .. shell.quote(root) .. "/*-link > /dev/null 2>&1")
 end
 
 local function errors(parsed, ...)

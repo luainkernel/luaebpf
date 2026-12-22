@@ -89,7 +89,12 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   message naming the directory's paths and none under `/lib/modules/lua`, which
   holds one, and no object is written. The compile without `--scripts` reads
   `/lib/modules/lua`, `--scripts` on a copy of it reads the copy, and the two
-  write the same object.
+  write the same object. A copy older than the compiler refuses a program that
+  reads what it lacks, naming the script and the name with no position of the
+  compiler, and no object is written: `action.ABORTED` of `linux/xdp.lua`,
+  `action.SHOT` of `linux/tc.lua`, `func.skb_load_bytes`, the whole `max` and
+  `func.map_lookup_elem` of `linux/bpf.lua`, and the whole `default` of
+  `linux/ratelimit.lua`, the last two under a program that stops.
 - **object**: no program file and no translator: the CLI's Lua assembles an
   XDP program of five instructions by hand with `luaebpf.insn`, a jump over
   one of them and a 64-bit immediate among them, and writes it with

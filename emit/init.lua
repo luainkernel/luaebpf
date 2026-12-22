@@ -290,8 +290,7 @@ end
 -- Compiles one program: its function, and every function that function reaches.
 -- @function luaebpf.emit.program
 -- @tparam table program `{name, fn, default, error, drop, names, places, context, kfunc, actions}`,
---   `context` and `actions` nil for a struct_ops callback, which takes no context argument and
---   returns a plain value
+--   `context` nil for a program that takes no argument
 -- @treturn table the frames, the program's own first
 -- @raise `a program takes one argument, the context`, `a scheduler callback takes no argument yet`,
 --   and `<file>:<line>: <reason>` for every construct the subset refuses

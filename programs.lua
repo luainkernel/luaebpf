@@ -40,12 +40,8 @@ function programs.actions(action, name)
 	return {first = first, last = last, name = name}
 end
 
--- whether a verdict is one of its program type's actions, or the type has none, as a struct_ops
--- callback returns a plain value its kernel struct types rather than a verdict
+-- whether a verdict is one of its program type's actions
 local function isaction(verdict, actions)
-	if actions == nil then
-		return true
-	end
 	return math.type(verdict) == "integer" and verdict >= actions.first and verdict <= actions.last
 end
 
@@ -89,8 +85,8 @@ end
 -- @tparam string constructor the constructor the program file called, `xdp.program` or its peer
 -- @tparam function fn the program
 -- @tparam table program `{section, default, error, name, license, context, kfunc, actions}`,
---   `actions` the verdicts of its type, `{first, last, name}`, or nil for a struct_ops callback,
---   which returns a plain value rather than a verdict, and `license`, `Dual MIT/GPL` where it is nil
+--   `actions` the verdicts of its type, `{first, last, name}`, and `license`, `Dual MIT/GPL` where
+--   it is nil
 -- @treturn table the program, with `fn`
 -- @raise `<constructor> takes a Lua function`, or `<file>:<line>: <constructor>'s default verdict
 --   is not <actions.name>`, and its error verdict alike, or `<file>:<line>: <constructor>'s license is

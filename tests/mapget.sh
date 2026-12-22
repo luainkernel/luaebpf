@@ -72,11 +72,7 @@ done
 ktap_pass "luaebpf: every map row verifies, and its map is created and pinned as the type it was declared"
 
 empty=$(answers)
-while IFS=$'\t' read -r kind name key value; do
-	[ "$kind" = seed ] || continue
-	bpftool map update pinned "$LUAEBPF_MAPS/$name" key $key value $value \
-		|| fail "luaebpf: the shell could not seed $name"
-done < "$ROWS"
+luaebpf_seed
 seeded=$(answers)
 rm -rf "$LUAEBPF_PINS"
 

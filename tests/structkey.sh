@@ -59,28 +59,6 @@ SMALL='struct{size = 1, fields = {{name = "s", offset = 0, size = 1, signed = tr
 BIG='struct{size = 480, fields = {{name = "f", offset = 472, size = 8, signed = true}}}'
 WORD='struct{size = 4, fields = {{name = "a", offset = 0, size = 4, signed = false}}}'
 ODD='struct{size = 3, fields = {{name = "a", offset = 0, size = 3, signed = false}}}'
-ROWS=
-
-# each lookup of a case against the value its row owes, or what it kept instead
-lookups() {
-	local kind group name context value got
-	while IFS=$'\t' read -r kind group name context value; do
-		[ "$kind" = expect ] && [ "$group" = "$1" ] || continue
-		got=$(luaebpf_keeps "$name" "$context")
-		[ "$got" = "$value" ] || echo "$name on $context kept '$got', not '$value'"
-	done < "$ROWS"
-}
-
-# each write of a kind, run on its frame, against what the shell then reads under the key's bytes
-writes() {
-	local kind what name context target key value got
-	while IFS=$'\t' read -r kind what name context target key value; do
-		[ "$kind" = wrote ] && [ "$what" = "$1" ] || continue
-		luaebpf_verdict "$name" "$context" > /dev/null
-		got=$(luaebpf_lookup "$target" "$key")
-		[ "$got" = "$value" ] || echo "$name: $target holds '$got' under the key, not '$value'"
-	done < "$ROWS"
-}
 
 # a field past its width stops the program before the update, which leaves the map empty
 stops() {
@@ -93,24 +71,21 @@ stops() {
 }
 
 output=$(luaebpf_compile structkey) || { comment "$output"; fail "luaebpf: structkey.bpf.lua did not compile"; }
-ROWS="$LUAEBPF_WORK/rows.txt"
 
 output=$(luaebpf_loadall structkey) || { comment "$output"; fail "luaebpf: the struct keys did not verify"; }
 ktap_pass "luaebpf: every program keyed by a struct verifies, a field not aligned to its width among them"
 
-while IFS=$'\t' read -r kind name key value; do
-	[ "$kind" = seed ] || continue
-	bpftool map update pinned "$LUAEBPF_MAPS/$name" key $key value $value \
-		|| fail "luaebpf: the shell could not seed $name"
-done < "$ROWS"
+luaebpf_seed
 
 luaebpf_case "an IPv4 five-tuple key finds the entry bpf.map packed, and misses a tuple differing in one field" \
-	lookups ipv4
+	luaebpf_finds ipv4
 luaebpf_case "an IPv6 five-tuple key finds the entry bpf.map packed, and misses a tuple differing in one field" \
-	lookups ipv6
-luaebpf_case "a prefix key with fields not aligned to their width finds its entry and misses another" lookups prefix
-luaebpf_case "an update under a struct key is what the shell reads under the bytes bpf.map packs" writes update
-luaebpf_case "a delete under a struct key removes the entry the shell reads under the bytes bpf.map packs" writes delete
+	luaebpf_finds ipv6
+luaebpf_case "a prefix key with fields not aligned to their width finds its entry and misses another" \
+	luaebpf_finds prefix
+luaebpf_case "an update under a struct key is what the shell reads under the bytes bpf.map packs" luaebpf_writes update
+luaebpf_case "a delete under a struct key removes the entry the shell reads under the bytes bpf.map packs" \
+	luaebpf_writes delete
 luaebpf_case "a key field past its width and sign stops the program before the update" stops
 luaebpf_logcase "a key field past its width and sign logs string.pack's error at its line" \
 	luaebpf_logs wide "$(luaebpf_logline structkey "u = packet:getbyte(PROTO4) + BYTESPAN" "$UNSIGNED")" tcp4

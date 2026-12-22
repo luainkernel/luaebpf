@@ -171,7 +171,7 @@ end
 -- an XDP context on loopback, whose generic rx queue 0 has its xdp_rxq registered on every
 -- device, which is what xdp_convert_md_to_buff requires of a non-zero ingress_ifindex
 -- (net/bpf/test_run.c)
-local function loopback(name, bytes)
+function corpus.loopback(name, bytes)
 	return corpus.context(name, "xdp_md", {ingress_ifindex = LOOPBACK, rx_queue_index = QUEUE}, bytes)
 end
 
@@ -196,7 +196,7 @@ end
 
 -- the corpus behind XDP contexts
 function corpus.packets()
-	return bypacket(loopback)
+	return bypacket(corpus.loopback)
 end
 
 -- the corpus behind TC contexts
@@ -207,7 +207,7 @@ end
 -- the fourteen bytes BPF_PROG_TEST_RUN demands of an XDP program, behind a context named "frame",
 -- for a case whose programs read a map rather than the packet
 function corpus.frame()
-	return loopback("frame", FRAME)
+	return corpus.loopback("frame", FRAME)
 end
 
 -- a packed value's bytes as bpftool takes and prints them, each formatted with how, "%d" when nil
@@ -217,6 +217,11 @@ function corpus.bytes(packed, how)
 		insert(out, (how or "%d"):format(packed:byte(i)))
 	end
 	return concat(out, " ")
+end
+
+-- a line of the rows a program file's body leaves its case, the fields of the row apart by a tab
+function corpus.row(out, ...)
+	out:write(concat({...}, "\t"), "\n")
 end
 
 -- what the programs keep, by key: a table while the body runs them on the host, which the oracle

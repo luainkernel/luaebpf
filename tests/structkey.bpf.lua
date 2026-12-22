@@ -250,44 +250,36 @@ local function encode(codec, fields)
 	return codec:pack(table.unpack(values, 1, #codec.fields))
 end
 
-local function context(name, frame)
-	corpus.context(name, "xdp_md", {ingress_ifindex = 1, rx_queue_index = 0}, frame)
-end
-
 local out = assert(io.open("rows.txt", "w"))
-
-local function row(...)
-	out:write(table.concat({...}, "\t"), "\n")
-end
 
 local stored = corpus.bytes(string.pack(VALUE, STORED), "%02x")
 local hit = corpus.bytes(string.pack(VALUE, HIT))
 local key4 = corpus.bytes(encode(tuple4, tuple4of(frame4)))
 local key6 = corpus.bytes(encode(tuple6, tuple6of(frame6)))
 
-context("tcp4", frame4)
-context("tcp6", frame6)
-row("seed", "flows4", key4, hit)
-row("seed", "flows6", key6, hit)
-row("seed", "prefixes", corpus.bytes(encode(prefix, prefixof(frame6))), hit)
-row("expect", "ipv4", "lookup4", "tcp4", HIT)
-row("expect", "ipv6", "lookup6", "tcp6", HIT)
-row("expect", "prefix", "lookupprefix", "tcp6", HIT)
+corpus.loopback("tcp4", frame4)
+corpus.loopback("tcp6", frame6)
+corpus.row(out, "seed", "flows4", key4, hit)
+corpus.row(out, "seed", "flows6", key6, hit)
+corpus.row(out, "seed", "prefixes", corpus.bytes(encode(prefix, prefixof(frame6))), hit)
+corpus.row(out, "expect", "ipv4", "lookup4", "tcp4", HIT)
+corpus.row(out, "expect", "ipv6", "lookup6", "tcp6", HIT)
+corpus.row(out, "expect", "prefix", "lookupprefix", "tcp6", HIT)
 for _, variant in ipairs(variants4) do
 	local name = "tcp4" .. variant[1]
-	context(name, vary(frame4, variant[2], variant[3]))
-	row("expect", "ipv4", "lookup4", name, MISS)
+	corpus.loopback(name, vary(frame4, variant[2], variant[3]))
+	corpus.row(out, "expect", "ipv4", "lookup4", name, MISS)
 end
 for _, variant in ipairs(variants6) do
 	local name = "tcp6" .. variant[1]
-	context(name, vary(frame6, variant[2], variant[3]))
-	row("expect", "ipv6", "lookup6", name, MISS)
+	corpus.loopback(name, vary(frame6, variant[2], variant[3]))
+	corpus.row(out, "expect", "ipv6", "lookup6", name, MISS)
 end
-row("expect", "prefix", "lookupprefix", "tcp6shi", MISS)
-row("expect", "prefix", "lookupprefix", "tcp6slo", MISS)
-row("wrote", "update", "update4", "tcp4", "written4", key4, stored)
-row("wrote", "update", "update6", "tcp6", "written6", key6, stored)
-row("wrote", "delete", "delete4", "tcp4", "written4", key4, "absent")
-row("wrote", "delete", "delete6", "tcp6", "written6", key6, "absent")
+corpus.row(out, "expect", "prefix", "lookupprefix", "tcp6shi", MISS)
+corpus.row(out, "expect", "prefix", "lookupprefix", "tcp6slo", MISS)
+corpus.row(out, "wrote", "update", "update4", "tcp4", "written4", key4, stored)
+corpus.row(out, "wrote", "update", "update6", "tcp6", "written6", key6, stored)
+corpus.row(out, "wrote", "delete", "delete4", "tcp4", "written4", key4, "absent")
+corpus.row(out, "wrote", "delete", "delete6", "tcp6", "written6", key6, "absent")
 out:close()
 

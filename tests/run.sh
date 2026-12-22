@@ -15,7 +15,7 @@ LIB=/usr/local/share/lunatik/tests/lib.sh
 [ -r "$LIB" ] || { echo "luaebpf: $LIB is missing; run Lunatik's make tests_install" >&2; exit 1; }
 
 SEP=""
-CASES="host scripts object types order pass lineinfo arith divzero verdict branch forconst forvar call"
+CASES="helpers host scripts object types order pass lineinfo arith divzero verdict branch forconst forvar call"
 CASES="$CASES btfview ctx packet bounds nonlinear mapget mapset percpu struct view refuse count budget"
 CASES="$CASES license callback miss partition nobtf report"
 

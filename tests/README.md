@@ -54,6 +54,11 @@ rate limit, ten lines every five seconds, the stops before it have not spent;
 it reads the counts beside it through `luaebpf.errors`, the reader of
 `lunatik bpf --errors`.
 
+- **helpers**: no program: a copy of `run.sh`, alone in a scratch directory,
+  runs in a mount namespace of its own whose tmpfs over
+  `/usr/local/share/lunatik/tests` hides Lunatik's `lib.sh` there and leaves
+  the host's in place. It exits 1, its message names Lunatik's
+  `make tests_install`, and it runs no case. Skips when `unshare` is missing.
 - **host**: the body runs from the chunk `lunatic` compiles, rewritten for
   the CLI's Lua, and computes as the kernel does: `10 / 4` is the integer 2,
   and `"10" // 3` is 3 through the metamethod event the rewrite renumbers. It

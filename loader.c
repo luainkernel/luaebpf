@@ -91,7 +91,7 @@ static const char *const lualoader_links[] = {"xdp", "ingress", "egress", NULL};
 static const enum bpf_attach_type lualoader_attaches[] = {BPF_XDP, LUALOADER_INGRESS,
 	LUALOADER_EGRESS};
 
-/* .struct_ops.link and bpf_map__attach_struct_ops arrived in libbpf 1.2.0 */
+/* the .struct_ops.link section is libbpf 1.2.0 */
 #define LUALOADER_HASSTRUCTOPSLINK	(LIBBPF_MAJOR_VERSION > 1 || \
 	(LIBBPF_MAJOR_VERSION == 1 && LIBBPF_MINOR_VERSION >= 2))
 
@@ -239,10 +239,14 @@ static int lualoader_open(lua_State *L)
 	loader->object = bpf_object__open_file(path, &opts);
 	if (loader->object == NULL)
 		return lualoader_fail(L, "couldn't open %s: %s", path, lualoader_strerror(errno));
-	/* below 1.3.0 libbpf reads no program type from the section, and the load fails with EINVAL */
-	bpf_object__for_each_program(program, loader->object)
+	bpf_object__for_each_program(program, loader->object) {
+		/* below 1.3.0 libbpf reads no program type from the section, and the load fails with EINVAL */
 		if (!LUALOADER_HASTCX && lualoader_istcx(program))
 			return lualoader_fail(L, "tcx needs libbpf 1.3.0");
+		/* below 1.2.0 libbpf skips .struct_ops.link, and scheduler finds no map to answer by */
+		if (!LUALOADER_HASSTRUCTOPSLINK && bpf_program__type(program) == BPF_PROG_TYPE_STRUCT_OPS)
+			return lualoader_fail(L, "sched_ext needs libbpf 1.2.0");
+	}
 	return 1;
 }
 
@@ -260,13 +264,6 @@ static int lualoader_load(lua_State *L)
 	const char *root = luaL_checkstring(L, 2);
 	struct bpf_map *lines = bpf_object__find_map_by_name(loader->object, LUALOADER_PLACES);
 	struct bpf_map *map;
-
-#if !LUALOADER_HASSTRUCTOPSLINK
-	/* Refuse sched_ext before setting pins or asking old libbpf to load the struct_ops map. */
-	bpf_object__for_each_map(map, loader->object)
-		if (lualoader_isstructops(map))
-			return lualoader_fail(L, "sched_ext needs libbpf 1.2.0");
-#endif
 
 	/* the emitter writes no pinning attribute, so pin_root_path would reach no map */
 	bpf_object__for_each_map(map, loader->object) {
@@ -406,9 +403,6 @@ static int lualoader_scheduler(lua_State *L)
  * exited, the way attach pins a program's; the kernel attaches a scheduler to no device */
 static int lualoader_register(lua_State *L)
 {
-#if !LUALOADER_HASSTRUCTOPSLINK
-	return lualoader_fail(L, "sched_ext needs libbpf 1.2.0");
-#else
 	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
 	const char *root = luaL_checkstring(L, 2);
 	struct bpf_map *map;
@@ -433,7 +427,6 @@ static int lualoader_register(lua_State *L)
 	}
 	lua_pushboolean(L, 1);
 	return 1;
-#endif
 }
 
 /* the release an unlinked pin leaves detaches from a work item (bpf_link_put), this in the call */

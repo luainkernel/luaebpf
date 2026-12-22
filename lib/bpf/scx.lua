@@ -73,8 +73,7 @@ function scx.scheduler(opts)
 		error(("a scheduler name is a C identifier, not '%s'"):format(tostring(opts.name)), 2)
 	end
 	local ops = vmlinux.members(STRUCT)
-	local init = assert(ops.members.init, "the kernel's sched_ext_ops has no init member")
-	local field = assert(ops.members.name, "the kernel's sched_ext_ops has no name member")
+	local init, field = ops.members.init, ops.members.name
 	local program = programs.declare("scx.scheduler", opts.init, {section = "struct_ops/init",
 		default = PROCEED, error = STOP, actions = actions})
 	local name = opts.name:sub(1, field.size - 1)

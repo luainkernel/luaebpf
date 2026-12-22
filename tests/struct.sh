@@ -15,6 +15,10 @@
 #     offset answers a different byte of the same twenty, tot_len, a __be16 the layout marks,
 #     reads the total length the header carries, and ihl and version, the bitfields of its first
 #     byte, read what a view of the same bytes reads, a shift or a mask gone wrong another nibble
+#   - a value of 40016 bytes, whose fields sit at 32767, the last offset an instruction holds, at
+#     32768, the first it does not, and further on, a signed big-endian one and a signed bitfield:
+#     each reads what a view of the seeded bytes reads, two of them through one pointer, which an
+#     offset added in place would move, and one through a pointer that spills to the frame
 #   - a write to a field, and an assignment of the whole value, are refused, a struct value
 #     being read-only; a field the codec does not carry, a field whose width no eBPF load covers,
 #     and a value spec that is neither a format nor a codec, are refused too

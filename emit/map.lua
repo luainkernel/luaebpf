@@ -164,6 +164,15 @@ local function mapfrom(frame, pc, value)
 	return value.map
 end
 
+-- an instruction's off is an s16: an offset past it is added to the pointer, in R1
+local function reachable(frame, ptr, at)
+	if at <= frame.unit.offsets.MAX then
+		return ptr, at
+	end
+	frame.code:alui(insn.alu.ADD, frame:move(ptr, insn.reg.R1), at)
+	return insn.reg.R1, 0
+end
+
 -- one field of a struct value, at the offset and the width its codec carries, read as the codec reads
 -- it
 local function mapfield(frame, pc, ins, state, value, key)
@@ -173,7 +182,8 @@ local function mapfield(frame, pc, ins, state, value, key)
 		frame:refuse(pc, "a map value has no field '%s'", key)
 	end
 	frame:aligned(pc, string.format("field '%s'", key), field.size)
-	frame.code:load(insn.reg.R1, frame:fetch(ins.b, insn.reg.R1), field.offset, field.size)
+	local ptr, at = reachable(frame, frame:fetch(ins.b, insn.reg.R1), field.offset)
+	frame.code:load(insn.reg.R1, ptr, at, field.size)
 	frame:decode(state, ins.a, field, key)
 end
 

@@ -38,8 +38,20 @@ local record = struct{size = 32, fields = {
 -- map path: a field the emitter reads at a wrong offset answers a different byte here
 local header = struct(vmlinux.layout("iphdr"))
 
+-- fields around 32767, the last offset an instruction's off, an s16, holds: at it, one past it and
+-- further on, a signed big-endian one and a bitfield among those past it
+local wide = struct{size = 40016, fields = {
+	{name = "last", offset = 32767, size = 1, signed = false},
+	{name = "past", offset = 32768, size = 4, signed = false},
+	{name = "far", offset = 40000, size = 4, signed = true, bigendian = true},
+	{name = "word", offset = 40008, size = 4, signed = false},
+}, bitfields = {
+	{name = "bits", offset = 40008, size = 4, signed = true, shift = 4, mask = 0xff},
+}}
+
 local records = map.hash("records", {key = KEY, value = record, entries = 8})
 local headers = map.hash("headers", {key = KEY, value = header, entries = 8})
+local wides   = map.hash("wides", {key = KEY, value = wide, entries = 8})
 
 local function u8(_) local v = records[AT] if v then return v.u8 end return MISS end
 local function i8(_) local v = records[AT] if v then return v.i8 end return MISS end
@@ -57,10 +69,24 @@ local function protocol(_) local v = headers[AT] if v then return v.protocol end
 local function totlen(_) local v = headers[AT] if v then return v.tot_len end return MISS end
 local function ihl(_) local v = headers[AT] if v then return v.ihl end return MISS end
 local function version(_) local v = headers[AT] if v then return v.version end return MISS end
+local function last(_) local v = wides[AT] if v then return v.last end return MISS end
+local function past(_) local v = wides[AT] if v then return v.past end return MISS end
+local function far(_) local v = wides[AT] if v then return v.far end return MISS end
+local function bits(_) local v = wides[AT] if v then return v.bits end return MISS end
+-- two reads through the one pointer, which an offset added in its own register would move
+local function twice(_) local v = wides[AT] if v then return v.past - v.far end return MISS end
+-- the fifth local, whose register spills to the frame
+local function spilled(zero)
+	local first, second, third = zero, zero, zero
+	local value = wides[AT]
+	if value then return value.far + first + second + third end
+	return MISS
+end
 
 local reads = {{"u8", u8}, {"i8", i8}, {"u16", u16}, {"i16", i16}, {"be8", be8}, {"u32", u32}, {"i32", i32},
 	{"be16", be16}, {"bei16", bei16}, {"be32", be32}, {"be64", be64}, {"ttl", ttl}, {"protocol", protocol},
-	{"totlen", totlen}, {"ihl", ihl}, {"version", version}}
+	{"totlen", totlen}, {"ihl", ihl}, {"version", version}, {"last", last}, {"past", past}, {"far", far},
+	{"bits", bits}, {"twice", twice}, {"spilled", spilled}}
 for _, read in ipairs(reads) do
 	corpus.program(xdp.program, {name = read[1], default = action.PASS}, corpus.returning, read[2])
 end
@@ -95,10 +121,13 @@ local wire <const> = "\x45\x00\x00\x1c\x00\x01\x00\x00\x40\x01\x00\x00\x0a\x00\x
 local header_fields = decode(header, wire)
 -- the bitfields, which the codec does not unpack, as a view of the same bytes reads them
 local header_view = header:view(corpus.data(wire), 0)
+local wide_packed = wide:pack(0xa5, 0xdeadbeef, -1000, 0xfedcba98)
+local wide_view = wide:view(corpus.data(wide_packed), 0)
 
 local out = assert(io.open("rows.txt", "w"))
 out:write("seed\trecords\t", bytes(pack(KEY, AT)), "\t", bytes(packed), "\n")
 out:write("seed\theaders\t", bytes(pack(KEY, AT)), "\t", bytes(wire), "\n")
+out:write("seed\twides\t", bytes(pack(KEY, AT)), "\t", bytes(wide_packed), "\n")
 for _, value in ipairs(values) do
 	out:write("expect\t", value[1], "\t", value[2], "\n")
 end
@@ -107,5 +136,10 @@ out:write("expect\tprotocol\t", header_fields.protocol, "\n")
 out:write("expect\ttotlen\t", header_fields.tot_len, "\n")
 out:write("expect\tihl\t", header_view.ihl, "\n")
 out:write("expect\tversion\t", header_view.version, "\n")
+for _, name in ipairs{"last", "past", "far", "bits"} do
+	out:write("expect\t", name, "\t", wide_view[name], "\n")
+end
+out:write("expect\ttwice\t", wide_view.past - wide_view.far, "\n")
+out:write("expect\tspilled\t", wide_view.far, "\n")
 out:close()
 

@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 
-# the Lunatik checkout whose lua/ and lunatik_conf.h the tables and the loader are built from,
-# by default the one that mounts this tree at luaebpf/
+# the Lunatik checkout whose lua/ and lunatik_conf.h the tables and the loader are built from, and
+# whose own targets build the copies, by default the one that mounts this tree at luaebpf/
 LUNATIK ?= ..
 
 LUA ?= lua5.5
@@ -35,9 +35,24 @@ TABLES_SRCS := bytecode.c ${LUNATIK}/lua/lopcodes.c
 LOADER := loader.so
 LOADER_CFLAGS := -std=gnu99 -O2 -Wall -fPIC -shared -DLUA_USE_LINUX -I${LUNATIK}/lua
 
-.PHONY: all clean install uninstall tests_install tests_uninstall
+# what luaebpf.standalone reads where Lunatik is not installed, copied here so install reads no checkout:
+# lunatic, lunatik.class, lunatik.config and the kernel scripts
+COPIES := standalone
 
-all: ${TABLES} ${LOADER}
+.PHONY: all copies clean install uninstall tests_install tests_uninstall
+
+all: ${TABLES} ${LOADER} copies
+
+# phony: the checkout's make says whether lunatic and what autogen writes are up to date
+copies:
+	${MAKE} -C ${LUNATIK} bin/lunatic autogen
+	${RM} -r ${COPIES}
+	${MKDIR} ${COPIES} ${COPIES}/lunatik ${COPIES}/scripts ${COPIES}/scripts/linux
+	install -m 0755 ${LUNATIK}/bin/lunatic ${COPIES}
+	install -m 0644 ${LUNATIK}/autogen/lunatik/config.lua ${COPIES}/lunatik
+	install -m 0644 ${LUNATIK}/common/class.lua ${LUNATIK}/lib/struct.lua ${COPIES}/scripts
+	ln -s ../scripts/class.lua ${COPIES}/lunatik/class.lua
+	install -m 0644 ${LUNATIK}/autogen/linux/*.lua ${COPIES}/scripts/linux
 
 bytecode/kernel.lua: TABLES_CFLAGS := ${LUNATIC_CFLAGS}
 bytecode/host.lua: TABLES_CFLAGS := -std=gnu99 -O2 -Wall -DLUA_USE_LINUX -I${LUNATIK}/lua
@@ -52,7 +67,7 @@ ${LOADER}: loader.c $(wildcard ${LUNATIK}/lua/*.h)
 
 clean:
 	${RM} ${LOADER}
-	${RM} -r bytecode
+	${RM} -r bytecode ${COPIES}
 
 install:
 	${INSTALL} -D -m 0755 ${LOADER} ${LUA_CPATH}/luaebpf/loader.so
@@ -63,6 +78,7 @@ install:
 	${INSTALL} -m 0644 emit/*.lua ${LUAEBPF_INSTALL_PATH}/emit
 	${INSTALL} -m 0644 lib/*.lua ${LUAEBPF_INSTALL_PATH}/lib
 	${INSTALL} -m 0644 lib/bpf/*.lua ${LUAEBPF_INSTALL_PATH}/lib/bpf
+	cp -r --preserve=mode,links ${COPIES} ${LUAEBPF_INSTALL_PATH}
 
 uninstall:
 	${RM} -r ${LUAEBPF_INSTALL_PATH} ${LUA_CPATH}/luaebpf

@@ -10,16 +10,19 @@
 -- the program file's body runs the kernel's bytecode and computes as the kernel would, and a
 -- function it hands over is that bytecode, read back from its own `string.dump`. A module the body
 -- requires from the kernel scripts loads the same way, through the searcher this module puts last
--- in `package.searchers`, from `/lib/modules/lua` or the directory `luaebpf.proto.scripts` names.
+-- in `package.searchers`, from `/lib/modules/lua` and then the copies `luaebpf.standalone` names, or
+-- from the directory `luaebpf.proto.scripts` names alone.
 -- @module luaebpf.proto
 
-local kernel = require("luaebpf.bytecode.kernel")
-local host   = require("luaebpf.bytecode.host")
-local undump = require("luaebpf.undump")
+local standalone = require("luaebpf.standalone")
+local kernel     = require("luaebpf.bytecode.kernel")
+local host       = require("luaebpf.bytecode.host")
+local undump     = require("luaebpf.undump")
 
-local LUNATIC   <const> = "lunatic -o - -- "
+local LUNATIC   <const> = standalone.lunatic .. " -o - -- "
 local SCRIPTS   <const> = "/lib/modules/lua" -- the kernel's LUA_ROOT
 local MODULES   <const> = "%s/?.lua;%s/?/init.lua" -- the kernel's LUA_PATH_DEFAULT, under a root
+local INSTALLED <const> = MODULES:format(SCRIPTS, SCRIPTS) .. ";" .. standalone.scripts
 local ELSEWHERE <const> = "a compiled function is defined in the program file or a kernel script it requires, " ..
 	"installed as source"
 local PREDATES  <const> = "%s carries no '%s': the kernel scripts under %s predate the compiler"
@@ -43,8 +46,8 @@ for name, opcode in pairs(host.opcodes) do
 end
 
 local loaded = {}
-local root = SCRIPTS
-local scripts = {} -- the kernel scripts luaebpf.proto.script read under root, by name
+local modules = INSTALLED
+local scripts = {} -- the kernel scripts luaebpf.proto.script read from modules, by name
 
 local function quote(word)
 	return "'" .. word:gsub("'", "'\\''") .. "'"
@@ -78,14 +81,15 @@ end
 -- Reads the kernel scripts a program file's body requires from under `dir` from then on, laid out
 -- as the kernel's `require` reads `/lib/modules/lua`; a module `dir` lacks is not found.
 -- @function luaebpf.proto.scripts
--- @tparam[opt] string dir the directory, `/lib/modules/lua` when absent
+-- @tparam[opt] string dir the directory; when absent, `/lib/modules/lua` and then the copies
+--   `luaebpf.standalone` names, for a module the first lacks
 function proto.scripts(dir)
-	root = dir or SCRIPTS
+	modules = dir and MODULES:format(dir, dir) or INSTALLED
 	scripts = {}
 end
 
 local function search(name)
-	local path, err = package.searchpath(name, string.format(MODULES, root, root))
+	local path, err = package.searchpath(name, modules)
 	if path == nil then
 		return err
 	end
@@ -94,10 +98,10 @@ end
 table.insert(package.searchers, search) -- last: a module package.path finds is the CLI's Lua and shadows the kernel's
 
 -- kernel scripts older than the compiler lack what it reads, and a nil stops it at a line of its own
-local function strict(path, t, prefix)
+local function strict(root, path, t, prefix)
 	for key, value in pairs(t) do
 		if type(value) == "table" then
-			strict(path, value, prefix .. key .. ".")
+			strict(root, path, value, prefix .. key .. ".")
 		end
 	end
 	return setmetatable(t, {__index = function(_, key)
@@ -106,9 +110,9 @@ local function strict(path, t, prefix)
 end
 
 ---
--- Loads the kernel script named `name`, from `/lib/modules/lua` or the directory `luaebpf.proto.scripts`
--- names, past any module the host's path holds under that name, once until `luaebpf.proto.scripts`
--- names a directory again: a call in between hands back the same table.
+-- Loads the kernel script named `name` from where a program file's body requires one, past any module
+-- the host's path holds under that name, once until `luaebpf.proto.scripts` names a directory again:
+-- a call in between hands back the same table.
 -- @function luaebpf.proto.script
 -- @tparam string name a module's name, as a kernel script requires it
 -- @treturn table what the script returns
@@ -118,8 +122,9 @@ end
 function proto.script(name)
 	local script = scripts[name]
 	if script == nil then
-		local path = assert(package.searchpath(name, string.format(MODULES, root, root)))
-		script = strict(path, proto.load(path)(name, path), "")
+		local path = assert(package.searchpath(name, modules))
+		local root = path:match("^(.*)/" .. name:gsub("%.", "/"))
+		script = strict(root, path, proto.load(path)(name, path), "")
 		scripts[name] = script
 	end
 	return script

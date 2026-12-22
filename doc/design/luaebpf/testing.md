@@ -17,9 +17,9 @@ run with `sudo lunatik test luaebpf`.
 ## What this suite needs that others do not
 
 **A compiler on the host.** Every test compiles a program file with `lunatik bpf` at test time,
-on the machine that runs it. The CLI's Lua runs the body from the chunk `lunatic` writes, and
-`lunatic` is built by `make` and installed next to `lunatik`; a missing binary is a skip with a
-message naming `make`.
+on the machine that runs it. The CLI's Lua runs the body from the chunk `lunatic` writes, the one
+luaebpf installs under `standalone/`; where Lunatik's, installed next to `lunatik`, is missing, the case
+is a skip with a message naming `make`.
 
 **Three oracles, in this order.**
 

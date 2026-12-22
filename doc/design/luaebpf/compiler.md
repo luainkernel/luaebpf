@@ -52,7 +52,8 @@ The order in which `require` finds a module in the body is in
 it: while the body runs, `package.path` is the compile-time modules in `lib/` and
 `package.cpath` is empty, a searcher `init.lua` adds finds the compiler's own `luaebpf.*` through
 the host's path, and the last one, which `proto.lua` adds, loads a module under `/lib/modules/lua/`,
-or the directory `lunatik bpf --scripts=` names, through `lunatic`, as the program file is loaded.
+or, one missing there, among the copies `luaebpf.standalone` names, or under the directory
+`lunatik bpf --scripts=` names alone, through `lunatic`, as the program file is loaded.
 `linux.xdp` and `struct` come from there, and a function a kernel script defines is compiled as one
 the program file defines. `bpf.vmlinux` is the one `init.lua` loads before the body runs, so the
 layouts the body reads come from the BTF `compile` opened.
@@ -125,8 +126,8 @@ the byte order of the kernel `lunatik.config` describes:
 `bpf.vmlinux`, in `lib/bpf/vmlinux.lua`, reads the kernel's BTF, the file `lunatik bpf --btf=` names or
 else `/sys/kernel/btf/vmlinux`, for the offset and the width of each context field a program reads, so
 no offset is copied from a header; it reads the file in the byte order its magic says and refuses
-one whose order is not the object's. Three facts come from `lunatik.config`, which `make` writes
-from the kernel tree Lunatik is built against: the kernel's version, which says whether a loop
+one whose order is not the object's. Three facts come from `lunatik.config`, which Lunatik's
+`autogen` writes from the kernel tree `make` is handed: the kernel's version, which says whether a loop
 carries `may_goto`, 6.9 and later, whether the kernel has efficient unaligned access, which says
 whether a read wider than a byte is compiled, and whether it is big-endian, which says the object's
 byte order. A build host compiles for the kernel of the image it builds this way, with that tree's
@@ -161,8 +162,17 @@ report reads the lines the kernel holds for the running program, not the object 
 
 ### Building and installing
 
+The compiler reads four things of Lunatik: `lunatic`, `lunatik.class`, `lunatik.config` and the kernel
+scripts. This repository's `make` has the Lunatik checkout build `lunatic` and what `autogen` writes, and
+copies them with `common/class.lua` and `lib/struct.lua` into `standalone/`, which its `make install` puts
+beside the modules. `standalone.lua` is the one module that names the copies: it appends them to
+`package.path`, so an installed Lunatik's `lunatik.class` and `lunatik.config` come first, and hands
+`proto.lua` the command that runs `lunatic`, the copy before the one on the `PATH`, since the bytecode
+tables are printed from the `lua/` it was built from, and the kernel scripts it reads after
+`/lib/modules/lua`.
+
 Lunatik's `make` builds `bin/lunatic` and, in `luaebpf/`, where it mounts this repository, the two
-bytecode tables and `loader.so`; this repository's `make` builds the tables and the loader alone.
+bytecode tables and `loader.so`; this repository's `make` builds the tables, the loader and the copies.
 `make install` of either puts the compiler under the host's Lua path as `luaebpf/` and the
 loader under its C path. Lunatik's also puts `lunatic` beside `lunatik`, and then runs
 `lunatik bpf` over the program files of its `examples/` and `tests/`, but the `luaebpf`

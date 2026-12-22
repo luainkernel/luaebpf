@@ -101,6 +101,15 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   `action.SHOT` of `linux/tc.lua`, `func.skb_load_bytes`, the whole `max` and
   `func.map_lookup_elem` of `linux/bpf.lua`, and the whole `default` of
   `linux/ratelimit.lua`, the last two under a program that stops.
+- **standalone**: a program file compiles on a host without Lunatik, which a
+  mount namespace of its own stands for: an empty tmpfs hides `/lib/modules/lua`
+  and another `/usr/local/sbin`, where Lunatik installs `lunatic` and the CLI,
+  so `lunatik.class` and `lunatik.config` are luaebpf's copies. `luaebpf.compile`
+  compiles there the program file of **scripts**, whose body reads `class` from
+  the kernel scripts luaebpf installs, and one of **view**, whose body requires
+  `struct` and `linux.tc`, and `luaebpf.errors`, which reads `linux.errno`,
+  reads none under a root that pins no program; the first object loads and
+  returns the `PASS` its body read.
 - **object**: no program file and no translator: the CLI's Lua assembles an
   XDP program of five instructions by hand with `luaebpf.insn`, a jump over
   one of them and a 64-bit immediate among them, and writes it with

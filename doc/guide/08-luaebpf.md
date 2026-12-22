@@ -799,6 +799,11 @@ Each refusal reads `lunatik: <file>:<line>: <message>`.
 | the map key -1 does not fit 'I4' | a key or a value outside its spec | a value its spec packs |
 | module 'byteorder' not found | `require` of a C module | a Lua module under `/lib/modules/lua/`, or the directory `--scripts` names |
 
+The body requires a kernel script from `/lib/modules/lua/`, where Lunatik installs them, and one
+missing there from the ones luaebpf installs, the `linux.*` tables, `class` and `struct`: on a host with
+no Lunatik, where there is no `lunatik bpf`, `luaebpf.compile` compiles with those. The directory
+`--scripts` names is read alone.
+
 Kernel scripts older than the compiler, under `/lib/modules/lua/` or the directory `--scripts` names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of
 the program file: `lunatik: /lib/modules/lua/linux/bpf.lua carries no 'max': the kernel scripts under
@@ -827,8 +832,8 @@ table lacks one of the two, the compile refuses that verdict, or the program sto
          |
          | 2. the Lua of the CLI (lua5.5) runs the body from that chunk;
          |    require finds bpf.xdp, bpf.tc, bpf.map and lunatik,
-         |    then the kernel scripts under /lib/modules/lua/, or the
-         |    --scripts directory
+         |    then the kernel scripts under /lib/modules/lua/ and the ones
+         |    luaebpf installs, or the --scripts directory alone
          v
   the programs and the maps the body declared
          |
@@ -849,8 +854,10 @@ constructor takes, or after the file, and `lunatik run --dev` attaches every one
 programs of a hook one after the other on its tcx chain in the order the file declares them, as
 [Compiled programs](https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#compiled-programs) describes.
 
-`lunatik bpf` compiles for the kernel `lunatik.config` names, which `make` writes from the kernel
-tree Lunatik is built against. Three facts of that kernel change what compiles:
+`lunatik bpf` compiles for the kernel `lunatik.config` names, the one whose tree `make` was handed, the
+running kernel's by default, and not the one a compile runs on: a host that changes its kernel builds
+and installs again. It is an installed Lunatik's, or luaebpf's copy where there is none. Three facts of
+that kernel change what compiles:
 
 * Linux 6.9 or later compiles a `for` whose bounds the program computes; an earlier kernel
   refuses it.

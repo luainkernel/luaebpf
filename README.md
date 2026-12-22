@@ -26,15 +26,21 @@ sudo lunatik run --dev=eth0 runt
 **Experimental.** The compiler, the modules a program file's body requires and the part of Lua it
 compiles may change in a minor release.
 
-luaebpf runs on a host Lunatik is installed on: `lunatik bpf` compiles a program file and
-`lunatik run --dev` attaches it. `make` builds it against libbpf and a Lunatik checkout with its `lua`
-submodule, the one `LUNATIK` names, `..` by default, where Lunatik mounts luaebpf at `luaebpf/`, and
-`sudo make install` puts it where the host's Lua finds it:
+`lunatik bpf`, which compiles a program file, and `lunatik run --dev`, which attaches it, are commands
+of an installed Lunatik; the compiler itself, `luaebpf.compile`, needs none on the host. `make` builds
+luaebpf against libbpf, a Lunatik checkout with its `lua` and `luac` submodules, the one `LUNATIK`
+names, `..` by default, where Lunatik mounts luaebpf at `luaebpf/`, and the build tree of the kernel it
+compiles for, the running one's unless `MODULES_BUILD_PATH` names another. `sudo make install` puts it
+where the host's Lua finds it:
 
 ```Shell
 make LUNATIK=../lunatik
 sudo make install
 ```
+
+`make` runs the checkout's own `autogen`, which rewrites its list of the modules `lunatik` loads. A
+checkout built with `CONFIG_LUNATIK_<NAME>=n` takes the same here, or that list names a module it did
+not build.
 
 [Compiling Lua to eBPF](doc/guide/08-luaebpf.md) is
 the guide for the author of a program file, [Lua to eBPF by example](doc/guide/09-luaebpf-by-example.md)

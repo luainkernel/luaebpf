@@ -37,8 +37,10 @@ calls the kernel Lua scripts Lunatik runs.
 `make` builds the loader against libbpf and the bytecode tables, both over the `lua/` of the Lunatik
 checkout `LUNATIK` names, `..` by default, which is Lunatik's root where it mounts luaebpf at
 `luaebpf/` (luainkernel/lunatik#2598); the kernel's table takes that checkout's `lunatik_conf.h` too,
-and the flags Lunatik's Makefile builds `lunatic` with. `sudo make install` puts the compiler under
-the host's `LUA_PATH` as `luaebpf/` and the loader under `LUA_CPATH` as `luaebpf/loader.so`.
+and the flags Lunatik's Makefile builds `lunatic` with. It copies into `standalone/` what that
+checkout's `autogen` and `bin/lunatic` targets build, from its `luac/` and the kernel's build tree,
+`MODULES_BUILD_PATH`, with `class` and `struct`. `sudo make install` puts the compiler under the host's
+`LUA_PATH` as `luaebpf/`, `standalone/` in it, and the loader under `LUA_CPATH` as `luaebpf/loader.so`.
 
 `sudo make tests_install` puts the cases of `tests/`, their program files and their host Lua under
 `/usr/local/share/luaebpf/tests`, and the kernel scripts they call under
@@ -53,10 +55,10 @@ run takes Lunatik's `make install` and `make tests_install` first, then this tre
 The cases of `lunatik run --dev`, `lunatik stop` and `lunatik unload` stay in Lunatik's
 `tests/luaebpf/`, beside the commands they test, and the examples in Lunatik's `examples/`.
 
-The compiler reads what Lunatik installs: `lunatic` on the `PATH`, `lunatik.class` and
-`lunatik.config` under the host's `LUA_PATH`, and under `/lib/modules/lua` the kernel scripts a
-program file's body requires and the `linux.*` tables, the ones those scripts read too. A constant
-the compiler needs enters Lunatik's `autogen/specs.lua` through a pull request of Lunatik.
+The compiler needs no installed Lunatik: `standalone.lua` alone names the copies that stand in for one,
+`lunatic`, `lunatik.class`, `lunatik.config` and the kernel scripts, and goes with them once what the two
+projects share has a repository of its own (#218). A constant the compiler needs enters Lunatik's
+`autogen/specs.lua` through a pull request of Lunatik.
 
 luaebpf's build, install and suite run on the shared host as the `host-cycle` skill says
 (`harness/.agents/skills/host-cycle/SKILL.md`), one cycle at a time under `harness/tools/lunatik-host`.

@@ -15,11 +15,12 @@
 -- program file may hold, what a program returns and when it stops.
 --
 -- The compiler compiles for the kernel `lunatik.config` describes, which `make` writes from the
--- tree Lunatik is built against: that kernel's version and byte order. It reads that kernel's types
+-- kernel tree it is handed: that kernel's version and byte order. It reads that kernel's types
 -- from the BTF file it is handed, or from `/sys/kernel/btf/vmlinux`, the running kernel's, and the
--- kernel scripts the body requires from the directory it is handed, or from `/lib/modules/lua`, so
--- a build host compiles for the kernel an image ships when `make` was handed that kernel's tree and
--- the compiler its BTF and the image's kernel scripts.
+-- kernel scripts the body requires from the directory it is handed, or from `/lib/modules/lua`,
+-- where Lunatik installs them, and then from the ones luaebpf installs, which a host with no Lunatik
+-- compiles with. So a build host compiles for the kernel an image ships when `make` was handed that
+-- kernel's tree and the compiler its BTF and the image's kernel scripts.
 --
 -- Experimental: the compiler, `lunatik bpf`, `lunatik run --dev` and the modules a program file's
 -- body requires may change in a minor release.
@@ -29,6 +30,8 @@
 --
 -- local object = luaebpf.compile("filter.bpf.lua")
 -- local image = luaebpf.compile("filter.bpf.lua", "build/vmlinux.btf", "staging/lib/modules/lua")
+
+require("luaebpf.standalone") -- ahead of the modules that require lunatik.class and lunatik.config
 
 local LIBPATH <const> = select(2, ...):match("^(.*/)") .. "lib/?.lua"
 
@@ -92,8 +95,9 @@ end
 -- @tparam string path the program file, usually named `<something>.bpf.lua`
 -- @tparam[opt] string btffile the kernel's BTF as a raw BTF file, the bytes
 --   `/sys/kernel/btf/vmlinux` serves, read once a layout is asked for; that file when absent
--- @tparam[opt] string scripts the directory the body's `require` reads the kernel scripts from, laid
---   out as `/lib/modules/lua` is; that directory when absent
+-- @tparam[opt] string scripts the one directory the body's `require` reads the kernel scripts from,
+--   laid out as `/lib/modules/lua` is; when absent, `/lib/modules/lua` and then the kernel
+--   scripts luaebpf installs, for a module the first lacks
 -- @treturn string the BPF ELF object
 -- @treturn table a line per call into the kernel Lua runtime the compiler met, in that order,
 --   `<file>:<line>: calls the runtime '<name>'`

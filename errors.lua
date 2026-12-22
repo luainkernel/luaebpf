@@ -21,7 +21,7 @@ local errors = {}
 
 -- whether the root pins no map to count in, as an object whose program stops nowhere declares none
 local function absent(counts)
-	-- read here, not as the module loads: a compile loads it too, and may have no /lib/modules/lua
+	-- read here, not as the module loads: a compile loads it too, and reads no errno
 	return select(3, loader.lookup(counts, 0)) == proto.script("linux.errno").ENOENT
 end
 

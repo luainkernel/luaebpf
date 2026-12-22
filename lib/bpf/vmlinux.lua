@@ -187,10 +187,10 @@ local function addbitfield(self, bitfields, nameoff, bit, bits, size, signed)
 		shift = shift, mask = (1 << bits) - 1})
 end
 
--- the name, the type and the bit offset of the member `i` of the struct at `at`, and its bits where
+-- the name, the type and the bit offset of the member `index` of the struct at `at`, and its bits where
 -- the struct's kind_flag marks it a bitfield, 0 otherwise
-local function member(self, at, i, kflag)
-	local nameoff, typeid, offset = string.unpack(self.order .. "I4I4I4", self.bytes, at + TYPESIZE + i * MEMBER)
+local function member(self, at, index, kflag)
+	local nameoff, typeid, offset = string.unpack(self.order .. "I4I4I4", self.bytes, at + TYPESIZE + index * MEMBER)
 	local bitfield = kflag == 1 and offset >> 24 or 0
 	local bit = kflag == 1 and offset & 0xffffff or offset
 	return nameoff, typeid, bit, bitfield

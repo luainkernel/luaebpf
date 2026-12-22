@@ -404,7 +404,11 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   `bpf.vmlinux` read out of the running kernel's BTF seeded with an IPv4
   header, whose `tot_len` the layout marks `bigendian` and whose `ihl` and
   `version` are bitfields, each answering what the same codec, or for a
-  bitfield its view, reads off the bytes the case seeded. A write to a field or to
+  bitfield its view, reads off the bytes the case seeded. A value of 40016 bytes
+  reads as its codec's view does at offset 32767, the last an instruction holds,
+  at 32768, the first it does not, and at a signed big-endian field and a signed
+  bitfield further on, two fields through one pointer and one through a pointer
+  that spills to the frame. A write to a field or to
   the whole value, a field the
   codec does not carry, an index into the value, a constant, one a local holds
   and one the program computes, a field whose width no eBPF load covers, a spec

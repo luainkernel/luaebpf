@@ -4,14 +4,14 @@
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests the directory `luaebpf --scripts` names, from which a program file's body requires the
-# kernel scripts in place of /lib/modules/lua. The body writes where its class came from beside the
-# object.
+# kernel scripts in place of the installed ones, Lunatik's under /lib/modules/lua or, where it is not
+# installed, luaebpf's own. The body writes where its class came from beside the object.
 #   - a directory laid out as /lib/modules/lua, named relative to where the compile runs, whose
 #     linux/xdp.lua gives PASS a value no kernel gives it and whose class is a class/init.lua of its
 #     own: the body's class is that file, and the program, which returns the action.PASS the body
 #     read, returns that value; its linux/bpf.lua and linux/limits.lua, where the compiler reads the
-#     stack limit and the bounds of a jump, are /lib/modules/lua's
-#   - luaebpf.compile, called in one process for /lib/modules/lua, then for a directory whose
+#     stack limit and the bounds of a jump, are the installed ones
+#   - luaebpf.compile, called in one process for the installed scripts, then for a directory whose
 #     linux/xdp.lua gives PASS another value and which lacks class, which raises, and then for the
 #     first directory, named by its absolute path, reads that directory the third time and writes
 #     the object luaebpf --scripts wrote: the modules an earlier body loaded, the one that raised
@@ -19,9 +19,9 @@
 #   - the directory's linux/bpf.lua given a stack limit no frame fits: the program is refused naming
 #     that limit, so the compiler's own read of the kernel scripts is the directory's too
 #   - a module the directory lacks, class, is not found: the message names the directory's paths and
-#     none under /lib/modules/lua, which holds one, and no object is written
-#   - the compile without --scripts reads /lib/modules/lua, --scripts on a copy of it reads the
-#     copy, and the two write the same object
+#     none under the installed scripts', which hold one, and no object is written
+#   - the compile without --scripts reads the installed scripts, --scripts on a copy of them reads
+#     the copy, and the two write the same object
 #   - a copy whose linux/xdp.lua lacks action.ABORTED, whose linux/tc.lua lacks action.SHOT or whose
 #     linux/bpf.lua lacks func.skb_load_bytes refuses a program of that type naming the script and
 #     the entry, one that cannot stop included, and no object is written; so does one whose
@@ -36,13 +36,13 @@ DIR="$(dirname "$(readlink -f "$0")")"
 source /usr/local/share/luaebpf/tests/lib.sh || exit 1
 source "$DIR/common.sh"
 
-SCRIPTS=/lib/modules/lua
 SENTINEL=7 # PASS in no kernel's linux.xdp
 TIGHT=8    # a stack limit in bytes, below the words every frame reserves
 
 trap cleanup EXIT
 
 luaebpf_start 6
+SCRIPTS=$(luaebpf_scripts)
 
 # compile <object> [<option>...]: scripts.bpf.lua compiled into <object> with the options given
 compile() {

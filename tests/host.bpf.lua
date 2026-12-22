@@ -13,10 +13,10 @@ assert(math.type(10 / 4) == "integer" and 10 / 4 == 2, "the body does not comput
 assert(("10" // 3) == 3, "a metamethod event is not renumbered for the CLI's Lua")
 assert(chunk.width == 2, "a module installed as a kernel chunk does not compute as the kernel does")
 assert(action.PASS == 2, "linux.xdp.action does not carry the kernel's verdicts")
-local found = debug.getinfo(require("class"), "S").source
-assert(found == "@/lib/modules/lua/class.lua", "class is read from " .. found .. ", not the kernel scripts")
+local found, root = debug.getinfo(require("class"), "S").source, os.getenv("LUAEBPF_KERNEL")
+assert(found == "@" .. root .. "/class.lua", "class is read from " .. found .. ", not the kernel scripts")
 found = debug.getinfo(require("struct"), "S").source
-assert(found == "@/lib/modules/lua/struct.lua", "struct is read from " .. found .. ", not the kernel scripts")
+assert(found == "@" .. root .. "/struct.lua", "struct is read from " .. found .. ", not the kernel scripts")
 
 local function subject(a, b)
 	return a + b

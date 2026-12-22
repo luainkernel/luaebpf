@@ -16,8 +16,8 @@
 #     compatible program", since its stop logs through bpf_trace_printk
 #   - an XDP and a TC program under Proprietary that call the runtime compile, and the `luaebpf run`
 #     of each exits 1 with the verifier's "cannot call kernel function from non-GPL compatible
-#     program" and leaves nothing behind. Each skips where the kernel publishes no BTF for the
-#     module whose kfunc its program calls
+#     program" and leaves nothing behind. Each skips where Lunatik is not installed or the kernel
+#     publishes no BTF for the module whose kfunc its program calls
 #   - the TC rows of `luaebpf run` skip where luaebpf.loader names a libbpf older than tcx
 #   - a constructor whose license is not the one of the programs before it is refused at the line
 #     of its function: two programs naming two licenses, one naming GPL after one naming none, and

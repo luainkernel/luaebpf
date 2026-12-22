@@ -19,7 +19,7 @@
 #   - a runtime started in process context, inprocess.lua, is not dispatched, and the module
 #     logs that it refused it, which is what tells this row from the first: the kfunc answers -1
 #     either way
-# Skips where the kernel publishes no BTF for luaxdp.
+# Skips where Lunatik is not installed or the kernel publishes no BTF for luaxdp.
 #
 # Usage: sudo bash tests/miss.sh
 

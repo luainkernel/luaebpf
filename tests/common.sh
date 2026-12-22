@@ -4,11 +4,12 @@
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Helpers the luaebpf cases share: the toolchain check that turns a missing tool into a skip, the
-# module BTF check that does the same for a case calling the kernel Lua runtime, the compile into a
-# scratch directory, in either byte order, the kernel's BTF swapped into the other, the load into a
-# pin root, the differential run against the oracle a program file's own body wrote while it
-# compiled, the line a stop writes into the trace ring and the count it adds at its place, and, for
-# the cases of `luaebpf run`, the device they attach to and what a refused run may not leave behind.
+# check of Lunatik and its module's BTF that does the same for a case calling the kernel Lua runtime,
+# the directory a compile reads the kernel scripts from, the compile into a scratch directory, in
+# either byte order, the kernel's BTF swapped into the other, the load into a pin root, the
+# differential run against the oracle a program file's own body wrote while it compiled, the line a
+# stop writes into the trace ring and the count it adds at its place, and, for the cases of
+# `luaebpf run`, the device they attach to and what a refused run may not leave behind.
 # Source this file, and the lib.sh installed beside it, from each case.
 
 # the program files install beside the cases, out of the tree the kernel's require reads
@@ -48,9 +49,10 @@ luaebpf_reason() {
 	[ -r "$LUAEBPF_SRC/pass.bpf.lua" ] || { echo "the program files are not installed"; return; }
 }
 
-# why a case cannot load a program calling the kernel Lua runtime through <module>'s kfunc, which
-# libbpf resolves in the module's BTF, or nothing at all
+# why a case cannot load a program calling the kernel Lua runtime through the kfunc of Lunatik's
+# <module>, which libbpf resolves in the module's BTF, or nothing at all
 luaebpf_kfunc() {
+	command -v lunatik > /dev/null || { echo "Lunatik is not installed"; return; }
 	lunatik load > /dev/null 2>&1
 	[ -r "/sys/kernel/btf/$1" ] || echo "$1 publishes no BTF; run make btf_install, then make install"
 }
@@ -78,6 +80,19 @@ luaebpf_start() {
 	# BPF_PROG_TEST_RUN on XDP refuses anything shorter than an ethernet header
 	printf '\xff\xff\xff\xff\xff\xff\x00\x11\x22\x33\x44\x55\x08\x00' > "$LUAEBPF_WORK/packet.bin"
 	mark_dmesg
+}
+
+# the directory the module <name> of luaebpf is installed in
+luaebpf_installed() {
+	lua5.5 "$LUAEBPF_SRC/searchpath.host.lua" "$1"
+}
+
+# the directory a compile reads the kernel scripts from: the one an installed Lunatik fills, or
+# luaebpf's own
+luaebpf_scripts() {
+	local scripts=/lib/modules/lua
+	[ -e "$scripts/class.lua" ] || scripts="$(luaebpf_installed luaebpf.proto)/standalone/scripts"
+	echo "$scripts"
 }
 
 # luaebpf_standalone <command>...: the command where Lunatik's install is hidden

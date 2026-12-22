@@ -17,7 +17,7 @@
 #     carries back
 #   - a SYN to the same port and an ICMP echo, run over a fresh load, make no call and leave the
 #     map empty, with the runtime up: the call is where the program put it
-# Skips where the kernel publishes no BTF for luatc.
+# Skips where Lunatik is not installed or the kernel publishes no BTF for luatc.
 #
 # Usage: sudo bash tests/partition.sh
 

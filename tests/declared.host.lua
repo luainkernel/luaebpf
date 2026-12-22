@@ -4,6 +4,8 @@
 --
 -- Declares types into classes, for the types case (see types.sh).
 
+require("luaebpf.standalone") -- ahead of the modules that require lunatik.class and lunatik.config
+
 local frame = require("luaebpf.emit.frame")
 local classes, typenames = frame.classes, frame.typenames
 local A = frame.type("a", "word", "untested")

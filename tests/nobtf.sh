@@ -17,7 +17,8 @@
 #     no kfunc, so the program needs no module's BTF
 #   - the program compiled whole deploys through `luaebpf run`, whose libbpf resolves the kfunc in
 #     the module's BTF, and the program on the device answers its nil branch, since nothing starts
-#     the runtime it calls; skipped where the kernel publishes no BTF for luaxdp
+#     the runtime it calls; skipped where Lunatik is not installed or the kernel publishes no BTF for
+#     luaxdp
 #
 # Usage: sudo bash tests/nobtf.sh
 

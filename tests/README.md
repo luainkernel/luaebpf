@@ -5,13 +5,15 @@ The cases of the compiler. Output follows
 
 ## Requirements
 
-- Lunatik installed: `sudo make install` in a Lunatik checkout
 - the compiler and this suite installed: `make LUNATIK=<a Lunatik checkout>` and
   `sudo make install tests_install LUNATIK=<the same checkout>` here, which puts
   the cases under `/usr/local/share/luaebpf/tests`, with that checkout's
   `tests/lib.sh`, which every case sources, and the kernel scripts they call
   under `/lib/modules/lua/tests_luaebpf`
 - Root privileges
+- Lunatik installed, `sudo make install` in its checkout, for the cases that load
+  a program calling a kernel Lua runtime, which skip elsewhere with "Lunatik is
+  not installed"
 
 ## Running
 
@@ -79,22 +81,24 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   from the kernel scripts too, though a Lua module on `LUA_PATH_5_5` carries
   that name.
 - **scripts**: `luaebpf --scripts` names the directory the body requires the
-  kernel scripts from in place of `/lib/modules/lua`. Through a directory laid
-  out as that one, named relative to where the compile runs, whose
+  kernel scripts from in place of the installed ones, Lunatik's under
+  `/lib/modules/lua` or, where it is not installed, luaebpf's own. Through a
+  directory laid out as `/lib/modules/lua`, named relative to where the compile
+  runs, whose
   `linux/xdp.lua` gives `PASS` a value no kernel gives it and whose `class` is a
   `class/init.lua` of its own, the body's `class` is that file and the program,
   which returns the `action.PASS` the body read, returns that value.
-  `luaebpf.compile`, called in one process for `/lib/modules/lua`, then for a
+  `luaebpf.compile`, called in one process for the installed ones, then for a
   directory whose `linux/xdp.lua` gives `PASS` another value and which lacks
   `class`, which raises, and then for the first directory, named by its absolute
   path, reads that directory the third time and writes the object `luaebpf
-  --scripts` wrote. The directory's `linux/bpf.lua` is `/lib/modules/lua`'s
+  --scripts` wrote. The directory's `linux/bpf.lua` is the installed one
   until the case gives it a stack limit no frame fits, under which the program
   is refused naming that limit: the compiler's own read of the kernel scripts is
   the directory's too. A module the directory lacks, `class`, is not found, the
-  message naming the directory's paths and none under `/lib/modules/lua`, which
-  holds one, and no object is written. The compile without `--scripts` reads
-  `/lib/modules/lua`, `--scripts` on a copy of it reads the copy, and the two
+  message naming the directory's paths and none of the installed scripts', which
+  hold one, and no object is written. The compile without `--scripts` reads the
+  installed scripts, `--scripts` on a copy of them reads the copy, and the two
   write the same object. A copy older than the compiler refuses a program that
   reads what it lacks, naming the script and the name with no position of the
   compiler, and no object is written: `action.ABORTED` of `linux/xdp.lua`,
@@ -518,8 +522,8 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   with a second root, or with no root, exits 2 with the usage.
 - **budget**: the "processed N insns" figure the verifier prints for the
   worst program of each corpus, reported as a comment and asserted under a
-  ceiling; the calls into the kernel Lua runtime are counted where the kernel
-  publishes `luaxdp`'s BTF.
+  ceiling; the calls into the kernel Lua runtime are counted where Lunatik is
+  installed and the kernel publishes `luaxdp`'s BTF.
 
 The cases of `luaebpf run` attach the object they compile under the root
 `/sys/fs/bpf/tests_luaebpf_run`, **command** under one of its own, on a veth
@@ -537,8 +541,9 @@ its verdict.
   through `bpf_trace_printk`. Under it, an XDP and a TC program calling the
   runtime compile and the run of each exits 1 with the verifier's "cannot call
   kernel function from non-GPL compatible program", leaving nothing behind,
-  each skipped where its module publishes no BTF; the TC runs skip where
-  `luaebpf.loader` names a libbpf older than 1.3.0, which has no tcx. A constructor
+  each skipped where Lunatik is not installed or its module publishes no BTF;
+  the TC runs skip where `luaebpf.loader` names a libbpf older than 1.3.0,
+  which has no tcx. A constructor
   whose license is not that of the programs before it, one naming none
   counting as `Dual MIT/GPL`, and a license that is not a string are refused
   at the line of its function.
@@ -553,8 +558,9 @@ its verdict.
 
 The runtime cases load program files whose programs call the kernel Lua
 runtime with bpftool, run them with `bpftool prog run` and start the runtime
-they call with `lunatik run --context=softirq`; each skips where the kernel
-publishes no BTF for the module whose kfunc its programs call.
+they call with `lunatik run --context=softirq`; each skips where Lunatik is not
+installed or the kernel publishes no BTF for the module whose kfunc its programs
+call.
 
 - **callback**: five XDP programs call one runtime, whose callback answers
   each by the argument it was handed: the name the program spelled reaches it

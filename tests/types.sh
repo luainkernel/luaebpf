@@ -26,7 +26,7 @@ trap cleanup EXIT
 ktap_header
 ktap_plan $CASES
 
-lua5.5 "$DIR/searchpath.host.lua" luaebpf.emit.frame 2>/dev/null \
+lua5.5 "$DIR/searchpath.host.lua" luaebpf.emit.frame >/dev/null 2>&1 \
 	|| skip_script "luaebpf: luaebpf is not installed; run make and make install"
 
 mark_dmesg
@@ -37,7 +37,7 @@ ktap_pass "luaebpf: a declared type takes a bit of its own, its name and the cla
 
 output=$(lua5.5 "$DIR/bogusclass.host.lua" 2>&1)
 status=$?
-[ $status -ne 0 ] && grep -qF "bogusclass.host.lua:8: 'bogus' is not a class the frame reads" <<< "$output" \
+[ $status -ne 0 ] && grep -qF "bogusclass.host.lua:10: 'bogus' is not a class the frame reads" <<< "$output" \
 	|| { comment "$output"; fail "luaebpf: a type declared into a class the frame does not read is not refused at its line"; }
 ktap_pass "luaebpf: a type declared into a class the frame does not read is refused at the declaring line, naming the class"
 

@@ -27,6 +27,10 @@
 #     to one that takes the first of the object's two programs and refuses the second, under a root
 #     whose parent is not there, or by luaebpf.run with no device, which raises past the load, exits 1
 #     with its message, or answers it, and leaves no root and nothing on the device
+#   - a run that takes SIGINT, as from Ctrl-C, once the object is loaded and before it is attached exits
+#     1 and leaves no root and nothing on the device
+#   - a run that takes SIGKILL there leaves the maps it pinned and no link, and stop takes them down
+#     with the root
 #   - a run over a root that holds pins exits 1 and leaves the program running there as it was, and one
 #     over an empty directory takes it
 #   - stop exits 1 with a message for a directory of ordinary files, which it keeps, for an empty one,
@@ -42,12 +46,14 @@ source "$DIR/common.sh"
 
 trap cleanup EXIT
 
-luaebpf_start 12
+luaebpf_start 14
 luaebpf_device || fail "luaebpf: the case could not create $LUAEBPF_DEV"
 
 ROOT="$LUAEBPF_PINS/root"
 NOBODY="setpriv --reuid=65534 --regid=65534 --clear-groups"
 NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, loader.c
+# what LUA_INIT takes for a run to get the signal $LUAEBPF_SIGNAL names once its object is loaded
+INTERRUPTED="@$LUAEBPF_SRC/interrupted.host.lua"
 
 cp "$LUAEBPF_SRC"/{pass,report,zerostep,stopper,nowhere,hooks}.bpf.lua "$LUAEBPF_WORK/"
 cp "$LUAEBPF_SRC/pass.bpf.lua" "$LUAEBPF_WORK/run"
@@ -246,6 +252,23 @@ undone() {
 	sweep
 }
 
+interrupted() {
+	answers 0 "" "" stopper.bpf.lua
+	LUAEBPF_SIGNAL=INT LUA_INIT=$INTERRUPTED failed "luaebpf: *: interrupted!" \
+		--dev="$LUAEBPF_DEV" stopper.bpf.o "$ROOT"
+}
+
+killed() {
+	local pinned
+	answers 0 "" "" stopper.bpf.lua
+	LUAEBPF_SIGNAL=KILL LUA_INIT=$INTERRUPTED answers 137 "" "" run --dev="$LUAEBPF_DEV" stopper.bpf.o "$ROOT"
+	pinned=$(ls "$ROOT" | tr '\n' ' ')
+	[ "$pinned" = "luaebpf_errors luaebpf_errors-lines " ] || echo "the killed run left '$pinned'"
+	answers 0 "" "" stop "$ROOT"
+	left
+	sweep
+}
+
 held() {
 	local first
 	mkdir "$ROOT"
@@ -289,6 +312,8 @@ else
 fi
 luaebpf_case "a root under another is a run of its own, which the stop of the one above leaves" nested
 luaebpf_case "a run that fails exits 1 and leaves nothing pinned or attached" undone
+luaebpf_case "a run interrupted between its load and its attach leaves nothing pinned or attached" interrupted
+luaebpf_case "stop takes down the pins a run killed between its load and its attach left" killed
 luaebpf_case "a run over a root that holds pins is refused, and what runs there goes on" held
 luaebpf_case "stop removes nothing but pins, and goes on past a root it refuses" stopped
 

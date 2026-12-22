@@ -626,8 +626,11 @@ call.
   leaves no root and nothing on the device where the object is missing or
   rejected by the verifier, where the device is missing or takes the first
   program of the object and refuses the second, where the root's parent is
-  missing, and where `luaebpf.run` is given no device, which raises past the
-  load. A run over a root that holds pins exits 1 and leaves what runs there,
+  missing, where `luaebpf.run` is given no device, which raises past the load,
+  and where SIGINT, as from Ctrl-C, reaches the command between the load and the
+  attach. One that SIGKILL ends there leaves the maps it pinned and no link,
+  and a stop takes them down with the root. A run over a root that holds pins
+  exits 1 and leaves what runs there,
   and one over an empty directory takes it. A stop exits 1 for a directory of
   ordinary files, which it keeps, for an empty and a missing one, and for a
   user other than root, and goes on to the roots after one it refuses.

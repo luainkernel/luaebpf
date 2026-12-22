@@ -42,6 +42,16 @@ function makers.andzero() return function(_) local v = 0 and 1 return v end end
 function makers.notnil() return function(_) local v = nil if not v then return 11 end return 22 end end
 function makers.notfalse() return function(_) local v = false if not v then return 11 end return 22 end end
 function makers.boolean(a, b) return function(_) local v = a < b if v then return 11 end return 22 end end
+-- <=, > and >= against -3 held the same way, each the jump taken where it holds, which no 'if' above compiles
+function makers.booleanlei(left)
+	return function(_) local held = left <= -3 if held then return 11 end return 22 end
+end
+function makers.booleangti(left)
+	return function(_) local held = left > -3 if held then return 11 end return 22 end
+end
+function makers.booleangei(left)
+	return function(_) local held = left >= -3 if held then return 11 end return 22 end
+end
 function makers.testset(a, b) return function(_) local v = (a > b) and a or b return v end end
 function makers.orvalue(a, b)
 	return function(_) local v = (a ~= 0) or (b ~= 0) if v then return 11 end return 22 end
@@ -54,10 +64,11 @@ function makers.falsevalue(a, b) return function(_) local v = a < b if v == fals
 function makers.othervalue(a, b) return function(_) local v = a + b if v == TAG then return 11 end return 22 end end
 
 local order = {"lt", "le", "gt", "ge", "eq", "ne", "lti", "lei", "gti", "gei", "eqi", "eqk",
-	"chain", "zero", "andzero", "notnil", "notfalse", "boolean", "testset", "orvalue",
-	"nilvalue", "truevalue", "falsevalue", "othervalue"}
+	"chain", "zero", "andzero", "notnil", "notfalse", "boolean", "booleanlei", "booleangti", "booleangei",
+	"testset", "orvalue", "nilvalue", "truevalue", "falsevalue", "othervalue"}
+-- {-3, 3} puts the register on the constant of each relation against -3, as {0, 0} does on chain's 0
 local operands = {{1, 2}, {2, 1}, {-1, 1}, {1, -1}, {-2, -1}, {0, 0}, {MIN, MAX}, {MAX, MIN},
-	{-1, 1000000}, {1000000, -1}}
+	{-1, 1000000}, {1000000, -1}, {-3, 3}}
 
 corpus.declare(makers, order, operands, action.PASS)
 

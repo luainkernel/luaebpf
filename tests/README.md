@@ -161,8 +161,11 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   `LUAEBPF_DROP=action` the verifier still loads the programs and `prog run`
   returns the raw low 32 bits.
 - **branch**: every comparison in its register and immediate forms with a
-  negative against a positive, `if`/`elseif`/`else`, `and`, `or`, `not`,
-  `TEST`/`TESTSET`, a boolean held in a register, Lua's truth, where `0` is
+  negative against a positive and with both sides equal, where `>` and `>=`
+  answer apart, `if`/`elseif`/`else`, `and`, `or`, `not`,
+  `TEST`/`TESTSET`, each of `<`, `<=`, `>` and `>=` held in a register as a
+  boolean, which compiles it to the jump taken when it holds, where an `if`
+  alone compiles it to the one taken when it fails, Lua's truth, where `0` is
   true, and `==` against `nil`, `true`, `false` and a captured string, which
   only the two types answer for once the compiler no longer holds the value.
   No row stops, and the run of the corpus writes no line into the trace ring.

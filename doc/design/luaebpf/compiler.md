@@ -53,7 +53,7 @@ it: while the body runs, `package.path` is the compile-time modules in `lib/` an
 `package.cpath` is empty, a searcher `init.lua` adds finds the compiler's own `luaebpf.*` through
 the host's path, and the last one, which `proto.lua` adds, loads a module under `/lib/modules/lua/`,
 or, one missing there, among the copies `luaebpf.standalone` names, or under the directory
-`lunatik bpf --scripts=` names alone, through `lunatic`, as the program file is loaded.
+`luaebpf --scripts=` names alone, through `lunatic`, as the program file is loaded.
 `linux.xdp` and `struct` come from there, and a function a kernel script defines is compiled as one
 the program file defines. `bpf.vmlinux` is the one `init.lua` loads before the body runs, so the
 layouts the body reads come from the BTF `compile` opened.
@@ -123,7 +123,7 @@ the byte order of the kernel `lunatik.config` describes:
 
 ### The kernel it compiles for
 
-`bpf.vmlinux`, in `lib/bpf/vmlinux.lua`, reads the kernel's BTF, the file `lunatik bpf --btf=` names or
+`bpf.vmlinux`, in `lib/bpf/vmlinux.lua`, reads the kernel's BTF, the file `luaebpf --btf=` names or
 else `/sys/kernel/btf/vmlinux`, for the offset and the width of each context field a program reads, so
 no offset is copied from a header; it reads the file in the byte order its magic says and refuses
 one whose order is not the object's. Three facts come from `lunatik.config`, which Lunatik's
@@ -156,7 +156,7 @@ for a per-CPU map. `luaebpf.errors`, in `errors.lua`, reads a root's
 `luaebpf_errors` and `luaebpf_errors-lines` back through it, each place's line split into its file,
 its line and its reason, and its count summed over the entries of the possible CPUs: the
 report reads the lines the kernel holds for the running program, not the object on disk, which a
-`make install` or a `lunatik bpf -o` may have written again since the run. What
+`make install` or a `luaebpf -o` may have written again since the run. What
 `run`, `stop` and `unload` do with these is in
 [Compiled programs](https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#compiled-programs).
 
@@ -169,7 +169,8 @@ beside the modules. `standalone.lua` is the one module that names the copies: it
 `package.path`, so an installed Lunatik's `lunatik.class` and `lunatik.config` come first, and hands
 `proto.lua` the command that runs `lunatic`, the copy before the one on the `PATH`, since the bytecode
 tables are printed from the `lua/` it was built from, and the kernel scripts it reads after
-`/lib/modules/lua`.
+`/lib/modules/lua`. The command, `bin/luaebpf`, goes to `/usr/local/bin`: it calls `luaebpf.compile`
+and `luaebpf.errors`, and requires nothing of Lunatik.
 
 Lunatik's `make` builds `bin/lunatic` and, in `luaebpf/`, where it mounts this repository, the two
 bytecode tables and `loader.so`; this repository's `make` builds the tables, the loader and the copies.
@@ -315,7 +316,7 @@ outside the hook's actions. Only R0's low 32 bits are defined after the call, so
 sign-extended from them, into a type of its own, which the program tests before it reads, as a
 lookup is: [Branches](#branches). Each call runs the interpreter on the packet path, so the
 lowering records its line and the runtime's name, and `compile` returns a line per call,
-`<file>:<line>: calls the runtime '<name>'`, in the order it met them, which `lunatik bpf` prints.
+`<file>:<line>: calls the runtime '<name>'`, in the order it met them, which `luaebpf` prints.
 
 ### The lowerings
 

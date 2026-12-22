@@ -6,7 +6,7 @@
 ---
 -- Declares a TC program in a program file.
 --
--- The body of a program file runs on the host under `lunatik bpf`; the function it hands to
+-- The body of a program file runs on the host under `luaebpf`; the function it hands to
 -- `program` is compiled to eBPF and runs in the kernel on each packet the device receives, or
 -- sends. It takes one argument, the context, and returns a verdict, a value of `linux.tc.action`,
 -- as a kernel script's tc callback does: `OK`, `SHOT` and `REDIRECT` act, and the rest decides
@@ -15,7 +15,7 @@
 -- names, where it names none `TC_ACT_SHOT`, which drops the
 -- packet, since TC has no verdict for a program error, and logs the error Lua raises there,
 -- `<file>:<line>: <reason>`, to the kernel's trace ring through `bpf_trace_printk`, ten lines every
--- five seconds at most, and counts every stop at that line, which `lunatik bpf --errors` reports;
+-- five seconds at most, and counts every stop at that line, which `luaebpf --errors` reports;
 -- where it returns no value, it returns the default verdict its constructor names. A verdict the
 -- compiler holds that is no action, and a boolean, are refused, "the verdict 9 is not a TC action"
 -- and "the verdict may be a boolean here; return an action".

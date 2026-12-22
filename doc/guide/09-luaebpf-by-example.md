@@ -71,7 +71,7 @@ for `math.mininteger` over -1; and `kernel-notes.md`,
 
 ## Reading a listing
 
-A listing is `llvm-objdump -d` of the object `lunatik bpf` writes, with the hexadecimal left out,
+A listing is `llvm-objdump -d` of the object `luaebpf` writes, with the hexadecimal left out,
 each jump given its target, and the Lua line each instruction came from. That line is in the
 object's `.BTF.ext`, which `llvm-objdump` does not read: the verifier's log quotes the same lines,
 and so does `bpftool prog dump xlated` of a loaded program, after the kernel has rewritten its

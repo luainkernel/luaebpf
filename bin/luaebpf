@@ -1,0 +1,100 @@
+#!/usr/bin/lua5.5
+--
+-- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-License-Identifier: MIT OR GPL-2.0-only
+--
+
+local luaebpf = require("luaebpf")
+
+local USAGE <const> = [=[
+usage: luaebpf [--btf=<file>] [--scripts=<dir>] [-o <object>] <program>
+       luaebpf --errors <root>]=]
+
+local function fail(message)
+	io.stderr:write("luaebpf: ", message, "\n")
+	os.exit(false)
+end
+
+local function misuse(message)
+	io.stderr:write("luaebpf: ", message, "\n", USAGE, "\n")
+	os.exit(2)
+end
+
+-- the value a call answers, or the end of the command with the message it answers after nil
+local function check(value, message)
+	if value == nil then fail(message) end
+	return value
+end
+
+-- the name each spelling of an option stores its value under
+local options = {["-o"] = "output", ["--output"] = "output", ["--btf"] = "btf", ["--scripts"] = "scripts",
+	["--errors"] = "errors"}
+
+-- fills parsed with the options, and returns the index of the first operand
+local function parse(parsed)
+	local index = 1
+	while arg[index] ~= nil and arg[index]:sub(1, 1) == "-" do
+		if arg[index] == "--" then return index + 1 end
+		local spelling, value = arg[index]:match("^(%-%-[^=]+)=(.*)$")
+		spelling = spelling or arg[index]
+		local name = options[spelling] or misuse("unknown option " .. spelling)
+		if name == "errors" then
+			value = value == nil or misuse(spelling .. " takes no value")
+		elseif value == nil then
+			index = index + 1
+			value = arg[index] or misuse(spelling .. " takes a value")
+		end
+		parsed[name] = value
+		index = index + 1
+	end
+	return index
+end
+
+-- the one operand a command takes
+local function operand(takes, kind, value, ...)
+	if value == nil then misuse(takes .. " a " .. kind) end
+	if select("#", ...) > 0 then misuse(takes .. " nothing after the " .. kind) end
+	return value
+end
+
+-- whether the root pins a link, <program>-<device>-link, as luaebpf.loader's attach names it
+local function attached(root)
+	return os.execute("ls -- '" .. root:gsub("'", "'\\''") .. "'/*-link > /dev/null 2>&1")
+end
+
+local function errors(parsed, ...)
+	if parsed.output or parsed.btf or parsed.scripts then misuse("--errors takes no -o, --btf or --scripts") end
+	local root = operand("--errors takes", "root", ...)
+	local places = check(luaebpf.errors(root))
+	-- no places: a program that stops nowhere, or no program
+	if #places == 0 and not attached(root) then fail(root .. " has no compiled program running") end
+	for _, place in ipairs(places) do
+		if place.count > 0 then
+			print(string.format("%d %s:%d: %s", place.count, place.file, place.line, place.reason))
+		end
+	end
+end
+
+local function compile(parsed, ...)
+	local program = operand("takes", "program file", ...)
+	local object, calls = luaebpf.compile(program, parsed.btf, parsed.scripts)
+	local file = check(io.open(parsed.output or program:gsub("%.lua$", "") .. ".o", "wb"))
+	check(file:write(object))
+	check(file:close())
+	for _, call in ipairs(calls) do
+		print(call)
+	end
+end
+
+local function main()
+	local parsed = {}
+	local first = parse(parsed)
+	local command = parsed.errors and errors or compile
+	command(parsed, table.unpack(arg, first))
+end
+
+local ok, err = pcall(main)
+if not ok then
+	fail(err)
+end
+

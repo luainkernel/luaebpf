@@ -10,9 +10,9 @@ A script that has a compiled program keeps its kernel Lua where it is and adds a
 beside it:
 
     examples/filter/sni.lua        the kernel script, as today: runs in the kernel Lua VM
-    examples/filter/sni.bpf.lua    the program file: compiled by lunatik bpf into sni.bpf.o
+    examples/filter/sni.bpf.lua    the program file: compiled by luaebpf into sni.bpf.o
 
-`lunatik bpf sni.bpf.lua` produces `sni.bpf.o` (`-o` names another), a BPF ELF object that
+`luaebpf sni.bpf.lua` produces `sni.bpf.o` (`-o` names another), a BPF ELF object that
 `bpftool prog load` accepts like any other. The CLI is the only part that touches a file:
 `luaebpf.compile(path)` returns the object as a string and raises on a refusal, so a program that
 does not compile leaves no object behind by construction rather than by a cleanup path. `make
@@ -44,7 +44,7 @@ kernel, verified, held to the subset below.
     end, {default = action.PASS})
 
 That is the whole of `tests/xdp/xdp_pass.bpf.c`, minus the call into Lua. `xdp.program` records
-the function; `lunatik bpf` reads its bytecode, types it, emits it and writes the object. The
+the function; `luaebpf` reads its bytecode, types it, emits it and writes the object. The
 program returns an XDP verdict from `linux.xdp.action`, the same table the kernel scripts use.
 
 The split mirrors the runtime model AGENTS.md describes: a kernel script's body runs once, in
@@ -119,7 +119,7 @@ packet. A stop logs what the interpreter would raise there, `<file>:<line>: <rea
 limit of the kernel's own log, ten lines every five seconds, which the program keeps in its
 object's `.data` since the helper keeps none, and counts every stop at its line, in the map
 `luaebpf_errors` the object declares, an entry per line a stop logs and CPU, which
-`lunatik bpf --errors <script>` reads back as the program's errors, `<n> <file>:<line>: <reason>`.
+`luaebpf --errors <root>` reads back as the program's errors, `<n> <file>:<line>: <reason>`.
 The **default verdict**, which the program file names in the constructor, is what the
 program returns where its function returns no value, `return` or `return nil`, and never where it
 stops; a constructor that names none is refused at the line of its function:

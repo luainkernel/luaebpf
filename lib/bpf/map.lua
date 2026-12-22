@@ -161,7 +161,7 @@ end
 ---
 -- Declaring a map in a program file.
 --
--- These constructors run in the body of a program file, under `lunatik bpf`, and declare a map
+-- These constructors run in the body of a program file, under `luaebpf`, and declare a map
 -- the object carries. A map needs a name whether or not a compiled function references it:
 -- `lunatik run` creates the map and pins it at `/sys/fs/bpf/lunatik/<script>/<name>`, where a
 -- kernel script opens it with the kernel's constructor of the same name, which takes the path and
@@ -197,7 +197,7 @@ end
 -- @section declare
 
 ---
--- Declares a hash map in a program file, which `lunatik bpf` compiles.
+-- Declares a hash map in a program file, which `luaebpf` compiles.
 -- @function bpf.map.hash
 -- @tparam string name what the object calls it, and what the loader pins it under
 -- @tparam table spec `{key, value, entries}`; `key` and `value` are each a `string.pack` format of

@@ -41,7 +41,7 @@ local lunatik = {}
 ---
 -- Naming a kernel Lua runtime in a program file.
 --
--- `lunatik.runtime` runs in the body of a program file, under `lunatik bpf`, and names a runtime
+-- `lunatik.runtime` runs in the body of a program file, under `luaebpf`, and names a runtime
 -- by the script it runs, which `lunatik run` starts; a program's own function calls the runtime's
 -- `run` method, and the call lowers to the kfunc of the program's type, `bpf_luaxdp_run` in an XDP
 -- program and `bpf_luatc_run` in a TC one. The call answers the verdict the runtime's callback

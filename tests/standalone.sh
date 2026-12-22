@@ -26,13 +26,7 @@ trap cleanup EXIT
 
 luaebpf_start 2
 
-# the command where Lunatik's install is hidden
-standalone() {
-	unshare --mount sh -c 'mount -t tmpfs none /lib/modules/lua && mount -t tmpfs none /usr/local/sbin &&
-		! command -v lunatic && exec "$@"' sh "$@"
-}
-
-output=$(cd "$LUAEBPF_WORK" && standalone lua5.5 "$LUAEBPF_SRC/standalone.host.lua" "$LUAEBPF_PINS" \
+output=$(cd "$LUAEBPF_WORK" && luaebpf_standalone lua5.5 "$LUAEBPF_SRC/standalone.host.lua" "$LUAEBPF_PINS" \
 	"$LUAEBPF_SRC/scripts.bpf.lua" scripts.bpf.o "$LUAEBPF_SRC/tcview.bpf.lua" tcview.bpf.o 2>&1) \
 	|| { comment "$output"; fail "luaebpf: a program file does not compile without Lunatik"; }
 found=$(cat "$LUAEBPF_WORK/class.txt")

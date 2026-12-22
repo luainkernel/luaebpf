@@ -11,6 +11,7 @@ LUA ?= lua5.5
 LUA_PATH = $(shell $(LUA) -E -e 'print(package.path:match("([^;]*)/%?%.lua;"))')
 LUA_CPATH = $(shell $(LUA) -E -e 'print(package.cpath:match("([^;]*)/%?%.so;"))')
 LUAEBPF_INSTALL_PATH = ${LUA_PATH}/luaebpf
+BIN_INSTALL_PATH = /usr/local/bin
 
 # the suite's cases and the program files they compile, and the kernel scripts they run and require
 # under a root not named luaebpf*, a name init.lua's searcher claims through the host's path
@@ -79,8 +80,10 @@ install:
 	${INSTALL} -m 0644 lib/*.lua ${LUAEBPF_INSTALL_PATH}/lib
 	${INSTALL} -m 0644 lib/bpf/*.lua ${LUAEBPF_INSTALL_PATH}/lib/bpf
 	cp -r --preserve=mode,links ${COPIES} ${LUAEBPF_INSTALL_PATH}
+	${INSTALL} -D -m 0755 bin/luaebpf ${BIN_INSTALL_PATH}/luaebpf
 
 uninstall:
+	${RM} ${BIN_INSTALL_PATH}/luaebpf
 	${RM} -r ${LUAEBPF_INSTALL_PATH} ${LUA_CPATH}/luaebpf
 
 tests_install:

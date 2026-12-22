@@ -10,7 +10,7 @@
 -- on the host, from that bytecode in the CLI's Lua, and hands the functions it declares to a
 -- program constructor. Those functions are the program: `compile` reads their bytecode, lowers it,
 -- and returns an object `bpftool prog load` accepts. Anything the subset refuses is an error
--- naming the Lua file and line. `lunatik bpf` calls `compile` and writes the object, which
+-- naming the Lua file and line. The command `luaebpf` calls `compile` and writes the object, which
 -- `lunatik run --dev` loads and attaches; the guide page *Compiling Lua to eBPF* says what a
 -- program file may hold, what a program returns and when it stops.
 --
@@ -22,7 +22,7 @@
 -- compiles with. So a build host compiles for the kernel an image ships when `make` was handed that
 -- kernel's tree and the compiler its BTF and the image's kernel scripts.
 --
--- Experimental: the compiler, `lunatik bpf`, `lunatik run --dev` and the modules a program file's
+-- Experimental: the compiler, the command `luaebpf`, `lunatik run --dev` and the modules a program file's
 -- body requires may change in a minor release.
 -- @module luaebpf
 -- @usage

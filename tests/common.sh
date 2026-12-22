@@ -79,6 +79,12 @@ luaebpf_start() {
 	mark_dmesg
 }
 
+# luaebpf_standalone <command>...: the command where Lunatik's install is hidden
+luaebpf_standalone() {
+	unshare --mount sh -c 'mount -t tmpfs none /lib/modules/lua && mount -t tmpfs none /usr/local/sbin &&
+		! command -v lunatic && exec "$@"' sh "$@"
+}
+
 # compiles an installed program file; the body runs here, so its oracle lands in the scratch
 # directory beside the object
 luaebpf_compile() {
@@ -197,16 +203,23 @@ luaebpf_logs() {
 	luaebpf_counted "$before" "$(luaebpf_counts)" "$line" 1
 }
 
-# luaebpf_logcase <title> <check>...: the case passes where each check, a luaebpf_logs, prints
-# nothing, fails with what they printed, and skips where the case cannot read the trace ring
-luaebpf_logcase() {
-	local title="$1" reason output
+# luaebpf_case <title> <check>...: the case passes where the check prints nothing, and fails with what
+# it printed
+luaebpf_case() {
+	local title="$1" output
 	shift
-	reason=$(luaebpf_tracing)
-	[ -z "$reason" ] || { ktap_skip "luaebpf: $title ($reason)"; return; }
 	output=$("$@")
 	[ -z "$output" ] || { comment "$output"; ktap_fail "luaebpf: $title"; return; }
 	ktap_pass "luaebpf: $title"
+}
+
+# luaebpf_logcase <title> <check>...: luaebpf_case over a check of luaebpf_logs calls, which skips
+# where the case cannot read the trace ring
+luaebpf_logcase() {
+	local reason
+	reason=$(luaebpf_tracing)
+	[ -z "$reason" ] || { ktap_skip "luaebpf: $1 ($reason)"; return; }
+	luaebpf_case "$@"
 }
 
 # what a pinned map holds under a key, as bpftool prints it, on one line, or "absent": bpftool prints

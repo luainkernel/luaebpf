@@ -598,6 +598,20 @@ publishes no BTF for the module whose kfunc its programs call.
   into the runtime, with its file, its line and the runtime's name, in the
   order it met them, over two programs of one file, and nothing for a program
   file with no call.
+- **command**: luaebpf's own command, `luaebpf`, on a host without Lunatik,
+  which the mount namespace of **standalone** stands for. A program file
+  compiles into the object named after it, which loads and returns its verdict,
+  or into the one `-o` or `--output` names, each call into a runtime a line on
+  stdout, and one named `run` compiles as `./run` and after `--`. A refused
+  program file, one that is not there, a `--btf` that is not there, a
+  `--scripts` that lacks what the body requires and an `-o` that cannot be
+  written exit 1 with their message and leave no object, and each wrong command
+  line exits 2 with its message and the usage. Over the programs
+  `luaebpf.loader` attached to a device, `luaebpf --errors <root>` prints
+  nothing before a stop, then the count and the line of the place that stopped,
+  1 and then 2, exits 1 saying it could not open the pins for a user who cannot
+  read them, prints nothing for a program that stops nowhere, and exits 1 for
+  that root once its pins are gone and for a directory that pins nothing.
 
 One case reads the others rather than the compiler:
 

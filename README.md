@@ -19,19 +19,19 @@ end, {default = action.PASS})
 ```
 
 ```Shell
-sudo lunatik bpf -o /usr/local/lib/bpf/luaebpf/runt.bpf.o runt.bpf.lua
+sudo luaebpf -o /usr/local/lib/bpf/luaebpf/runt.bpf.o runt.bpf.lua
 sudo lunatik run --dev=eth0 runt
 ```
 
 **Experimental.** The compiler, the modules a program file's body requires and the part of Lua it
 compiles may change in a minor release.
 
-`lunatik bpf`, which compiles a program file, and `lunatik run --dev`, which attaches it, are commands
-of an installed Lunatik; the compiler itself, `luaebpf.compile`, needs none on the host. `make` builds
+`luaebpf`, which compiles a program file and reports a running program's errors, needs no Lunatik on the
+host; `lunatik run --dev`, which attaches it, is a command of an installed Lunatik. `make` builds
 luaebpf against libbpf, a Lunatik checkout with its `lua` and `luac` submodules, the one `LUNATIK`
 names, `..` by default, where Lunatik mounts luaebpf at `luaebpf/`, and the build tree of the kernel it
-compiles for, the running one's unless `MODULES_BUILD_PATH` names another. `sudo make install` puts it
-where the host's Lua finds it:
+compiles for, the running one's unless `MODULES_BUILD_PATH` names another. `sudo make install` puts the
+compiler where the host's Lua finds it, and the command at `/usr/local/bin/luaebpf`:
 
 ```Shell
 make LUNATIK=../lunatik

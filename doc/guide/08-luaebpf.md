@@ -1,11 +1,11 @@
 # Compiling Lua to eBPF
 
-**Experimental.** The compiler and what a program file reaches through it, `lunatik bpf`,
+**Experimental.** The compiler and what a program file reaches through it, `luaebpf`,
 `lunatik run --dev`, the modules a program file's body requires and the part of Lua it compiles,
 may change in a minor release.
 
 A program file is a Lua file whose functions become eBPF programs, which the kernel runs natively
-on each packet a device receives or sends. `lunatik bpf` compiles it on the host,
+on each packet a device receives or sends. `luaebpf` compiles it on the host,
 `lunatik run --dev` attaches it, and a map it declares is shared with the kernel scripts. This page
 is for the author of a program file, who knows Lua: what a program computes, when it stops and when
 it is refused. [Lua to eBPF by example](09-luaebpf-by-example.md) lists what each construct
@@ -56,7 +56,7 @@ so every packet it can read goes on to the network stack.
 Compile it into place and attach it to a device:
 
 ```Shell
-sudo lunatik bpf -o /usr/local/lib/bpf/luaebpf/protocols.bpf.o protocols.bpf.lua
+sudo luaebpf -o /usr/local/lib/bpf/luaebpf/protocols.bpf.o protocols.bpf.lua
 sudo lunatik run --dev=eth0 protocols
 ```
 
@@ -75,7 +75,7 @@ A frame that says IPv4 but is too short to hold the IPv4 header's protocol stops
 read of `ip.protocol`, which returns `XDP_ABORTED`, so the frame is dropped and nothing is counted,
 logs `protocols.bpf.lua:18: out of bounds` to the kernel's trace ring, which
 `sudo bpftool prog tracelog` prints, and counts the stop at that line, which
-`sudo lunatik bpf --errors protocols` reports
+`sudo luaebpf --errors /sys/fs/bpf/lunatik/protocols` reports
 ([When a program cannot be compiled or computed](#when-a-program-cannot-be-compiled-or-computed)).
 The lookup and the update are two steps, so two CPUs that count the same protocol at once can lose
 one of the increments; a `percpu_array` or a `percpu_hash` counts with none lost ([Maps](#maps)).
@@ -154,7 +154,7 @@ undoes nothing: what the program wrote before it, a map entry or `skb:priority`,
 the packet goes on with it under a verdict that lets it. The kernel fires the tracepoint for the
 verdict `XDP_ABORTED`, and for an `XDP_TX` or an `XDP_REDIRECT` it fails to carry out, so the stops
 of an XDP program whose error verdict is another action are not read there, but in the trace ring
-and with `lunatik bpf --errors`. A default or an error verdict that is not an action
+and with `luaebpf --errors`. A default or an error verdict that is not an action
 is refused: "xdp.program's default verdict is not an XDP action", "tc.program's error verdict is
 not a TC action". A value the program computes reaches a kernel script through a map, or as the
 argument of a [call into a runtime](#calls-into-a-kernel-lua-runtime), not through the verdict.
@@ -164,10 +164,10 @@ argument of a [call into a runtime](#calls-into-a-kernel-lua-runtime), not throu
 ```
   filter.bpf.lua           filter.bpf.o             a packet
         |                        |                        |
-        | lunatik bpf            | lunatik run --dev      | on the device
+        | luaebpf                | lunatik run --dev      | on the device
         v                        v                        v
   REFUSED                  REFUSED AT LOAD          STOPS
-  lunatik: file:line:      the verifier log,        its error verdict,
+  luaebpf: file:line:      the verifier log,        its error verdict,
   reason; exit 1, no       which quotes the Lua     XDP_ABORTED or
   object written           line; exit 1, nothing    TC_ACT_SHOT where it
                            attached                 names none, which drop
@@ -188,7 +188,7 @@ argument of a [call into a runtime](#calls-into-a-kernel-lua-runtime), not throu
 Where Lua would raise an error, and where the part of Lua the compiler takes ends, a program file
 fails in one of three places.
 
-* **Refused.** `lunatik bpf` prints `lunatik: <file>:<line>: <reason>`, exits 1 and writes no
+* **Refused.** `luaebpf` prints `luaebpf: <file>:<line>: <reason>`, exits 1 and writes no
   object. What the subset does not compile is refused, and so is an operation the compiler can see
   is wrong because it knows the value: a `for` step of 0, a map key or value its spec cannot pack,
   a `skb:mark` or `skb:priority` outside 0 to `U32_MAX`, the largest value of the fields' `__u32`, a
@@ -234,7 +234,7 @@ $ sudo bpftool prog tracelog
 
 The line goes to the kernel's trace ring through `bpf_trace_printk`, not to the kernel log a kernel
 script's callback writes its error to: `bpftool prog tracelog` prints the ring as it fills, as
-`/sys/kernel/tracing/trace_pipe` does, and the file is named as `lunatik bpf` was given it. The
+`/sys/kernel/tracing/trace_pipe` does, and the file is named as `luaebpf` was given it. The
 helper limits nothing, so the program does, as the kernel's own log does: ten lines every five
 seconds at most, `DEFAULT_RATELIMIT_BURST` lines every `DEFAULT_RATELIMIT_INTERVAL` jiffies, counted
 for all the programs of an object together, so a program that stops on every packet logs the first
@@ -243,13 +243,14 @@ of them may each pass it.
 
 A stop is also counted as an error of the program, at its place, the line it logs,
 `<file>:<line>: <reason>`: two checks of one line that stop for one reason are one place, and a
-function two programs of the file call is one place for both. `lunatik bpf --errors <script>`, the
-script as `lunatik run` takes it, prints a line for each place its program stopped at, the count, a
+function two programs of the file call is one place for both. `luaebpf --errors <root>`, the
+directory the program's pins live in, `/sys/fs/bpf/lunatik/<script>` for one `lunatik run` attached,
+prints a line for each place the program stopped at, the count, a
 space and the line, as `uniq -c` counts the lines of the trace ring, in the order the compiler met
 the places, and nothing for a program that has not stopped:
 
 ```
-$ sudo lunatik bpf --errors protocols
+$ sudo luaebpf --errors /sys/fs/bpf/lunatik/protocols
 3 protocols.bpf.lua:18: out of bounds
 ```
 
@@ -269,7 +270,7 @@ add before its line is logged; where the program does not stop, nothing changes.
 A compiled function computes what the kernel's Lua computes, or stops, or is refused. "Stops"
 means the program returns its error verdict, `XDP_ABORTED` or `TC_ACT_SHOT`, which drop the packet,
 where it names none; "refused" means
-`lunatik bpf` refuses the file at that line. Each construct links to its listing.
+`luaebpf` refuses the file at that line. Each construct links to its listing.
 
 | You write | The program gives | It stops when | It is refused when |
 |-----------|-------------------|---------------|--------------------|
@@ -569,7 +570,7 @@ xdp.attach(callback)
 
 ```Shell
 sudo install -m 0644 limits.lua /lib/modules/lua/limits.lua
-sudo lunatik bpf -o /usr/local/lib/bpf/luaebpf/ports.bpf.o ports.bpf.lua
+sudo luaebpf -o /usr/local/lib/bpf/luaebpf/ports.bpf.o ports.bpf.lua
 sudo lunatik run --context=softirq limits
 sudo lunatik run --dev=eth0 ports
 ```
@@ -608,7 +609,7 @@ answers nil there, and the program passes the frame.
   bytes of stack, over the 512 eBPF allows", one with a name of 480 bytes among them.
 * Each call runs the kernel's Lua interpreter on the packet path, the cost of a Lua call on every
   packet that reaches it: a program decides what it can by itself, a map in front, and calls Lua
-  for the rest. `lunatik bpf` prints on stdout a line for each call it compiled,
+  for the rest. `luaebpf` prints on stdout a line for each call it compiled,
   `<file>:<line>: calls the runtime '<name>'`, in the order it met them, and nothing for a file
   with none; for the file above, `ports.bpf.lua:19: calls the runtime 'limits'`.
 * The object loads where the module of its call, `luaxdp` or `luatc`, carries BTF, which a module
@@ -736,7 +737,7 @@ Give the variable one type on every path: `local v = 0`. These are refused too:
 
 ## Messages
 
-Each refusal reads `lunatik: <file>:<line>: <message>`.
+Each refusal reads `luaebpf: <file>:<line>: <message>`.
 
 | Message | You wrote | Write instead |
 |---------|-----------|---------------|
@@ -800,22 +801,39 @@ Each refusal reads `lunatik: <file>:<line>: <message>`.
 | module 'byteorder' not found | `require` of a C module | a Lua module under `/lib/modules/lua/`, or the directory `--scripts` names |
 
 The body requires a kernel script from `/lib/modules/lua/`, where Lunatik installs them, and one
-missing there from the ones luaebpf installs, the `linux.*` tables, `class` and `struct`: on a host with
-no Lunatik, where there is no `lunatik bpf`, `luaebpf.compile` compiles with those. The directory
-`--scripts` names is read alone.
+missing there from the ones luaebpf installs, the `linux.*` tables, `class` and `struct`, which a host
+with no Lunatik compiles with. The directory `--scripts` names is read alone.
 
 Kernel scripts older than the compiler, under `/lib/modules/lua/` or the directory `--scripts` names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of
-the program file: `lunatik: /lib/modules/lua/linux/bpf.lua carries no 'max': the kernel scripts under
+the program file: `luaebpf: /lib/modules/lua/linux/bpf.lua carries no 'max': the kernel scripts under
 /lib/modules/lua predate the compiler`. The directory takes the kernel scripts of the Lunatik the
 compiler's release names, or of a later one, with the action tables of `linux/xdp.lua` and `linux/tc.lua`
 whole. The verdicts of a program type run from the lowest action of its table to the highest: where the
 table lacks one of the two, the compile refuses that verdict, or the program stops where it computes it.
 
+## The command
+
+```
+luaebpf [--btf=<file>] [--scripts=<dir>] [-o <object>] <program>
+luaebpf --errors <root>
+```
+
+`luaebpf` runs on a host with no Lunatik. The first form compiles `<program>` into `<object>`, or, with
+no `-o`, into the file's own name with `.o` in place of `.lua`, and needs no `sudo` where the user may
+write the object. `--btf` and `--scripts` name what it reads of a kernel other than the running one, its
+BTF and its kernel scripts. The second reports the errors of the program whose pins live in the
+directory `<root>`, and needs `sudo`, since the pins are root's
+([When a program cannot be compiled or computed](#when-a-program-cannot-be-compiled-or-computed)).
+
+It exits 0 when done, 1 with `luaebpf: <message>` on stderr for a program file it refuses, an object it
+cannot write, errors it cannot read or a directory with no program running, and 2 with the message and
+the usage for a wrong command line.
+
 ## How a program file becomes a program
 
 ```
-  lunatik bpf -o filter.bpf.o filter.bpf.lua               on the host
+  luaebpf -o filter.bpf.o filter.bpf.lua                   on the host
 
   filter.bpf.lua
   +----------------------------------------------------+
@@ -839,7 +857,7 @@ table lacks one of the two, the compile refuses that verdict, or the program sto
          |
          | 3. the translator turns each program function, and each Lua
          |    function it calls, into eBPF instructions; outside the
-         |    subset, lunatik: file:line: reason, exit 1, no object
+         |    subset, luaebpf: file:line: reason, exit 1, no object
          v
   eBPF instructions, each one tagged with its Lua line
          |
@@ -854,7 +872,7 @@ constructor takes, or after the file, and `lunatik run --dev` attaches every one
 programs of a hook one after the other on its tcx chain in the order the file declares them, as
 [Compiled programs](https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#compiled-programs) describes.
 
-`lunatik bpf` compiles for the kernel `lunatik.config` names, the one whose tree `make` was handed, the
+`luaebpf` compiles for the kernel `lunatik.config` names, the one whose tree `make` was handed, the
 running kernel's by default, and not the one a compile runs on: a host that changes its kernel builds
 and installs again. It is an installed Lunatik's, or luaebpf's copy where there is none. Three facts of
 that kernel change what compiles:

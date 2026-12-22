@@ -668,7 +668,7 @@ and its `tc` twin are the whole kernel side of the escape hatch. Facts the emitt
 ([Makefile#L32-L38](https://github.com/luainkernel/lunatik/blob/b566eecc4b8713b67875ba51310345e3b546cb3d/Makefile#L32-L38)).
 It parses text and dumps bytecode, and runs no Lua. The CLI's Lua 5.5
 ([bin/lunatik#L1](https://github.com/luainkernel/lunatik/blob/b566eecc4b8713b67875ba51310345e3b546cb3d/bin/lunatik#L1))
-runs that bytecode instead: `lunatik bpf` has `lunatic` compile the program file, rewrites the
+runs that bytecode instead: `luaebpf` has `lunatic` compile the program file, rewrites the
 chunk in its own build's numbering, loads it and runs the body from it, so one compilation serves
 the body and the program. What that chunk carries, and what the rewrite changes:
 

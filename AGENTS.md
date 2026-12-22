@@ -15,6 +15,7 @@ calls the kernel Lua scripts Lunatik runs.
 | Path | What lives there |
 |------|------------------|
 | `init.lua` and the modules beside it | the compiler, `luaebpf`, a package of the CLI's Lua: `proto.lua` and `undump.lua` read the chunk `lunatic` writes, `emit/` lowers it, a module per construct, `btf.lua`, `elf.lua` and `writer.lua` write the object, `errors.lua` reads the errors a running program counted |
+| `bin/` | the command, `luaebpf`, over the library |
 | `lib/` | the modules a program file's body requires to declare what the object carries, `bpf.xdp`, `bpf.tc`, `bpf.map` and `bpf.vmlinux`; one named as a kernel module of Lunatik is that module's compile-time twin |
 | `loader.c` | `luaebpf.loader`, the C module over libbpf that loads, attaches and pins an object |
 | `bytecode.c` | the program `make` runs, as `lunatic` is built, to print the tables of the kernel's Lua bytecode the compiler reads |
@@ -40,7 +41,8 @@ checkout `LUNATIK` names, `..` by default, which is Lunatik's root where it moun
 and the flags Lunatik's Makefile builds `lunatic` with. It copies into `standalone/` what that
 checkout's `autogen` and `bin/lunatic` targets build, from its `luac/` and the kernel's build tree,
 `MODULES_BUILD_PATH`, with `class` and `struct`. `sudo make install` puts the compiler under the host's
-`LUA_PATH` as `luaebpf/`, `standalone/` in it, and the loader under `LUA_CPATH` as `luaebpf/loader.so`.
+`LUA_PATH` as `luaebpf/`, `standalone/` in it, the loader under `LUA_CPATH` as `luaebpf/loader.so`, and
+`bin/luaebpf` in `/usr/local/bin`.
 
 `sudo make tests_install` puts the cases of `tests/`, their program files and their host Lua under
 `/usr/local/share/luaebpf/tests`, and the kernel scripts they call under

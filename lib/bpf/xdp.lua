@@ -6,7 +6,7 @@
 ---
 -- Declares an XDP program in a program file.
 --
--- The body of a program file runs on the host under `lunatik bpf`; the function it hands to
+-- The body of a program file runs on the host under `luaebpf`; the function it hands to
 -- `program` is compiled to eBPF and runs in the kernel on each packet the device receives. It takes
 -- one argument, the context, and returns a verdict, a value of `linux.xdp.action`, as a kernel
 -- script's xdp callback does. Where it computes a verdict that is no action, and where Lua would
@@ -15,7 +15,7 @@
 -- the kernel's verdict for a program error, which drops the packet, and logs the error Lua raises
 -- there, `<file>:<line>: <reason>`, to the kernel's trace ring through `bpf_trace_printk`, ten
 -- lines every five seconds at most, and counts every stop at that line, which
--- `lunatik bpf --errors` reports; where it returns no value, it returns the default verdict its
+-- `luaebpf --errors` reports; where it returns no value, it returns the default verdict its
 -- constructor names. A verdict the compiler holds that is no action, and a boolean, are refused,
 -- "the verdict 11 is not an XDP action" and "the verdict may be a boolean here; return an action".
 --

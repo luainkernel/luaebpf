@@ -12,9 +12,9 @@ local counts = map.array("counts", {key = "I4", value = "I4", entries = 1})
 return scx.scheduler{
 	name = "scheduler",
 	init = function()
-		local n, sum = counts[0], 0
-		if n then
-			for i = 1, 100 // n do
+		local count, sum = counts[0], 0
+		if count then
+			for i = 1, 100 // count do
 				sum = sum + i
 			end
 		end

@@ -34,6 +34,20 @@
 # and xdp.program and tc.program called with no default verdict, with options and with none, at
 # the line of the program's function rather than the call's.
 #
+# A function with a jump past the off of struct bpf_insn, an s16, is refused at the line it is
+# defined at, the program's or a callee's, with the instructions it compiles to; six rows hold it
+# to its jumps and not to its length:
+#   - a function whose furthest jump is out of reach backwards, the last stop's to the function's
+#     tail, and one of a read less, every jump in reach, which compiles
+#   - a function whose furthest jump is one instruction out of reach forwards, an if's over its
+#     body, and one whose jump spans the 32767 a jump reaches, which compiles
+#   - a counted for whose jump back to its body spans the 32768 a jump reaches backwards, which
+#     compiles
+#   - a callee out of reach backwards
+# The instructions each compiles to are asserted: where a lowering changes, the row fails, and its
+# function is sized again to the same span. Those of a function that compiles are read by size, and
+# its row skips where size is not installed.
+#
 # Usage: sudo bash tests/refuse.sh
 
 DIR="$(dirname "$(readlink -f "$0")")"
@@ -43,13 +57,13 @@ source "$DIR/common.sh"
 
 trap cleanup EXIT
 
-ROWS=57
+ROWS=63
 
 luaebpf_start $ROWS
 
 # every row is one compiled function, so the header and the trailer are the same for all of them
-row() {
-	local name="$1" message="$2" body="$3" preamble="${4:-}" params="${5:-ctx}"
+program() {
+	local name="$1" body="$2" preamble="${3:-}" params="${4:-ctx}"
 	{
 		echo 'local xdp = require("bpf.xdp")'
 		echo 'local action = require("linux.xdp").action'
@@ -58,6 +72,12 @@ row() {
 		echo "$body"
 		echo 'end, {default = action.PASS})'
 	} > "$LUAEBPF_WORK/$name.bpf.lua"
+}
+
+row() {
+	local name="$1" message="$2"
+	shift 2
+	program "$name" "$@"
 	luaebpf_refused "$name" "$message"
 }
 
@@ -165,6 +185,52 @@ row outsideindex "outsideindex.bpf.lua:6: the map key 200 does not fit 'i1'" \
 row outsidevalue "outsidevalue.bpf.lua:6: the map value 4294967296 does not fit 'I4'" \
 	$'\tflows[1] = 0x100000000\n\treturn 0' \
 	$'local map = require("bpf.map")\nlocal flows = map.hash("flows", {key = "I4", value = "I4", entries = 8})'
+
+# compiled <name> <n> <body>: the row the compiler takes, to <n> instructions of eight bytes
+compiled() {
+	local name="$1" expected="$2" body="$3" title="luaebpf: $1 compiles to $2 instructions" output count
+	command -v size > /dev/null || { ktap_skip "$title (size is not installed)"; return; }
+	program "$name" "$body"
+	output=$(luaebpf_written "$name" 2>&1) || { comment "$output"; ktap_fail "$title"; return; }
+	count=$(size -A "$LUAEBPF_WORK/$name.bpf.o" | awk '$1 == "xdp" {print $2 / 8}')
+	[ "$count" = "$expected" ] || { comment "it compiles to '$count'"; ktap_fail "$title"; return; }
+	ktap_pass "$title"
+}
+
+repeated() {
+	yes "$2" | head -n "$1"
+}
+
+# <n> reads of the packet, whose stops' blocks follow the function's tail, each with a jump back to it
+reads() {
+	printf '\tlocal s = 0\n'
+	repeated "$1" $'\ts = s + p:getbyte(1)'
+}
+
+# adds <opening> <n> [<statements>]: the block <opening> opens over <n> additions and the statements
+# given, with no check that may stop
+adds() {
+	printf '\tlocal s = #p\n\t%s\n' "$1"
+	repeated "$2" $'\t\ts = s + 1'
+	printf '%s\tend\n' "${3:-}"
+}
+
+PACKET=$'\tlocal p = ctx:packet()\n'
+VERDICT=$'\n\tif s > 100 then return action.DROP end\n\treturn action.PASS'
+SPANS="instructions, and a jump in it spans more than the 32767 a jump reaches"
+
+row jump_back "jump_back.bpf.lua:4: the function compiles to 51808 $SPANS" "$PACKET$(reads 1057)$VERDICT"
+compiled reach_back 51759 "$PACKET$(reads 1056)$VERDICT"
+# an addition is four instructions and the two locals three, so the first if spans 32768, the second 32767
+row jump_forward "jump_forward.bpf.lua:4: the function compiles to 32787 $SPANS" \
+	"$PACKET$(adds 'if s > 100 then' 8192)$VERDICT"
+compiled reach_forward 32786 \
+	"$PACKET$(adds 'if s > 100 then' 8191 $'\t\tlocal a = 1\n\t\tlocal b = 2\n')$VERDICT"
+# the two assignments are three, so the for's jump back spans 32768
+compiled reach_loop 32794 \
+	"$PACKET$(adds 'for i = 1, 2 do' 8189 $'\t\tlocal a = 1\n\t\ts = 1\n')$VERDICT"
+row jump_callee "jump_callee.bpf.lua:3: the function compiles to 50745 $SPANS" \
+	"$PACKET"$'\tlocal s = sum(p)'"$VERDICT" $'local function sum(p)\n'"$(reads 1057)"$'\n\treturn s\nend'
 
 cp "$LUAEBPF_SRC/floatdefault.bpf.lua" "$LUAEBPF_WORK/"
 luaebpf_refused floatdefault "floatdefault.bpf.lua:9: xdp.program's default verdict is not an XDP action"

@@ -13,6 +13,7 @@ local insn   = require("luaebpf.insn")
 local maps   = require("luaebpf.maps")
 local shared = require("luaebpf.emit.frame")
 local mapkey = require("luaebpf.emit.key")
+local queue  = require("luaebpf.emit.queue")
 
 -- what each opcode that reads a value does, of a map the body declared and of a struct map value,
 -- declared in place below
@@ -225,9 +226,9 @@ function mapreads.SETTABLE(frame, pc, ins, state, container)
 	mapstore(frame, pc, ins, state, target, keyed(frame, pc, state, ins.b, target))
 end
 
--- a table the body declared as a map
+-- a table the body declared as a map with a key
 local function ismap(value)
-	return maps.declares(value.k)
+	return maps.declares(value.k) and not queue.is(value)
 end
 shared.kind(shared.OTHER, ismap, mapreads)
 

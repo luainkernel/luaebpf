@@ -68,9 +68,10 @@ may be, the range `luakfunc_action` holds a kernel callback to, its context: the
 the program reads, `xdp_md` or `__sk_buff`, the field each of its methods reads, the methods that
 write, and the method that opens the packet, and the kfunc its type's module registers,
 `bpf_luaxdp_run` or `bpf_luatc_run`, which a call into the kernel Lua runtime lowers to.
-`bpf.map.hash`, `bpf.map.array`, `bpf.map.lru_hash`, `bpf.map.percpu_hash` and
-`bpf.map.percpu_array` check a map's spec and leave the map in
-`maps.lua`, and a table a compiled function reaches is a map exactly when `maps.lua` holds it.
+`bpf.map.hash`, `bpf.map.array`, `bpf.map.lru_hash`, `bpf.map.percpu_hash`,
+`bpf.map.percpu_array` and `bpf.map.queue` check a map's spec and leave the map in
+`maps.lua`, a queue's with no key, and a table a compiled function reaches is a map exactly when
+`maps.lua` holds it.
 `lunatik.runtime`, of the compile-time twin of the kernel's `lunatik`, takes the script a runtime
 runs and returns a proxy of the metatable `emit/runtime.lua` keeps, and a method a compiled function
 reads off a value goes to that module exactly when it finds its metatable on the value.
@@ -187,9 +188,10 @@ the call of that method, its length and a call of it. The opcode looks the handl
 value's type, `frame.handler`, and does its own, a read of a table the body holds or a refusal,
 with a value whose type declares none, which a register several types joined in is. A value of
 one type may read in more than one way: a table the body holds is a compile-time value whether it
-is a map, a struct codec or a runtime, and a lookup a map value whether its map holds a struct, so
-the module that reads it declares a kind of the type, `frame.kind`, a test of the value and the
-handlers it reads by, while the name a refusal gives the value and the join read the type alone.
+is a map, a queue, a struct codec or a runtime, and a lookup a map value whether its map holds a
+struct, so the module that reads it declares a kind of the type, `frame.kind`, a test of the value
+and the handlers it reads by, while the name a refusal gives the value and the join read the type
+alone.
 
 `emit/init.lua` walks a function's bytecode carrying an abstract state, the type of each register
 and the value the compiler holds for it, if any. Each edge leaves its state at the instruction it
@@ -347,6 +349,8 @@ what `frame.lua` holds:
 * `key.lua`: `NEWTABLE`, the table a function builds as the key of a map keyed by a `struct` codec,
   a class whose fields `SETFIELD` gives it, which two paths join by its own `join`, and which packs
   itself as `codec:pack` does where a map's handler takes it.
+* `queue.lua`: the push of a record to a queue, packed below the frame as `key.lua` packs a key, and
+  the refusal of every other use of one.
 * `runtime.lua`: the `run` method of a runtime, which `SELF` hands it, a call into the kernel Lua
   runtime, which `CALL` hands it, and the test of its answer, which `TEST` and `EQK` hand it.
 

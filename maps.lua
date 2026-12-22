@@ -26,7 +26,7 @@ end
 ---
 -- Records one map.
 -- @function luaebpf.maps.declare
--- @tparam table map `{name, type, entries, key, value}`
+-- @tparam table map `{name, type, entries, key, value}`, with no `key` for a queue
 -- @treturn table|nil the same map, or `nil` when that name is already taken
 function maps.declare(map)
 	if named[map.name] ~= nil then

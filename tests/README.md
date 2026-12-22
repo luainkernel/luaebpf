@@ -341,6 +341,24 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   through the loader, sum to the runs made in both maps, no add lost; skipped
   on a host of one CPU. A `percpu_array` keyed by eight bytes is refused at its
   line, as an array is.
+- **queue**: a queue map a program file declares, which a compiled function
+  pushes to. The record of a `struct` codec, a field of each width, two signed
+  and one big-endian among them, is queued as the bytes `codec:pack` writes,
+  zero over the padding and a bitfield, though the push before it left all ones
+  below the frame. Each frame of a known stream pushes one record carrying its
+  number, and a kernel script pops them with the kernel's `bpf.map`, in order,
+  and nil past the last. A stream longer than the queue, with nothing reading,
+  gets `true` for the numbers the queue takes and `false` for the rest, the
+  program counts the drops, which are the excess, and the queue holds the
+  numbers it took first. A value the program computes past its spec returns
+  `XDP_ABORTED`, queues nothing and logs "unsigned overflow" at its line. A
+  known value past its spec, of a scalar and of a field, another count of values
+  than the spec packs, a value that is not a number, a field whose offset its
+  width does not divide, an index, a write and a read by name of a queue, a
+  method other than `push`, and a declaration with a key, in a foreign byte
+  order or of a width no eBPF store covers are refused with their lines. The
+  case needs a Lunatik whose `linux.bpf` carries `func.map_push_elem`, and fails
+  at its first compile, naming the constant, over one without it.
 - **struct**: a map whose value spec is a `struct` codec, read a field at a
   time: one field of every width and signedness with a gap the codec reads as
   padding and a field marked `bigendian` of each width, a signed one and a

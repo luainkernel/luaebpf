@@ -14,6 +14,7 @@
 --
 -- local flows = map.hash("flows", {key = "I4", value = "I4", entries = 65536})
 -- local hits  = map.array("hits", {key = "I4", value = "I8", entries = 1})
+-- local seen  = map.queue("seen", {value = "I4", entries = 1024})
 
 local insn     = require("luaebpf.insn")
 local maps     = require("luaebpf.maps")
@@ -23,7 +24,7 @@ local map_type = proto.script("linux.bpf").map_type
 
 -- the map types a program file may declare, under the name of the constructor that declares them
 local kinds = {hash = map_type.HASH, array = map_type.ARRAY, lru_hash = map_type.LRU_HASH,
-	percpu_hash = map_type.PERCPU_HASH, percpu_array = map_type.PERCPU_ARRAY}
+	percpu_hash = map_type.PERCPU_HASH, percpu_array = map_type.PERCPU_ARRAY, queue = map_type.QUEUE}
 -- the kinds whose maps array_map_alloc_check creates, keyed by INDEX bytes alone
 local indexed = {array = true, percpu_array = true}
 
@@ -104,24 +105,35 @@ local function named(kind, name, spec)
 	end
 end
 
-local function codecs(spec)
+-- a queue has no key, as queue_stack_map_alloc_check refuses any key_size but 0
+local function keyof(kind, spec)
+	if kind == "queue" then
+		if spec.key ~= nil then
+			error("a queue map has no key", CHECK)
+		end
+		return nil
+	end
 	local key = scalar(spec.key) or record(spec.key, false)
 	if key == nil then
 		error("a map key spec packs one value or is a struct codec", CHECK)
 	end
+	return key
+end
+
+local function valueof(spec)
 	local value = scalar(spec.value) or record(spec.value, true)
 	if value == nil then
 		error("a map value spec packs one value or is a struct codec", CHECK)
 	end
-	return key, value
+	return value
 end
 
 local function readable(spec, key, value)
-	local foreign = not key.native and spec.key or not value.native and spec.value
+	local foreign = key and not key.native and spec.key or not value.native and spec.value
 	if foreign then
 		error(("a map is read in the kernel's byte order, not '%s'"):format(foreign), CHECK)
 	end
-	local width = unreadable(key) or unreadable(value)
+	local width = key and unreadable(key) or unreadable(value)
 	if width ~= nil then
 		error(("a map reads 1, 2, 4 or 8 bytes at a time, not %d"):format(width), CHECK)
 	end
@@ -141,7 +153,7 @@ end
 
 local function declare(kind, name, spec)
 	named(kind, name, spec)
-	local key, value = codecs(spec)
+	local key, value = keyof(kind, spec), valueof(spec)
 	readable(spec, key, value)
 	sized(kind, key, spec.entries)
 	local declared = maps.declare{name = name, type = kinds[kind], entries = spec.entries,
@@ -165,8 +177,8 @@ end
 -- the object carries. A map needs a name whether or not a compiled function references it:
 -- `lunatik run` creates the map and pins it at `/sys/fs/bpf/lunatik/<script>/<name>`, where a
 -- kernel script opens it with the kernel's constructor of the same name, which takes the path and
--- the two specs, `map.hash(path, keyspec, valuespec)`. The name `luaebpf_errors` is the
--- compiler's, the map it counts a program's errors in.
+-- the two specs, `map.hash(path, keyspec, valuespec)`, or a queue's one, `map.queue(path, valuespec)`.
+-- The name `luaebpf_errors` is the compiler's, the map it counts a program's errors in.
 --
 -- In a compiled function a map reads as a table: `m[k]` gives the value or nil, `m[k] = v`
 -- inserts or replaces, `m[k] = nil` deletes. A hash, an LRU hash or a per-CPU hash keyed by a
@@ -194,6 +206,12 @@ end
 -- two runs on one CPU may interleave there and lose an add. Whoever reads the count sums each CPU's
 -- value, as `bpftool map lookup` prints them; the kernel's `bpf.map` has no constructor of either
 -- name.
+--
+-- A queue has no key, and a compiled function only appends to it: `q:push(...)` takes the values the
+-- spec's `pack` takes, one integer or one per field of a `struct` codec in the order of their offsets,
+-- and queues the bytes `pack` writes. It answers `true` for a record it queued and `false` for one it
+-- did not, as when the queue is full, and the program goes on either way; a value its field cannot pack
+-- stops it.
 -- @section declare
 
 ---
@@ -246,6 +264,20 @@ end
 -- @tparam table spec `{key, value, entries}`, as `hash` takes, the key a format four bytes wide
 -- @treturn table the declared map
 -- @raise as `array` raises
+
+---
+-- Declares a queue map in a program file, whose records a compiled function pushes and a kernel script
+-- pops, first in first out.
+-- @function bpf.map.queue
+-- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam table spec `{value, entries}`, as `hash` takes them, with no `key`
+-- @treturn table the declared map, whose one method inside a compiled function is `push`
+-- @raise what `hash` raises for the name, the value and the entries, plus `a queue map has no key`; and
+--   where a compiled function uses it, `a push to '<name>' is called with <n> values, and its spec packs
+--   <m>`, `a map value is a number here`, `the map value <n> does not fit '<item>'`, `the map value field
+--   '<name>' <n> does not fit '<item>'`, `a push stores a field whole, and <offset> is not a multiple of
+--   its <width> bytes`, `'<name>' is a queue, which a compiled function only pushes to`, or `a queue has
+--   no method '<name>' in a compiled function, which only pushes to it`
 
 return map
 

@@ -154,9 +154,9 @@ declared() {
 }
 
 spec='{key = "I4", value = "I4", entries = 4}'
-declared widekey 4 "a map key spec packs one value" \
+declared widekey 4 "a map key spec packs one value or is a struct codec" \
 	'local wide = map.hash("wide", {key = "I4I4", value = "I4", entries = 4})'
-declared paddedkey 4 "a map key spec packs one value" \
+declared paddedkey 4 "a map key spec packs one value or is a struct codec" \
 	'local padded = map.hash("padded", {key = "I2xx", value = "I4", entries = 4})'
 declared widevalue 4 "a map value spec packs one value or is a struct codec" \
 	'local wide = map.hash("wide", {key = "I4", value = "I16", entries = 4})'

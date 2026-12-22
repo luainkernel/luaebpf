@@ -46,6 +46,7 @@ instruction alone computes something else, the compiler emits what lies between:
 | `if v then`, `v == nil` on an answer | false and true where the call answered nil | a test of zero reads `-1` as true | a comparison with `-1`, the branch that finds it storing the zero word nil is everywhere else |
 | `m[k] = v`, `m[k] = nil` | the kernel's `bpf.map` raises when the map refuses the update, or refuses the delete for any reason but an absent key | the helper's return code | the helper, and a stop on any code but zero, or `-ENOENT` from a delete |
 | `m[k]` with `k` outside the key's spec | `string.pack` raises | a store that keeps the low bytes | a key the compiler holds packed when the function is compiled, and one the program computes tested, which stops the program; a value alike |
+| `m[{len = len, net = net}]`, `m` keyed by a `struct` codec | the entry under the bytes `codec:pack` writes for the same fields: each at its offset, the padding zero; raises where a field does not fit | a key is one integer in a word of the frame; a store to the stack not aligned to its width, which the verifier refuses | each field in a word of the frame held for its constructor and its name; at the map's use, the key's bytes zeroed below the frame, each field loaded from its word, tested against its width and sign, which stops the program, swapped where the layout marks it `bigendian`, and stored at its offset in pieces aligned to their width |
 | `v.field` of a struct value | the field the codec decodes, most significant byte first where the layout marks it `bigendian`, and a bitfield as the codec's view takes it out of its load | a load the verifier refuses until the program tests the lookup, in the kernel's byte order | a load at the field's offset and width, a `BPF_END` to big-endian where the layout marks a field wider than a byte `bigendian`, and the sign extended where the field is signed; for a bitfield, the load that covers it shifted right and masked, and the weight of its sign bit taken twice where it is signed, as the view computes it |
 | `return v`, the verdict | the kernel's Lua answers a value outside its type's actions, or a boolean, with the hook's fallback | `r0`, whose low 32 bits the kernel reads as an action, a boolean as 1 or 0 | `v` tested against the first and the last action, which stops the program outside them; a boolean refused, and so is a known `v` outside them |
 | any stop | the error, `<file>:<line>: <reason>`, which the hook logs, rate limited, in `luakfunc_invoke` | nothing: a program writes no log | a block per check, after the instructions where the function stops, that adds one to this CPU's count of the line's place in the map `luaebpf_errors`, then hands `bpf_trace_printk` the line, a constant of the object's `.data.luaebpf_errors`, under a window of `bpf_jiffies64` that lets ten lines through every five seconds, and goes on to them; a callee's stop is counted and logged by the callee alone |
@@ -84,8 +85,9 @@ The registers:
   alone. Lua registers 4 and up live in the frame, at `r10 - 40`, `r10 - 48` and on down.
 * `r10` is the frame. `r10 - 8` holds the flag a called function raises, `r10 - 16` the address of
   its caller's flag, and `r10 - 24` and `r10 - 32` the key and the value a map helper takes;
-  `r10 - 32` also takes the bytes a TC read copies. Below the Lua registers lies the iterator of
-  each loop whose bound the program computes.
+  `r10 - 32` also takes the bytes a TC read copies. Below the Lua registers lies a word per field
+  each table built as a map's key is given, and below them the iterator of each loop whose bound the
+  program computes.
 * `r1` to `r5` hold what one line computes.
 
 Every listing ends with the instructions where the function stops: the program's error verdict,
@@ -831,6 +833,94 @@ which a field wider than a byte that the layout marks `bigendian` follows with `
 swap on a little-endian kernel, so the field reads as the codec decodes it. A bitfield is the load
 that covers it, shifted right by its shift and masked by its mask, `ihl` of an IPv4 header the low
 nibble of its first byte on a little-endian kernel.
+
+### A struct key
+
+A map keyed by a `struct` codec, here a prefix: a four-byte length, then the first eight bytes of an
+IPv6 source address at offset four, which is not a multiple of their width.
+
+```Lua
+local map    = require("bpf.map")
+local struct = require("struct")
+local xdp    = require("bpf.xdp")
+local action = require("linux.xdp").action
+
+local prefix = struct{size = 12, fields = {
+	{name = "len", offset = 0, size = 4, signed = false},
+	{name = "net", offset = 4, size = 8, signed = true},
+}}
+
+local blocked = map.hash("blocked", {key = prefix, value = "I8", entries = 256})
+
+return xdp.program(function(ctx)
+	local packet = ctx:packet()
+	local key = {len = 64}
+	key.net = packet:getint64(22)
+	local found = blocked[key]
+	if found then
+		return action.DROP
+	end
+	return action.PASS
+end, {default = action.PASS})
+```
+
+The table constructor emits nothing: each field it or an assignment gives waits in a word of the
+frame held for that constructor and that name, below the Lua registers that spill, and the lookup
+packs the key from those words. Instructions 5 to 18 read `net` as [The packet](#the-packet) reads,
+jumping to 52 past the end of the packet.
+
+```
+     line 15: local key = {len = 64}
+  3  r1 = 64
+  4  *(u64 *)(r10 -56) = r1        len, in its word
+     line 16: key.net = packet:getint64(22)
+  5  to 18: the eight bytes at 22, into r9
+ 19  *(u64 *)(r10 -64) = r9        net, in its word
+     line 17: local found = blocked[key]
+ 20  *(u64 *)(r10 -80) = 0         the key's bytes, zeroed: the padding codec:pack writes
+ 21  *(u64 *)(r10 -72) = 0
+ 22  r1 = *(u64 *)(r10 -56)        len, which the compiler holds at 64, a value I4 packs
+ 23  *(u32 *)(r10 -80) = r1        at offset 0
+ 24  r1 = *(u64 *)(r10 -64)        net
+ 25  *(u32 *)(r10 -76) = r1        at offset 4, its low half
+ 26  r2 = r1
+ 27  r2 >>= 32
+ 28  *(u32 *)(r10 -72) = r2        and its high half at offset 8
+ 29  r1 = map blocked              two slots, relocated by libbpf
+ 31  r2 = r10
+ 32  r2 += -80                     the key, by address
+ 33  call 1                        bpf_map_lookup_elem
+ 34  r9 = r0                       found
+     line 18: if found then
+ 35  to 39: the test, as in Maps
+     line 19: return action.DROP
+ 40  to 44: r0 is 1, and the exit
+     line 21: return action.PASS
+ 45  to 49: r0 is 2, and the exit
+     line 22: end, {default = action.PASS})
+ 50  r0 = 0                        XDP_ABORTED, where Lua would raise
+ 51  exit
+     line 16: key.net = packet:getint64(22)
+ 52  to 82: logs "structkey.bpf.lua:16: out of bounds", then goto 50
+```
+
+The key lies below every other word of the frame, where nothing outlives the helper's call. The
+verifier refuses a store to the stack that is not aligned to its width, so a field at an offset its
+width does not divide is stored in the widest pieces that are, the high bytes shifted down to each:
+`net` at offset 4 goes as two words of four bytes. A field the layout marks `bigendian` is swapped
+first, by the `BPF_END` that `v.field` of a struct value takes. A field the program computes, and
+which its width or its sign does not hold, is tested where it is loaded from its word, as a key
+`m[k]` with `k` outside its spec is, and stops the program; `len`, which the compiler holds, is packed
+when the function is compiled. Three frames, over a map that holds 1 under
+`40 00 00 00 20 01 0d b8 00 00 00 00`, the bytes `prefix:pack(64, net)` gives, `net` the first eight
+bytes of `2001:db8::` read in the kernel's order, which a kernel script writes as
+`blocked[{len = 64, net = net}] = 1`:
+
+| Frame | `net`'s bytes | Path | The program returns |
+|-------|---------------|------|---------------------|
+| IPv6 from `2001:db8::1`, 54 bytes | `20 01 0d b8 00 00 00 00` | 35 goes on: found | 1, `XDP_DROP` |
+| IPv6 from `2001:db9::1` | `20 01 0d b9 00 00 00 00` | 35 jumps: nil | 2, `XDP_PASS` |
+| 14 bytes, an Ethernet header alone | none | the read jumps to 52, which logs "structkey.bpf.lua:16: out of bounds" | 0, `XDP_ABORTED` |
 
 ## Loops
 

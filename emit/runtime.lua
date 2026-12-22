@@ -86,13 +86,11 @@ local function placed(frame, pc, state, callee)
 	end
 end
 
--- the kfunc reads the key and the arguments by address, so both go below the frame, where no Lua
--- register lives and nothing outlives the call
+-- the kfunc reads the key and the arguments by address, so both go below the frame
 local function stage(frame, pc, ins, state, key, nargs)
 	local code, words = frame.code, keywords(frame, key)
-	local bottom = frame:depth() + (#words + nargs) * shared.SLOT
-	frame:stack(pc, bottom)
-	local at, args = -bottom, -bottom + #words * shared.SLOT
+	local at = frame:below(pc, (#words + nargs) * shared.SLOT)
+	local args = at + #words * shared.SLOT
 	for i, word in ipairs(words) do
 		code:set(insn.reg.R1, word)
 		code:store(insn.reg.FP, at + (i - 1) * shared.SLOT, insn.reg.R1)

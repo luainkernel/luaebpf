@@ -390,6 +390,24 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   those stops logs at the write's line, once, `string.pack`'s "unsigned
   overflow" or "integer overflow", or "the map '<name>' refused the update" or
   "the delete". A value that is not a number is refused.
+- **lpm**: a longest-prefix-match map a program file declares, keyed by a
+  `struct` codec of a length and an IPv4 or an IPv6 address, is created and
+  pinned as a trie with `BPF_F_NO_PREALLOC`, by keys of 5 and of 260 bytes too.
+  Under two nested prefixes of each family, seeded from the shell with the bytes
+  the codec packs, a program finds the longer one's value for a source address
+  under both, the shorter one's for one under it alone, and nothing for one
+  under none. In a map of 100,000 prefixes of each family, `/16` to `/32` and
+  `/48` to `/128`, which one `bpftool batch` fills, it finds what the program
+  file's body answers by trying each length, for 16 addresses inside them and 16
+  outside. The shell reads a prefix the program adds and the shorter one that
+  answers once it deletes the longer, whose second delete does not stop it. A
+  length past the address's bits and a prefix past the map's entries return
+  `XDP_ABORTED` and leave the map as it was. A kernel script opens each trie with
+  the kernel's `bpf.map.lpm_trie`, adds a prefix the program then finds, and
+  removes it, skipped where Lunatik is not installed. A key of one integer and codecs of 4 and of 261 bytes are refused
+  with their lines. The case needs a Lunatik whose `linux.bpf` carries
+  `map_type.LPM_TRIE` and `flag.NO_PREALLOC`, as every program file that requires
+  `bpf.map` does.
 - **percpu**: a `percpu_hash` and a `percpu_array` a program file declares are
   pinned as those types, and a program that adds 1 to one key of each, with a
   lookup and an update, runs pinned to every online CPU at once, a hundred

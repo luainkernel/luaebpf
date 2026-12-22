@@ -14,6 +14,7 @@
 --
 -- local flows = map.hash("flows", {key = "I4", value = "I4", entries = 65536})
 -- local hits  = map.array("hits", {key = "I4", value = "I8", entries = 1})
+-- local seen  = map.queue("seen", {value = "I4", entries = 1024})
 
 local insn     = require("luaebpf.insn")
 local maps     = require("luaebpf.maps")
@@ -22,18 +23,6 @@ local proto    = require("luaebpf.proto")
 local bpf      = proto.script("linux.bpf")
 local map_type = bpf.map_type
 
--- the maps a program file may declare, under the name of the constructor that declares them: the type,
--- `indexed` where array_map_alloc_check creates it, keyed by INDEX bytes alone, and, where trie_alloc
--- does, the flag it asks for and `prefixed`, keyed by SHORTEST to LONGEST bytes
-local kinds = {
-	hash         = {type = map_type.HASH},
-	array        = {type = map_type.ARRAY, indexed = true},
-	lru_hash     = {type = map_type.LRU_HASH},
-	percpu_hash  = {type = map_type.PERCPU_HASH},
-	percpu_array = {type = map_type.PERCPU_ARRAY, indexed = true},
-	lpm_trie     = {type = map_type.LPM_TRIE, flags = bpf.flag.NO_PREALLOC, prefixed = true},
-}
-
 local MAXENTRIES <const> = 0xffffffff -- max_entries is a __u32
 local INDEX      <const> = 4          -- array_map_alloc_check refuses any other key_size
 local PREFIXLEN  <const> = 4          -- the __u32 a longest-prefix-match key opens with
@@ -41,6 +30,7 @@ local SHORTEST   <const> = PREFIXLEN + 1   -- trie_alloc takes 1 to 256 bytes of
 local LONGEST    <const> = PREFIXLEN + 256 -- bounds that no kernel header carries
 local CALLER     <const> = 2          -- each constructor tail-calls declare, so this is its caller
 local CHECK      <const> = CALLER + 1 -- a check declare calls is one frame below it
+local SPEC       <const> = CHECK + 1  -- and codecof, which no reader tail-calls, one below its reader
 
 -- BTF names a map's attributes through a struct of that name, and btf_name_valid_identifier
 -- refuses anything else, so the object either fails to load or loses the BTF its lines live in
@@ -114,56 +104,83 @@ local function named(kind, name, spec)
 	end
 end
 
-local function codecs(spec)
-	local key = scalar(spec.key) or record(spec.key, false)
-	if key == nil then
-		error("a map key spec packs one value or is a struct codec", CHECK)
+-- the codec of a map's key or value, `what` it is in a refusal
+local function codecof(format, what, bitfields)
+	local codec = scalar(format) or record(format, bitfields)
+	if codec == nil then
+		error(("a map %s spec packs one value or is a struct codec"):format(what), SPEC)
 	end
-	local value = scalar(spec.value) or record(spec.value, true)
-	if value == nil then
-		error("a map value spec packs one value or is a struct codec", CHECK)
+	if not codec.native then
+		error(("a map is read in the kernel's byte order, not '%s'"):format(format), SPEC)
 	end
-	return key, value
-end
-
-local function readable(spec, key, value)
-	local foreign = not key.native and spec.key or not value.native and spec.value
-	if foreign then
-		error(("a map is read in the kernel's byte order, not '%s'"):format(foreign), CHECK)
-	end
-	local width = unreadable(key) or unreadable(value)
+	local width = unreadable(codec)
 	if width ~= nil then
-		error(("a map reads 1, 2, 4 or 8 bytes at a time, not %d"):format(width), CHECK)
+		error(("a map reads 1, 2, 4 or 8 bytes at a time, not %d"):format(width), SPEC)
 	end
+	return codec
 end
 
-local function sized(kind, key, entries)
-	local indexed = kinds[kind].indexed
-	if indexed and key.fields ~= nil then
+local function valueof(spec)
+	return (codecof(spec.value, "value", true))
+end
+
+local function anykey(spec)
+	return (codecof(spec.key, "key", false))
+end
+
+-- array_map_alloc_check creates an array keyed by INDEX bytes alone
+local function indexkey(spec)
+	local key = codecof(spec.key, "key", false)
+	if key.fields ~= nil then
 		error("an array map is keyed by an integer, not a struct codec", CHECK)
 	end
-	if indexed and key.size ~= INDEX then
+	if key.size ~= INDEX then
 		error(("an array map is keyed by %d bytes, not %d"):format(INDEX, key.size), CHECK)
 	end
+	return key
+end
+
+-- trie_alloc takes a key of SHORTEST to LONGEST bytes, and an integer is no prefix: the kernel's byte
+-- order would decide which half of it is the length
+local function prefixkey(spec)
+	local key = codecof(spec.key, "key", false)
+	if key.fields == nil or key.size < SHORTEST or key.size > LONGEST then
+		error(("a longest-prefix-match map is keyed by a struct codec of %d to %d bytes"):format(SHORTEST, LONGEST), CHECK)
+	end
+	return key
+end
+
+-- queue_stack_map_alloc_check refuses any key_size but 0
+local function nokey(spec)
+	if spec.key ~= nil then
+		error("a queue map has no key", CHECK)
+	end
+end
+
+-- the maps a program file may declare, under the name of the constructor that declares them: the type,
+-- what reads the key from the spec, and the flag trie_alloc asks for
+local kinds = {
+	hash         = {type = map_type.HASH, keyof = anykey},
+	array        = {type = map_type.ARRAY, keyof = indexkey},
+	lru_hash     = {type = map_type.LRU_HASH, keyof = anykey},
+	percpu_hash  = {type = map_type.PERCPU_HASH, keyof = anykey},
+	percpu_array = {type = map_type.PERCPU_ARRAY, keyof = indexkey},
+	lpm_trie     = {type = map_type.LPM_TRIE, keyof = prefixkey, flags = bpf.flag.NO_PREALLOC},
+	queue        = {type = map_type.QUEUE, keyof = nokey},
+}
+
+local function sized(entries)
 	if entries < 1 or entries > MAXENTRIES then
 		error(("a map holds between 1 and %d entries, not %d"):format(MAXENTRIES, entries), CHECK)
 	end
 end
 
--- an integer is no prefix: the kernel's byte order would decide which half of it is the length
-local function prefixed(kind, key)
-	if kinds[kind].prefixed and (key.fields == nil or key.size < SHORTEST or key.size > LONGEST) then
-		error(("a longest-prefix-match map is keyed by a struct codec of %d to %d bytes"):format(SHORTEST, LONGEST), CHECK)
-	end
-end
-
 local function declare(kind, name, spec)
+	local row = kinds[kind]
 	named(kind, name, spec)
-	local key, value = codecs(spec)
-	readable(spec, key, value)
-	sized(kind, key, spec.entries)
-	prefixed(kind, key)
-	local declared = maps.declare{name = name, type = kinds[kind].type, flags = kinds[kind].flags,
+	local key, value = row.keyof(spec), valueof(spec)
+	sized(spec.entries)
+	local declared = maps.declare{name = name, type = row.type, flags = row.flags,
 		entries = spec.entries, key = key, value = value}
 	if declared == nil then
 		error(("'%s' is declared twice"):format(name), CALLER)
@@ -184,8 +201,8 @@ end
 -- the object carries. A map needs a name whether or not a compiled function references it:
 -- `lunatik run` creates the map and pins it at `/sys/fs/bpf/lunatik/<script>/<name>`, where a
 -- kernel script opens it with the kernel's constructor of the same name, which takes the path and
--- the two specs, `map.hash(path, keyspec, valuespec)`. The name `luaebpf_errors` is the
--- compiler's, the map it counts a program's errors in.
+-- the two specs, `map.hash(path, keyspec, valuespec)`, or a queue's one, `map.queue(path, valuespec)`.
+-- The name `luaebpf_errors` is the compiler's, the map it counts a program's errors in.
 --
 -- In a compiled function a map reads as a table: `m[k]` gives the value or nil, `m[k] = v`
 -- inserts or replaces, `m[k] = nil` deletes. A hash, an LRU hash or a per-CPU hash keyed by a
@@ -220,6 +237,12 @@ end
 -- two runs on one CPU may interleave there and lose an add. Whoever reads the count sums each CPU's
 -- value, as `bpftool map lookup` prints them; the kernel's `bpf.map` has no constructor of either
 -- name.
+--
+-- A queue has no key, and a compiled function only appends to it: `q:push(value)` takes one value, as the
+-- kernel module's does, a number, or for a `struct` codec a table the function builds, its fields given
+-- by name, `q:push({port = port, length = length})`, and queues the bytes the spec's `pack` writes. It
+-- answers `true` for a record it queued and `false` for one it did not, as when the queue is full, and
+-- the program goes on either way; a value its spec cannot pack stops it.
 -- @section declare
 
 ---
@@ -235,10 +258,11 @@ end
 --   or 8 bytes at a time, not <n>`, `a map holds between 1 and 4294967295 entries, not <n>`,
 --   `'<name>' is declared twice`, or `'luaebpf_errors' is the map a program's errors are counted in`;
 --   and where a compiled function keys a map keyed by a `struct` codec, `a map key has no field
---   '<name>'`, `the map key lacks field '<name>'`, `a map key is given its fields by name`, `a map key
---   field is a number here`, `the map key field '<name>' <n> does not fit '<item>'`, `the map '<name>'
---   is keyed by a struct; its key is a table of its fields`, `a map key cannot be copied in a
---   compiled function`, or `'a map key' is read from a value the compiler cannot resolve`
+--   '<name>'`, `the map key lacks field '<name>'`, `a map key or value is given its fields by name`, `a
+--   map key or value field is a number here`, `the map key field '<name>' <n> does not fit '<item>'`,
+--   `the map '<name>' is keyed by a struct; its key is a table of its fields`, `a map key or value
+--   cannot be copied in a compiled function`, or `'a map key or value' is read from a value the
+--   compiler cannot resolve`
 
 ---
 -- Declares an array map in a program file, whose keys are its `u32` indices.
@@ -288,6 +312,22 @@ end
 -- 	{name = "addr", offset = 4, size = 4, signed = false, bigendian = true},
 -- }}
 -- local networks = map.lpm_trie("networks", {key = prefix, value = "I4", entries = 100000})
+
+---
+-- Declares a queue map in a program file, whose records a compiled function pushes and a kernel script
+-- pops, first in first out.
+-- @function bpf.map.queue
+-- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam table spec `{value, entries}`, as `hash` takes them, with no `key`
+-- @treturn table the declared map, whose one method inside a compiled function is `push`
+-- @raise what `hash` raises for the name, the value and the entries, plus `a queue map has no key`; and
+--   where a compiled function uses it, `a push to '<name>' takes one value, not <n>`, `a map value is a
+--   number here`, `the queue '<name>' holds a struct; its value is a table of its fields`, `a map value
+--   has no field '<name>'`, `the map value lacks field '<name>'`, `the map value <n> does not fit
+--   '<item>'`, `the map value field '<name>' <n> does not fit '<item>'`, those of `hash` that name `a map
+--   key or value`, `a push stores a field whole, and <offset> is not a multiple of its <width> bytes`,
+--   `'<name>' is a queue, which a compiled function only pushes to`, or `a queue has no method '<name>'
+--   in a compiled function, which only pushes to it`
 
 return map
 

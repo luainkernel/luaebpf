@@ -238,6 +238,13 @@ luaebpf_logcase() {
 	luaebpf_case "$@"
 }
 
+# luaebpf_scriptcase <title> <check>...: luaebpf_case over a check that runs a kernel script, which skips
+# where Lunatik is not installed
+luaebpf_scriptcase() {
+	command -v lunatik > /dev/null || { ktap_skip "luaebpf: $1 (Lunatik is not installed)"; return; }
+	luaebpf_case "$@"
+}
+
 # what a pinned map holds under a key, as bpftool prints it, on one line, or "absent": bpftool prints
 # a long entry over several lines, its value after "value:" on that line or on the lines below it
 luaebpf_lookup() {

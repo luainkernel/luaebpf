@@ -10,9 +10,10 @@
 -- on the host, from that bytecode in the CLI's Lua, and hands the functions it declares to a
 -- program constructor. Those functions are the program: `compile` reads their bytecode, lowers it,
 -- and returns an object `bpftool prog load` accepts. Anything the subset refuses is an error
--- naming the Lua file and line. The command `luaebpf` calls `compile` and writes the object, which
--- `lunatik run --dev` loads and attaches; the guide page *Compiling Lua to eBPF* says what a
--- program file may hold, what a program returns and when it stops.
+-- naming the Lua file and line. `run` loads the object and attaches it, and `stop` takes it down; a
+-- program that calls a kernel Lua runtime is run by `lunatik run --dev`. The command `luaebpf` is these
+-- calls from a shell; the guide page *Compiling Lua to eBPF* says what a program file may hold, what a
+-- program returns and when it stops.
 --
 -- The compiler compiles for the kernel `lunatik.config` describes, which `make` writes from the
 -- kernel tree it is handed: that kernel's version and byte order. It reads that kernel's types
@@ -47,6 +48,7 @@ local proto    = require("luaebpf.proto")
 local emit     = require("luaebpf.emit")
 local writer   = require("luaebpf.writer")
 local errors   = require("luaebpf.errors")
+local runner   = require("luaebpf.runner")
 local vmlinux  = require("bpf.vmlinux")
 
 local DROP <const> = "LUAEBPF_DROP"
@@ -136,10 +138,10 @@ function luaebpf.compile(path, btffile, scripts)
 end
 
 ---
--- Reads back the errors of a compiled program `lunatik run` attached, from the maps it pinned under
--- the script's root: how many times the program stopped at each place, a line a stop logs.
+-- Reads back the errors of a compiled program `luaebpf.run` or `lunatik run` attached, from the maps
+-- it pinned under its root: how many times the program stopped at each place, a line a stop logs.
 -- @function luaebpf.errors
--- @tparam string root the script's root, `/sys/fs/bpf/lunatik/<script>`
+-- @tparam string root the directory of the pins, `/sys/fs/bpf/lunatik/<script>` for `lunatik run`
 -- @treturn table|nil a table per place, `{file, line, reason, count}`, in the order the compiler met
 --   the places, the count summed over the CPUs; an empty array where the root pins no
 --   `luaebpf_errors`, as a program that stops nowhere declares none
@@ -150,6 +152,34 @@ end
 -- 	print(place.count, place.file, place.line, place.reason) --> 3  noudp.bpf.lua  8  out of bounds
 -- end
 luaebpf.errors = errors.read
+
+---
+-- Loads an object `compile` wrote, pins its maps under `root` and attaches every program of it to the
+-- device, a TC program after those already on its hook, each link pinned as `<program>-<device>-link`. The
+-- program runs until `luaebpf.stop`, whatever becomes of the process that called this. A run that fails
+-- detaches and removes what it had attached and pinned. One call at a time takes a root.
+-- @function luaebpf.run
+-- @tparam string object the path of the object
+-- @tparam string root the directory of the pins, on a BPF filesystem, which refuses a name with a dot,
+--   made where it is missing in a directory that exists
+-- @tparam string device the device's name
+-- @treturn boolean|nil true
+-- @treturn string the message, where the run failed: `<root> already holds pins` among them
+-- @usage
+-- assert(luaebpf.run("noudp.bpf.o", "/sys/fs/bpf/noudp", "eth0"))
+-- assert(luaebpf.stop("/sys/fs/bpf/noudp"))
+luaebpf.run = runner.run
+
+---
+-- Takes down what `luaebpf.run` started: detaches its programs, and then removes the pins and the root,
+-- which stays where another run's root is under it.
+-- The programs are off the device once it returns.
+-- @function luaebpf.stop
+-- @tparam string root the directory of the pins, as `luaebpf.run` took it
+-- @treturn boolean|nil true
+-- @treturn string the message, where the stop failed: `<root> has no compiled program running` for a
+--   directory with no pins, and one naming the file for a directory of other files, which it keeps
+luaebpf.stop = runner.stop
 
 return luaebpf
 

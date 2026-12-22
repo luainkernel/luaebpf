@@ -7,14 +7,14 @@ repository's; one of Lunatik's is `luainkernel/lunatik#N`, as the history taken 
 them.
 
 luaebpf compiles Lua to eBPF for Lunatik: a program file, Lua whose functions become eBPF programs, is
-compiled on the host into a BPF object that Lunatik's `lunatik run --dev` attaches to a device and that
-calls the kernel Lua scripts Lunatik runs.
+compiled on the host into a BPF object that `luaebpf run` attaches to a device, or Lunatik's
+`lunatik run --dev` where it calls the kernel Lua scripts Lunatik runs.
 
 ## Layout
 
 | Path | What lives there |
 |------|------------------|
-| `init.lua` and the modules beside it | the compiler, `luaebpf`, a package of the CLI's Lua: `proto.lua` and `undump.lua` read the chunk `lunatic` writes, `emit/` lowers it, a module per construct, `btf.lua`, `elf.lua` and `writer.lua` write the object, `errors.lua` reads the errors a running program counted |
+| `init.lua` and the modules beside it | the compiler, `luaebpf`, a package of the CLI's Lua: `proto.lua` and `undump.lua` read the chunk `lunatic` writes, `emit/` lowers it, a module per construct, `btf.lua`, `elf.lua` and `writer.lua` write the object, `runner.lua` runs and stops one with no Lunatik, `errors.lua` reads the errors a running program counted |
 | `bin/` | the command, `luaebpf`, over the library |
 | `lib/` | the modules a program file's body requires to declare what the object carries, `bpf.xdp`, `bpf.tc`, `bpf.map` and `bpf.vmlinux`; one named as a kernel module of Lunatik is that module's compile-time twin |
 | `loader.c` | `luaebpf.loader`, the C module over libbpf that loads, attaches and pins an object |

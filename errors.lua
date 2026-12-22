@@ -4,8 +4,8 @@
 --
 
 ---
--- Reads back the errors a compiled program counted, from the maps `lunatik run` pinned under its
--- script's root: `luaebpf_errors`, a `u64` per place and CPU, and `luaebpf_errors-lines`, the line
+-- Reads back the errors a compiled program counted, from the maps the run of it pinned under its
+-- root: `luaebpf_errors`, a `u64` per place and CPU, and `luaebpf_errors-lines`, the line
 -- of each place, one after another in the order of their entries, each ending in a NUL.
 -- @module luaebpf.errors
 
@@ -60,7 +60,7 @@ end
 ---
 -- Reads back the errors of the program whose maps are pinned under `root`, as `luaebpf.errors`.
 -- @function luaebpf.errors.read
--- @tparam string root the directory `lunatik run` pinned the program's maps in
+-- @tparam string root the directory the program's maps are pinned in
 -- @treturn table|nil a table per place, `{file, line, reason, count}`, in the order of their entries
 -- @treturn string the message, where a pin cannot be read
 function errors.read(root)

@@ -4,13 +4,13 @@
 */
 
 /*
-* luaebpf.loader: the libbpf half of `lunatik run`, a C module of the CLI's Lua. It opens a
-* script's compiled program, pins the maps the program declares under the script's root, attaches
-* every program to a device, a TC one at the place the CLI names, and pins each link, which keeps
+* luaebpf.loader: the libbpf half of `luaebpf run` and of `lunatik run`, a C module of the CLI's Lua.
+* It opens a compiled program, pins the maps the program declares under the run's root, attaches
+* every program to a device, a TC one at the place the caller names, and pins each link, which keeps
 * the program attached once the command has exited, links a loaded program by its id to a device,
 * and reads back a pinned map's entry, a pinned link's id, program and hook, and a device's tcx
-* chain. Every function answers nil and a message rather than raising, so the CLI decides what to
-* undo.
+* chain. Every function answers nil and a message rather than raising, so the caller decides what
+* to undo.
 */
 
 #include <errno.h>
@@ -386,7 +386,8 @@ static int lualoader_detach(lua_State *L)
 }
 
 /***
-* Reads the id of a pinned link, which `attach` and `link` take as their `relative`.
+* Reads the id of a pinned link, which `attach` and `link` take as their `relative`. The pin of a map or
+* of a program answers its id too, and a file that is no pin nil and a message.
 * @function linkid
 * @tparam string path the link's pin
 * @treturn integer the id, or nil and a message

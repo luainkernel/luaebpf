@@ -7,8 +7,11 @@ paths:
 # The Lua to eBPF compiler
 
 * A construct the compiler lowers computes what the kernel's Lua computes, is refused at its line,
-  or, where Lua would raise, stops the program with its default verdict; it never answers as the
-  eBPF instruction alone would. `doc/guide/08-luaebpf.md`, whose reader writes program files,
+  or stops the program, where Lua would raise, where the verdict it computed is no action or where a
+  `for` outruns the budget the kernel gives it; it never answers as the eBPF instruction alone would.
+  A stop returns the program's error verdict, the one its constructor names as `error`, or
+  `XDP_ABORTED` in XDP and `TC_ACT_SHOT` in TC where it names none, not the default, and logs the
+  reason at the line of the check. `doc/guide/08-luaebpf.md`, whose reader writes program files,
   gives each construct a row of *The Lua a program may use*: what the program gives, when it
   stops and when it is refused, "never" written out, as `-7 // 2` gives `-4` and stops where the
   divisor is 0. `doc/guide/09-luaebpf-by-example.md`, whose reader changes the compiler, gives it a

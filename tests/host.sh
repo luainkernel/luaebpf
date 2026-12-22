@@ -19,7 +19,7 @@
 #   - a function and the one it returns, and two functions, written on one line, each read as
 #     themselves
 #   - xdp.program, which the CLI's Lua compiled from source, is refused as a compiled function
-# The body asserts and raises, so the case reads what lunatik bpf printed and its exit status.
+# The body asserts and raises, so the case reads what luaebpf printed and its exit status.
 #
 # Usage: sudo bash tests/host.sh
 
@@ -58,7 +58,7 @@ fi
 ktap_pass "luaebpf: the body runs lunatic's bytecode, reads no host module, and hands over that bytecode"
 
 [ -s "$LUAEBPF_WORK/host.bpf.o" ] || fail "luaebpf: no object was written"
-ktap_pass "luaebpf: lunatik bpf writes the object -o names"
+ktap_pass "luaebpf: luaebpf writes the object -o names"
 
 check_dmesg
 ktap_totals

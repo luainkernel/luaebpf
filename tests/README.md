@@ -35,9 +35,9 @@ it could not read. The cases of `lunatik run --dev`, `lunatik stop` and
 ## Cases
 
 Tests for the Lua to eBPF compiler. Each case compiles a program file with
-`lunatik bpf`, loads what it emits on the running kernel and runs it with
+`luaebpf`, loads what it emits on the running kernel and runs it with
 `bpftool prog run`; the object and the pins are removed in a `trap` that also
-runs once up front. Skips when `lunatic` or `bpftool` is missing, when
+runs once up front. Skips when `luaebpf` or `bpftool` is missing, when
 `/sys/fs/bpf` is not mounted, or when the kernel publishes no BTF.
 
 Every corpus case is differential: each program keeps the value its function
@@ -53,7 +53,7 @@ that reads that line skips where no trace ring is mounted at
 `/sys/kernel/tracing` or tracing is off, and reads it from an object whose
 rate limit, ten lines every five seconds, the stops before it have not spent;
 it reads the counts beside it through `luaebpf.errors`, the reader of
-`lunatik bpf --errors`.
+`luaebpf --errors`.
 
 - **helpers**: no program: a copy of `run.sh`, alone in a scratch directory,
   runs in a mount namespace of its own whose tmpfs over
@@ -78,7 +78,7 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   compiler's own read of `linux.bpf`, for the kernel's stack limit, comes
   from the kernel scripts too, though a Lua module on `LUA_PATH_5_5` carries
   that name.
-- **scripts**: `lunatik bpf --scripts` names the directory the body requires the
+- **scripts**: `luaebpf --scripts` names the directory the body requires the
   kernel scripts from in place of `/lib/modules/lua`. Through a directory laid
   out as that one, named relative to where the compile runs, whose
   `linux/xdp.lua` gives `PASS` a value no kernel gives it and whose `class` is a
@@ -87,7 +87,7 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   `luaebpf.compile`, called in one process for `/lib/modules/lua`, then for a
   directory whose `linux/xdp.lua` gives `PASS` another value and which lacks
   `class`, which raises, and then for the first directory, named by its absolute
-  path, reads that directory the third time and writes the object `lunatik bpf
+  path, reads that directory the third time and writes the object `luaebpf
   --scripts` wrote. The directory's `linux/bpf.lua` is `/lib/modules/lua`'s
   until the case gives it a stack limit no frame fits, under which the program
   is refused naming that limit: the compiler's own read of the kernel scripts is
@@ -250,7 +250,7 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   crosses the four bytes of its type, reported under the load of eight that
   covers it, and one no load of eight bytes covers, absent though `bpftool`
   names it, and a struct the kernel does not publish raising a message that
-  names it. `lunatik bpf --btf` on a
+  names it. `luaebpf --btf` on a
   copy of the kernel's BTF answers the same layouts and writes the same object;
   the kernel's BTF swapped into the byte order the host does not use, which
   `bpftool` reads as it reads the kernel's, answers the same layouts through
@@ -339,14 +339,14 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   device cases without `socat` or `tc`.
 - **mark**: the mark a compiled TC program sets is the one the netfilter rules
   after it read: a program that sets `skb:mark(2)` on every packet and lets it
-  through is attached by `lunatik run --dev` at the tcx ingress of a bridge's
+  through is attached by `luaebpf run --dev` at the tcx ingress of a bridge's
   port, a veth whose peer sits in a namespace, and a rule of an nft bridge
   table at prerouting counts the echo requests carrying mark 2. Three pings from
   the namespace to the bridge's address are answered and the rule counts three,
   since `__netif_receive_skb_core` runs tcx before the bridge's `rx_handler`,
   which runs `NF_BR_PRE_ROUTING` on the same skb. Skips without `nft`, on a
   kernel whose configuration lacks a bridge, nftables' bridge family or tcx,
-  and where the CLI's loader names a libbpf older than tcx.
+  and where luaebpf's loader names a libbpf older than tcx.
 - **mapget**: the maps a program file declares are created and pinned by
   `bpftool prog loadall ... pinmaps`, each as the type its constructor names,
   and every program is run against the empty
@@ -506,51 +506,50 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   `luaebpf_errors`, the object keeps the name all the same: the program takes
   `luaebpf_error_2` and the function `luaebpf_error_3`, as a second and a
   third function of one name do, the run pins the link as
-  `luaebpf_error_2-<device>-link`, and `lunatik bpf --errors` prints nothing
-  and exits 0. Then a loader case over
+  `luaebpf_error_2-<device>-link`, and `luaebpf --errors` prints nothing
+  and exits 0. Then a run of
   `stopper.bpf.lua`: the run pins `luaebpf_errors` and `luaebpf_errors-lines`
-  beside the link, `lunatik bpf --errors` prints nothing before a stop, then
+  beside the link, `luaebpf --errors` prints nothing before a stop, then
   `1 <file>:<line>: out of bounds` and `2 <file>:<line>: out of bounds` for the
   read a frame of the Ethernet header alone stops at, which the case runs by
   the id the device carries, and nothing for the division no frame stops at; a
   second run starts at zero, a stop takes the pins down with the root, after
   which `--errors` exits 1, and `--errors` with `-o`, `--btf` or `--scripts`,
-  with a second script, or with no script, exits 2 with the usage.
+  with a second root, or with no root, exits 2 with the usage.
 - **budget**: the "processed N insns" figure the verifier prints for the
   worst program of each corpus, reported as a comment and asserted under a
   ceiling; the calls into the kernel Lua runtime are counted where the kernel
   publishes `luaxdp`'s BTF.
 
-The loader cases run `lunatik run --dev=` and `lunatik stop` over a program
-file the case compiles and puts at the script's path under
-`/usr/local/lib/bpf/luaebpf`, where `lunatik run` looks for it, since
-`make install` compiles none of this suite's, and attach to a veth pair of the
-suite's own; each tears down before it reads its verdict.
+The cases of `luaebpf run` attach the object they compile under the root
+`/sys/fs/bpf/tests_luaebpf_run`, **command** under one of its own, on a veth
+pair of the suite's own, and take it down with `luaebpf stop` before they read
+its verdict.
 
 - **license**: the license a program file names in its constructors' options.
   An XDP and a TC program naming `GPL` compile into an object whose `license`
   section reads `GPL`, and `bpftool` reads both loaded GPL-compatible; under
   `Proprietary`, which `license_is_gpl_compatible` does not count, both load
-  and neither is GPL-compatible, and `lunatik run` attaches an XDP one and a
+  and neither is GPL-compatible, and `luaebpf run` attaches an XDP one and a
   TC one, the TC one by tcx. Under it, an XDP program that may stop, dividing
   by zero, compiles and is refused at load with the verifier's "cannot call
   GPL-restricted function from non-GPL compatible program", since its stop logs
   through `bpf_trace_printk`. Under it, an XDP and a TC program calling the
   runtime compile and the run of each exits 1 with the verifier's "cannot call
   kernel function from non-GPL compatible program", leaving nothing behind,
-  each skipped where its module publishes no BTF; the TC runs skip where the
-  CLI's loader names a libbpf older than 1.3.0, which has no tcx. A constructor
+  each skipped where its module publishes no BTF; the TC runs skip where
+  `luaebpf.loader` names a libbpf older than 1.3.0, which has no tcx. A constructor
   whose license is not that of the programs before it, one naming none
   counting as `Dual MIT/GPL`, and a license that is not a string are refused
   at the line of its function.
-- **device**: `lunatik run` of an XDP program that calls no kernel script, on
+- **device**: `luaebpf run` of an XDP program that calls no kernel script, on
   a device whose name holds a dot, attaches the program and pins its link as
   `<program>-<device>-link` with the dot spelled `%`, since bpffs refuses a dot.
   `linkinfo` of `luaebpf.loader`, driven from `device.host.lua`, finds the
   program through that pin and `link` attaches it to the other end of the veth
   pair too, whose name holds no dot; `detach` through the pin takes it off the
   first device, whose pin is then removed, while the second keeps its program
-  and its pin; and `lunatik stop` then leaves no pin and no program on either.
+  and its pin; and `luaebpf stop` then leaves no pin and no program on either.
 
 The runtime cases load program files whose programs call the kernel Lua
 runtime with bpftool, run them with `bpftool prog run` and start the runtime
@@ -588,13 +587,13 @@ publishes no BTF for the module whose kfunc its programs call.
   `ctx_out` carries; a SYN and an ICMP echo make no call and leave the map
   empty.
 - **nobtf**: an object compiled with `LUAEBPF_DROP=ksyms`, which leaves the
-  kfunc out of its `.ksyms` DATASEC, fails bpftool's load and `lunatik run`
+  kfunc out of its `.ksyms` DATASEC, fails bpftool's load and `luaebpf run`
   with libbpf's warning naming the kfunc, the run leaving nothing behind; the
   same drop over a program with no call leaves the object loadable, and so it
   does over `divzero`'s programs, which may stop and name no kfunc. Compiled
-  whole, the program deploys through `lunatik run`, whose libbpf resolves the
+  whole, the program deploys through `luaebpf run`, whose libbpf resolves the
   kfunc in the module's BTF, and answers its nil branch on the device.
-- **report**: compiles only. `lunatik bpf` prints on stdout one line per call
+- **report**: compiles only. `luaebpf` prints on stdout one line per call
   into the runtime, with its file, its line and the runtime's name, in the
   order it met them, over two programs of one file, and nothing for a program
   file with no call.

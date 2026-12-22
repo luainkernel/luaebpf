@@ -92,7 +92,7 @@ row unaligned 7 "'getuint16' reads more than a byte, and this kernel lacks effic
 	"$wide" 'require("luaebpf.emit").unaligned = false'
 
 cp "$LUAEBPF_SRC/tcwide.bpf.lua" "$LUAEBPF_WORK/"
-output=$(cd "$LUAEBPF_WORK" && lunatik bpf -o "$LUAEBPF_WORK/tcwide.bpf.o" "$LUAEBPF_WORK/tcwide.bpf.lua" 2>&1) \
+output=$(cd "$LUAEBPF_WORK" && luaebpf -o "$LUAEBPF_WORK/tcwide.bpf.o" "$LUAEBPF_WORK/tcwide.bpf.lua" 2>&1) \
 	|| { comment "$output"; fail "luaebpf: a TC read wider than a byte is refused without efficient unaligned access"; }
 ktap_pass "luaebpf: a TC read wider than a byte compiles without efficient unaligned access"
 

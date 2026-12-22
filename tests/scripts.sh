@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
-# Tests the directory `lunatik bpf --scripts` names, from which a program file's body requires the
+# Tests the directory `luaebpf --scripts` names, from which a program file's body requires the
 # kernel scripts in place of /lib/modules/lua. The body writes where its class came from beside the
 # object.
 #   - a directory laid out as /lib/modules/lua, named relative to where the compile runs, whose
@@ -14,7 +14,7 @@
 #   - luaebpf.compile, called in one process for /lib/modules/lua, then for a directory whose
 #     linux/xdp.lua gives PASS another value and which lacks class, which raises, and then for the
 #     first directory, named by its absolute path, reads that directory the third time and writes
-#     the object lunatik bpf --scripts wrote: the modules an earlier body loaded, the one that raised
+#     the object luaebpf --scripts wrote: the modules an earlier body loaded, the one that raised
 #     included, are not the next one's
 #   - the directory's linux/bpf.lua given a stack limit no frame fits: the program is refused naming
 #     that limit, so the compiler's own read of the kernel scripts is the directory's too
@@ -48,7 +48,7 @@ luaebpf_start 6
 compile() {
 	local object="$1"
 	shift
-	( cd "$LUAEBPF_WORK" && lunatik bpf "$@" -o "$object" "$LUAEBPF_SRC/scripts.bpf.lua" ) 2>&1
+	( cd "$LUAEBPF_WORK" && luaebpf "$@" -o "$object" "$LUAEBPF_SRC/scripts.bpf.lua" ) 2>&1
 }
 
 # the source of the class the last compile's body required
@@ -80,7 +80,7 @@ output=$(cd "$LUAEBPF_WORK" && lua5.5 "$LUAEBPF_SRC/recompile.host.lua" "$LUAEBP
 [ "$(found)" = "@$dir/class/init.lua" ] \
 	|| fail "luaebpf: the third compile in one process reads class from $(found), not $dir"
 cmp -s "$LUAEBPF_WORK/again.bpf.o" "$LUAEBPF_WORK/scripts.bpf.o" \
-	|| fail "luaebpf: the third compile in one process writes another object than lunatik bpf --scripts"
+	|| fail "luaebpf: the third compile in one process writes another object than luaebpf --scripts"
 ktap_pass "luaebpf: a compile reads its own kernel scripts, not those an earlier compile in its process loaded"
 
 echo "return {max = {STACK = $TIGHT}}" > "$dir/linux/bpf.lua"
@@ -114,9 +114,9 @@ predates() {
 	local script="$1" entry="$2" program="$3" copy="$LUAEBPF_WORK/predates" output
 	rm -rf "$copy" && cp -r "$SCRIPTS" "$copy" || fail "luaebpf: $SCRIPTS could not be copied"
 	sed -i "/^$script\.${entry/./..}\>/d" "$copy/linux/$script.lua" # the ".." is the [" before an entry
-	output=$(cd "$LUAEBPF_WORK" && lunatik bpf --scripts="$copy" -o "$LUAEBPF_WORK/predates.bpf.o" \
+	output=$(cd "$LUAEBPF_WORK" && luaebpf --scripts="$copy" -o "$LUAEBPF_WORK/predates.bpf.o" \
 		"$LUAEBPF_SRC/$program" 2>&1)
-	[ $? -eq 1 ] && grep -qxF "lunatik: $copy/linux/$script.lua carries no '$entry': the kernel scripts under $copy predate the compiler" \
+	[ $? -eq 1 ] && grep -qxF "luaebpf: $copy/linux/$script.lua carries no '$entry': the kernel scripts under $copy predate the compiler" \
 		<<< "$output" && [ ! -e "$LUAEBPF_WORK/predates.bpf.o" ] \
 		|| { comment "$output"; fail "luaebpf: a linux/$script.lua without $entry does not refuse $program"; }
 }

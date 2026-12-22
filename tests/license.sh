@@ -9,16 +9,16 @@
 #   - an XDP and a TC program that both name GPL compile into an object whose license section reads
 #     GPL, and bpftool reads both loaded GPL-compatible
 #   - an XDP and a TC program that both name Proprietary, a license license_is_gpl_compatible does
-#     not count, load, and bpftool reads neither GPL-compatible; `lunatik run` attaches an XDP
+#     not count, load, and bpftool reads neither GPL-compatible; `luaebpf run` attaches an XDP
 #     program and a TC one under it, the TC one by tcx
 #   - an XDP program under Proprietary that may stop, dividing by zero, compiles, and the kernel
 #     refuses to load it with the verifier's "cannot call GPL-restricted function from non-GPL
 #     compatible program", since its stop logs through bpf_trace_printk
-#   - an XDP and a TC program under Proprietary that call the runtime compile, and the `lunatik run`
+#   - an XDP and a TC program under Proprietary that call the runtime compile, and the `luaebpf run`
 #     of each exits 1 with the verifier's "cannot call kernel function from non-GPL compatible
 #     program" and leaves nothing behind. Each skips where the kernel publishes no BTF for the
 #     module whose kfunc its program calls
-#   - the TC rows of `lunatik run` skip where the CLI's loader names a libbpf older than tcx
+#   - the TC rows of `luaebpf run` skip where luaebpf.loader names a libbpf older than tcx
 #   - a constructor whose license is not the one of the programs before it is refused at the line
 #     of its function: two programs naming two licenses, one naming GPL after one naming none, and
 #     one naming none, whose license is Dual MIT/GPL, after one naming GPL
@@ -33,14 +33,13 @@ DIR="$(dirname "$(readlink -f "$0")")"
 source /usr/local/share/luaebpf/tests/lib.sh || exit 1
 source "$DIR/common.sh"
 
-LUAEBPF_RUNS="xdpattached tcattached xdpcalls tccalls"
 trap cleanup EXIT
 
 RUNTIME=tests_luaebpf/words
 OTHER=Proprietary
 REFUSED="cannot call kernel function from non-GPL compatible program" # add_kfunc_call, kernel/bpf/verifier.c
 GPLONLY="cannot call GPL-restricted function from non-GPL compatible program" # check_helper_call
-NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, luaebpf/loader.c
+NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, loader.c
 
 luaebpf_start 12
 command -v readelf >/dev/null || skip_script "luaebpf: readelf is not installed"
@@ -129,21 +128,16 @@ unloaded() {
 	grep -qF "$2" <<< "$output" || { echo "$output"; return 1; }
 }
 
-# staged <name>: <name>.bpf.lua compiled where `lunatik run` looks for tests_luaebpf/<name>'s object
-staged() {
-	luaebpf_written "$1" && mkdir -p "$LUAEBPF_OBJECTS" && cp "$LUAEBPF_WORK/$1.bpf.o" "$LUAEBPF_OBJECTS/"
-}
-
-# attached <name>: `lunatik run` attaches the program of <name>.bpf.lua, which the kernel did not load
+# attached <name>: `luaebpf run` attaches the program of <name>.bpf.lua, which the kernel did not load
 # GPL-compatible
 attached() {
 	local name="$1" output status id got
-	staged "$name" || return 1
-	output=$(lunatik run --dev="$LUAEBPF_DEV" "tests_luaebpf/$name" 2>&1)
+	luaebpf_written "$name" || return 1
+	output=$(luaebpf_run "$name")
 	status=$?
 	id=$(luaebpf_attached)
 	got=$([ -n "$id" ] && gpl id "$id")
-	lunatik stop "tests_luaebpf/$name" > /dev/null 2>&1
+	luaebpf stop "$LUAEBPF_ROOT" > /dev/null 2>&1
 	[ "$status" -eq 0 ] && [ -z "$output" ] || { echo "the run exited $status: $output"; return 1; }
 	[ -n "$id" ] || { echo "$LUAEBPF_DEV carries no program"; return 1; }
 	[ "$got" = false ] || { echo "the attached program loaded with gpl_compatible '$got'"; return 1; }
@@ -159,9 +153,9 @@ programs otherstops "xdp otherstops \"$OTHER\" stops"
 row "an XDP program naming $OTHER that may stop is refused at load with the reason" unloaded otherstops "$GPLONLY"
 
 programs xdpattached "xdp xdpattached \"$OTHER\""
-row "lunatik run attaches an XDP program naming $OTHER" attached xdpattached
+row "luaebpf run attaches an XDP program naming $OTHER" attached xdpattached
 
-title="lunatik run attaches a TC program naming $OTHER"
+title="luaebpf run attaches a TC program naming $OTHER"
 programs tcattached "tc tcattached \"$OTHER\""
 notcx=
 if output=$(attached tcattached 2>&1); then
@@ -183,8 +177,8 @@ calls() {
 	programs "${kind}calls" "$kind ${kind}calls \"$OTHER\" calls"
 	if [ -n "$reason" ]; then
 		ktap_skip "luaebpf: $reason"
-	elif output=$(staged "${kind}calls" 2>&1); then
-		luaebpf_undone "$title" "${kind}calls" 1 "$REFUSED" --dev="$LUAEBPF_DEV"
+	elif output=$(luaebpf_written "${kind}calls" 2>&1); then
+		luaebpf_undone "$title" "${kind}calls" 1 "$REFUSED"
 	else
 		comment "$output"
 		ktap_fail "luaebpf: $title"

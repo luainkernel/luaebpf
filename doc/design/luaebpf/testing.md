@@ -16,10 +16,10 @@ run with `sudo lunatik test luaebpf`.
 
 ## What this suite needs that others do not
 
-**A compiler on the host.** Every test compiles a program file with `lunatik bpf` at test time,
+**A compiler on the host.** Every test compiles a program file with `luaebpf` at test time,
 on the machine that runs it. The CLI's Lua runs the body from the chunk `lunatic` writes, the one
-luaebpf installs under `standalone/`; where Lunatik's, installed next to `lunatik`, is missing, the case
-is a skip with a message naming `make`.
+luaebpf installs under `standalone/`; where `luaebpf` is missing, the case is a skip with a message
+naming `make`.
 
 **Three oracles, in this order.**
 
@@ -41,7 +41,7 @@ is a skip with a message naming `make`.
    run of it writes the error into the trace ring once, its file, line and reason, which the cases
    that read it count in the object they loaded, whose rate limit has ten lines to give, and adds
    one to the count of that line's place and to no other, which they read as
-   `lunatik bpf --errors` does. A loop
+   `luaebpf --errors` does. A loop
    past the passes the kernel's iterator counts, or the budget it gives `may_goto`, stops the same
    way where the interpreter makes every pass, so its test asserts the stop alone, with no oracle.
 3. *The wire.* The existing `xdp` and `tc` harness: a veth pair with its peer in a namespace, a
@@ -67,8 +67,8 @@ changes.
 
 **Pinned object cleanup.** Programs, maps and links pinned by a test outlive it. The cleanup
 removes everything under `/sys/fs/bpf/tests_luaebpf/` and under
-`/sys/fs/bpf/lunatik/tests_luaebpf/` (the loader's root for the suite's scripts), in the `trap` and
-once up front, so a crashed run does not poison the next.
+`/sys/fs/bpf/tests_luaebpf_run/` (the root of the suite's `luaebpf run`), in the `trap` and once up
+front, so a crashed run does not poison the next.
 
 **Feature skips, not failures.** A kernel without `may_goto` runs the runtime-bound loop tests
 without asserting the header; a libbpf without `bpf_program__attach_tcx` skips the TC attach tests;
@@ -145,7 +145,7 @@ compiled `xdp` and `tc` rows cases of its `xdp` and `tc` suites.
 | `miss.sh` | a call whose runtime is not loaded yields `nil` and the program takes its nil branch, whose word is the zero nil is everywhere else; with the runtime up the same program returns the callback's verdict, `if not v`, `v ~= nil`, `v == nil` and `v = v or x` take each arm as `if v` does, and a process-context runtime is not dispatched, which the module logs |
 | `partition.sh` | the classifier's shape under `BPF_PROG_TEST_RUN`: the first packet of a flow calls Lua, the second is decided from the map, counted through an `rcu.table`; the priority the callback set is what the map holds and what `ctx_out` carries, and a packet the header walk rejects never reaches Lua |
 | `report.sh` | the compiler's summary lists every call into Lua with its line |
-| `nobtf.sh` | an object whose kfunc libbpf cannot resolve, the `.ksyms` entry dropped by the test hook, fails the load and `lunatik run` naming the kfunc, and a program with no such call loads under the same hook, one that may stop among them; compiled whole, the program deploys through `lunatik run`, whose libbpf resolves the kfunc |
+| `nobtf.sh` | an object whose kfunc libbpf cannot resolve, the `.ksyms` entry dropped by the test hook, fails the load and `luaebpf run` naming the kfunc, and a program with no such call loads under the same hook, one that may stop among them; compiled whole, the program deploys through `luaebpf run`, whose libbpf resolves the kfunc |
 
 ### Phase 5: loops whose bound the program computes
 
@@ -157,7 +157,7 @@ compiled `xdp` and `tc` rows cases of its `xdp` and `tc` suites.
 
 | Test | Proves |
 |------|--------|
-| `count.sh` | stops on two CPUs at once sum to the runs made; the places of an object are the lines its stops log, each once in the order the compiler met them: two checks of one line count at one entry, two reasons on one line at two, and a function two programs call at one for both; a file that stops nowhere declares no `luaebpf_errors`; `lunatik run` pins `luaebpf_errors` and `luaebpf_errors-lines`, `lunatik bpf --errors` reports the place that stopped by its line and no other, a second run starts at zero, a stop takes the pins down and `--errors` then exits 1, and a wrong use exits 2 |
+| `count.sh` | stops on two CPUs at once sum to the runs made; the places of an object are the lines its stops log, each once in the order the compiler met them: two checks of one line count at one entry, two reasons on one line at two, and a function two programs call at one for both; a file that stops nowhere declares no `luaebpf_errors`; `luaebpf run` pins `luaebpf_errors` and `luaebpf_errors-lines`, `luaebpf --errors` reports the place that stopped by its line and no other, a second run starts at zero, a stop takes the pins down and `--errors` then exits 1, and a wrong use exits 2 |
 
 ### Phase 6: examples
 
@@ -168,8 +168,8 @@ compiled `xdp` and `tc` rows cases of its `xdp` and `tc` suites.
 
 ## Conventions to follow
 
-* skip, do not fail, when the kernel lacks a feature, the toolchain lacks a tool, or `lunatic`
-  is not built, and say which;
+* skip, do not fail, when the kernel lacks a feature, the toolchain lacks a tool, or `luaebpf`
+  is not installed, and say which;
 * mark `dmesg` before the run, read only what came after, and `check_dmesg` at the end;
 * clean up in a `trap`, and run the cleanup once up front as well;
 * `lunatik run` exits 0 even when the script fails to load; assert on output, never on exit

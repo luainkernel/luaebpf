@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
-# Tests the summary `lunatik bpf` prints: a call into the kernel Lua runtime runs the interpreter on
+# Tests the summary `luaebpf` prints: a call into the kernel Lua runtime runs the interpreter on
 # the packet path, and nothing in the object says how many a program file makes, so the compiler
 # lists them. The case only compiles.
 #   - a program file with calls on three lines, into two runtimes, two of them in one program and

@@ -292,8 +292,8 @@ end
 -- @tparam table program `{name, fn, default, error, drop, names, places, context, kfunc, actions}`,
 --   `context` nil for a program that takes no argument
 -- @treturn table the frames, the program's own first
--- @raise `a program takes one argument, the context`, `a scheduler callback takes no argument yet`,
---   and `<file>:<line>: <reason>` for every construct the subset refuses
+-- @raise `a program takes one argument, the context`, or `a program takes no argument` where
+--   `context` is nil, and `<file>:<line>: <reason>` for every construct the subset refuses
 function emit.program(program)
 	local unit = {
 		functions = {}, order = {}, lowering = {}, names = program.names or {}, places = program.places,
@@ -309,10 +309,8 @@ function emit.program(program)
 	local read = proto.read(program.fn)
 	local params = program.context and {CTX} or {}
 	if read.numparams > #params then
-		error(string.format("%s:%d: %s",
-			(read.source:gsub("^@", "")), read.linedefined,
-			program.context and "a program takes one argument, the context"
-			or "a scheduler callback takes no argument yet"), 0)
+		error(string.format("%s:%d: a program takes %s", (read.source:gsub("^@", "")), read.linedefined,
+			program.context and "one argument, the context" or "no argument"), 0)
 	end
 	compile(unit, program.fn, read, program.name, params, true)
 	return unit.order

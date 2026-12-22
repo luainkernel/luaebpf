@@ -16,7 +16,6 @@ local shared = require("luaebpf.emit.frame")
 local keyreads = {}
 
 local KEYTABLE <const> = shared.type("map key", keyreads)
-local SLOT     <const> = shared.SLOT
 
 local COPIED <const> = "a map key cannot be copied in a compiled function"
 local NUMBER <const> = "a map key field is a number here"
@@ -142,31 +141,9 @@ function mapkey:known(frame, pc, spec)
 	end
 end
 
--- the bytes of a key below the frame, zeroed, as codec:pack writes padding
-local function zeroed(frame, pc, size)
-	local at = frame:below(pc, size)
-	for word = 0, (size + SLOT - 1) // SLOT - 1 do
-		frame.code:storei(insn.reg.FP, at + word * SLOT, 0)
-	end
-	return at
-end
-
--- the string.pack item of a field, which a refusal names
-local function item(field)
-	return (field.signed and "i" or "I") .. field.size
-end
-
 local function packfield(frame, pc, at, field, held, word)
 	frame.code:load(insn.reg.R1, insn.reg.FP, word)
-	if held == true then
-		frame:fits(pc, insn.reg.R1, field)
-	else
-		frame:packable(pc, item(field), held, string.format("map key field '%s'", field.name))
-	end
-	if field.bigendian and field.size > 1 then
-		frame.code:swap(insn.reg.R1, field.size)
-	end
-	frame:storebytes(at + field.offset, field.size)
+	frame:packfield(pc, at, field, held, string.format("map key field '%s'", field.name))
 end
 
 ---
@@ -184,7 +161,7 @@ end
 function mapkey:pack(frame, pc, register, spec)
 	self:uncopied(frame, pc, register)
 	self:known(frame, pc, spec)
-	local at = zeroed(frame, pc, spec.size)
+	local at = frame:zeroed(pc, spec.size)
 	for _, field in ipairs(spec.order) do
 		local held = self.given[field.name]
 		if held == nil then

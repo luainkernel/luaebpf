@@ -437,6 +437,21 @@ function stackframe:below(pc, size)
 	return -bottom
 end
 
+---
+-- Takes `size` bytes below the frame, as `below` does, each word zeroed, as `codec:pack` writes padding.
+-- @function luaebpf.emit.frame.stackframe:zeroed
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam integer size the bytes
+-- @treturn integer the offset of the lowest of them from the frame pointer
+-- @raise what `below` raises
+function stackframe:zeroed(pc, size)
+	local at = self:below(pc, size)
+	for word = 0, (size + SLOT - 1) // SLOT - 1 do
+		self.code:storei(insn.reg.FP, at + word * SLOT, 0)
+	end
+	return at
+end
+
 -- the widest store of `left` bytes at `at` the verifier takes, which refuses a store to the stack not
 -- aligned to its width
 local function piece(at, left)
@@ -1010,6 +1025,33 @@ function stackframe:packable(pc, format, value, what)
 	if not pcall(string.pack, format, value) then
 		self:refuse(pc, "the %s %d does not fit '%s'", what, value, format)
 	end
+end
+
+-- the string.pack item of a field, which a refusal names
+local function item(field)
+	return (field.signed and "i" or "I") .. field.size
+end
+
+---
+-- Stores the number in R1 as `codec:pack` packs a field of the struct at `at`: held to the field's width
+-- and sign, and most significant byte first where the layout marks it `bigendian`.
+-- @function luaebpf.emit.frame.stackframe:packfield
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam integer at the offset of the struct from the frame pointer
+-- @tparam table field the field, `{offset, size, signed, bigendian}`
+-- @tparam integer|boolean held the number the compiler holds for it, else `true`
+-- @tparam string what what a refusal calls the number, `map key field 'proto'`
+-- @raise what `packable` raises
+function stackframe:packfield(pc, at, field, held, what)
+	if held == true then
+		self:fits(pc, insn.reg.R1, field)
+	else
+		self:packable(pc, item(field), held, what)
+	end
+	if field.bigendian and field.size > 1 then
+		self.code:swap(insn.reg.R1, field.size)
+	end
+	self:storebytes(at + field.offset, field.size)
 end
 
 ---

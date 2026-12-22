@@ -95,7 +95,7 @@ change in the facts behind it can reopen it.
 
 Three artefacts, none of them a kernel module:
 
-* **the translator**, a Lua library, `bin/luaebpf/`, beside the CLI, that the CLI's
+* **the translator**, a Lua library, `luaebpf`, that the CLI's
   Lua runs through `lunatik bpf`: it has `lunatic` compile the program file, runs the body from
   that chunk, captures the functions it declares, reads their bytecode and emits `bpf_insn`,
   `.BTF`, `.BTF.ext` and the map definitions into a BPF ELF object. The chunk reader and rewriter,

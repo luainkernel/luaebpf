@@ -57,3 +57,9 @@ jobs:
         make clean
         # .lunatik/ is the checkout the job cloned
         diff <(git status --ignored --porcelain) <(echo '!! .lunatik/') || { echo "make clean did not leave the checkout as cloned (<)"; exit 1; }
+    - name: Build at Lunatik's mount
+      run: |
+        git worktree add --detach .lunatik/luaebpf
+        # LUNATIK by default, .., then as the absolute path a make -C passes; -B rebuilds what the first left up to date
+        make -C .lunatik/luaebpf
+        make -B -C .lunatik/luaebpf LUNATIK="$PWD/.lunatik"

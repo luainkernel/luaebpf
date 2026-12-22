@@ -135,6 +135,7 @@ compiled `xdp` and `tc` rows cases of its `xdp` and `tc` suites.
 | `notarget.sh` | a run without `--dev=` for an XDP program fails before the runtime starts, with a message naming the option; so does a context for a script with no kernel side, and a name with a dot. A script with no object runs as it did before |
 | `verifierlog.sh` | a program the verifier rejects makes `run` print the log with the Lua line and exit non-zero |
 | `xdp compiled pass`/`drop`, `tc compiled pass`/`drop` | the `xdp` and `tc` suites' pass and drop cases from a compiled program, beside the C stubs rather than in place of them: the stubs are what exercises the kfunc, which no compiled program calls until phase 4 |
+| `device.sh` | a run on a device whose name holds a dot pins its link with the dot spelled `%`; the loader finds the program through that pin and links a second device to it, a detach through the pin leaves the second one attached, and a stop then takes that one down |
 
 ### Phase 4: the escape hatch
 

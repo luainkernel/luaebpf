@@ -159,7 +159,16 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   holds outside the actions, a boolean, a value that is a boolean on one path,
   and a default verdict outside them are refused with their lines; with
   `LUAEBPF_DROP=action` the verifier still loads the programs and `prog run`
-  returns the raw low 32 bits.
+  returns the raw low 32 bits. A read past the frame in a program that names
+  its error verdict, `XDP_PASS` or `TC_ACT_OK`, under another default returns
+  that verdict, one run logging "out of bounds" at the line of the read, once,
+  and counting one stop at its place, and the same read with no error verdict
+  named returns `XDP_ABORTED` or `TC_ACT_SHOT`; a stop in a function two
+  programs call returns the error verdict of each caller, `XDP_REDIRECT` or
+  `TC_ACT_TRAP` where it names one and its type's where it names none; and a
+  program that names one, does not stop and returns no value returns its
+  default. An error verdict that is no integer or outside the actions is refused
+  with its line.
 - **branch**: every comparison in its register and immediate forms with a
   negative against a positive, `if`/`elseif`/`else`, `and`, `or`, `not`,
   `TEST`/`TESTSET`, a boolean held in a register, Lua's truth, where `0` is

@@ -54,11 +54,7 @@ ROWS="$LUAEBPF_WORK/rows.txt"
 output=$(luaebpf_loadall struct) || { comment "$output"; fail "luaebpf: the field reads did not verify"; }
 ktap_pass "luaebpf: every struct field row verifies"
 
-while IFS=$'\t' read -r kind name key value; do
-	[ "$kind" = seed ] || continue
-	bpftool map update pinned "$LUAEBPF_MAPS/$name" key $key value $value \
-		|| fail "luaebpf: the shell could not seed $name"
-done < "$ROWS"
+luaebpf_seed
 
 read=$(while IFS=$'\t' read -r kind name value; do
 	[ "$kind" = expect ] && echo "$name $(luaebpf_keeps "$name" frame)"

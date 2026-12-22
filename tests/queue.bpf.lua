@@ -30,6 +30,7 @@ local events = map.queue("events", {value = event.codec, entries = STREAM + 1})
 local filled = map.queue("filled", {value = ones, entries = 1})
 local unread = map.queue("unread", {value = VALUE, entries = ENTRIES})
 local wides  = map.queue("wides", {value = VALUE, entries = ENTRIES})
+local tables = map.queue("tables", {value = event.codec, entries = ENTRIES})
 local drops  = map.array("drops", {key = "I4", value = COUNT, entries = 1})
 
 -- the record of the frame's number, over the bytes the push before it left all ones below the frame,
@@ -37,8 +38,10 @@ local drops  = map.array("drops", {key = "I4", value = COUNT, entries = 1})
 local function numbered(ctx)
 	local packet = ctx:packet()
 	local number = packet:getuint32(NUMBER)
-	filled:push(-1, -1, -1)
-	if events:push(number, PORT | number, -number, -number, number) then
+	filled:push({first = -1, second = -1, third = -1})
+	local record = {stamp = -number, delta = -number, port = PORT | number, number = number}
+	record.kind = number
+	if events:push(record) then
 		return action.PASS
 	end
 	return action.DROP
@@ -64,9 +67,18 @@ local function wide(ctx)
 	return action.PASS
 end
 
+-- the same value, given to the four-byte field of a record
+local function widefield(ctx)
+	local packet = ctx:packet()
+	local number = packet:getuint32(NUMBER)
+	tables:push({number = number << WORD | number, port = PORT, delta = 0, stamp = 0, kind = 0})
+	return action.PASS
+end
+
 xdp.program(numbered, {name = "numbered", default = action.PASS})
 xdp.program(counted, {name = "counted", default = action.PASS})
 xdp.program(wide, {name = "wide", default = action.PASS})
+xdp.program(widefield, {name = "widefield", default = action.PASS})
 
 local ETHER <const> = ("\0"):rep(12) .. "\x88\xb5" -- ETH_P_802_EX1, no protocol of the host's
 
@@ -79,6 +91,7 @@ local out = assert(io.open("rows.txt", "w"))
 for number = 1, STREAM do
 	out:write("stream\tframe", number, "\n")
 end
+out:write("ones\t", corpus.bytes(ones:pack(-1, -1, -1), "%02x"), "\n")
 out:write("record\t", corpus.bytes(event.codec:pack(1, PORT | 1, -1, -1, 1), "%02x"), "\n")
 for number = 1, ENTRIES + EXCESS do
 	out:write("overrun\tframe", number, "\t", number <= ENTRIES and action.TX or action.PASS, "\n")

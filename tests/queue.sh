@@ -8,18 +8,23 @@
 # linux.bpf.func.map_push_elem: a Lunatik without it refuses to compile the program file.
 #   - a record of a `struct` codec, a field of each width, two signed and one big-endian among them, is
 #     queued as the bytes codec:pack writes for the same values, zero over the padding and a bitfield,
-#     where the push before it left all ones in the same bytes below the frame
+#     where the push before it left all ones in the same bytes below the frame; the record is a local
+#     that names its fields in another order than the codec lays them out, the last given by assignment,
+#     and the one before it a table built in the call, popped as the bytes its own codec writes
 #   - each frame of a known stream pushes one record carrying its number, and a kernel script, in a
 #     runtime of its own, opens the queue with the kernel's bpf.map and the same codec and pops every
 #     record in the order of the stream, and nil past the last
 #   - a stream longer than the queue, with nothing reading: the push answers true for each number the
 #     queue takes and false for the rest, the program goes on and counts each drop, the count is the
 #     excess, and the queue holds the numbers it took first, in order
-#   - a value the program computes past its spec returns XDP_ABORTED, where the kernel's bpf.map raises
-#     in string.pack, and queues nothing; one run logs "unsigned overflow" at its line, once, and
-#     counts one stop at that line's place and none at another
-#   - a known value past its spec, of a scalar and of a field, another number of values than the spec
-#     packs, a value that is not a number, a field at an offset its width does not divide, every index
+#   - a value the program computes past its spec, a number or a field of a record, returns XDP_ABORTED,
+#     where the kernel's bpf.map raises in string.pack, and queues nothing; one run of the former logs
+#     "unsigned overflow" at its line, once, and counts one stop at that line's place and none at another
+#   - a known value past its spec, of a scalar and of a field, a push of no value or of two, a value
+#     that is not a number, a table given to a scalar spec, a number given to a codec, a record that
+#     lacks a field, names one the codec has not or names a bitfield, which pack takes no value for, a
+#     field given what is not a number, a copy of a record, one moved back into the local it was built
+#     in and one a condition may leave out, a field at an offset its width does not divide, every index
 #     and write of a queue, by each opcode that reads or writes a table, a method read off it and never
 #     called and a method other than push are refused with their lines; and so is a declaration with a
 #     key, in the byte order the kernel's is not, or of a width no eBPF store covers
@@ -35,7 +40,7 @@ trap cleanup EXIT
 
 LUAEBPF_RUNS="popper"
 
-luaebpf_start 23
+luaebpf_start 33
 
 ABORTED=0 # XDP_ABORTED
 ROWS=
@@ -45,13 +50,15 @@ rows() {
 	awk -F'\t' -v OFS='\t' -v kind="$1" '$1 == kind {sub(/^[^\t]*\t/, ""); print}' "$ROWS"
 }
 
-# one record, as the shell pops it, against the bytes the codec packs
+# the record of each push of one frame, as the shell pops it, against the bytes its codec packs
 packs() {
-	local got owed
+	local queue kind got owed
 	luaebpf_verdict numbered frame1 > /dev/null
-	got=$(luaebpf_popped events)
-	owed=$(rows record)
-	[ "$got" = "$owed" ] || echo "the queue holds '$got', and codec:pack writes '$owed'"
+	while read -r queue kind; do
+		got=$(luaebpf_popped "$queue")
+		owed=$(rows "$kind")
+		[ "$got" = "$owed" ] || echo "$queue holds '$got', and codec:pack writes '$owed'"
+	done < <(printf '%s\n' "filled ones" "events record")
 }
 
 # the stream pushed whole, then the kernel script, which raises at the first record out of its order
@@ -81,8 +88,11 @@ overruns() {
 }
 
 stops() {
-	[ "$(luaebpf_verdict wide frame1)" = "$ABORTED" ] || echo "wide did not return XDP_ABORTED"
-	[ "$(luaebpf_popped wides)" = absent ] || echo "the queue holds what a stopped push packed"
+	local name queue
+	while read -r name queue; do
+		[ "$(luaebpf_verdict "$name" frame1)" = "$ABORTED" ] || echo "$name did not return XDP_ABORTED"
+		[ "$(luaebpf_popped "$queue")" = absent ] || echo "$queue holds what a stopped push packed"
+	done < <(printf '%s\n' "wide wides" "widefield tables")
 }
 
 output=$(luaebpf_compile queue) || { comment "$output"; fail "luaebpf: queue.bpf.lua did not compile"; }
@@ -109,7 +119,8 @@ row() {
 		echo 'local xdp = require("bpf.xdp")'
 		echo 'local action = require("linux.xdp").action'
 		echo 'local pair = struct{size = 8, fields = {{name = "a", offset = 0, size = 4},' \
-			'{name = "b", offset = 4, size = 1}}}'
+			'{name = "b", offset = 4, size = 1}},' \
+			'bitfields = {{name = "flag", offset = 5, size = 1, shift = 0, mask = 1}}}'
 		echo 'local odd = struct{size = 6, fields = {{name = "a", offset = 0, size = 2},' \
 			'{name = "b", offset = 2, size = 4}}}'
 		echo 'local seen = map.queue("seen", {value = "I4", entries = 8})'
@@ -123,12 +134,25 @@ row() {
 }
 
 PUSHES="is a queue, which a compiled function only pushes to"
+STRUCT="holds a struct; its value is a table of its fields"
+COPIED="a map key or value cannot be copied in a compiled function"
 
 row known "the map value -1 does not fit 'I4'" 'seen:push(-1)'
-row knownfield "the map value field 'b' 256 does not fit 'I1'" 'both:push(queue, 256)'
-row count "a push to 'both' is called with 1 values, and its spec packs 2" 'both:push(queue)'
+row knownfield "the map value field 'b' 256 does not fit 'I1'" 'both:push({a = queue, b = 256})'
+row novalue "a push to 'seen' takes one value, not 0" 'seen:push()'
+row twovalues "a push to 'both' takes one value, not 2" 'both:push(queue, 1)'
 row notnumber "a map value is a number here" 'seen:push(true)'
-row misaligned "a push stores a field whole, and 2 is not a multiple of its 4 bytes" 'odds:push(1, queue)'
+row scalartable "a map value is a number here" 'seen:push({a = queue})'
+row structnumber "the queue 'both' $STRUCT" 'both:push(queue)'
+row lacks "the map value lacks field 'b'" 'both:push({a = queue})'
+row nofield "a map value has no field 'c'" 'both:push({a = queue, b = 1, c = 1})'
+row bitfield "a map value has no field 'flag'" 'both:push({a = queue, b = 1, flag = 1})'
+row fieldboolean "a map key or value field is a number here" 'both:push({a = true, b = 1})'
+row copy "$COPIED" 'local one = {a = 1, b = 1} local two = one both:push(two)'
+row movedback "$COPIED" 'local one = {a = 1, b = 1} local two = one one.b = queue one = two both:push(one)'
+row conditional "the queue 'both' $STRUCT" \
+	'local one, busy = {a = 1, b = 1}, queue == 0 both:push(busy and one)'
+row misaligned "a push stores a field whole, and 2 is not a multiple of its 4 bytes" 'odds:push({a = 1, b = queue})'
 row pop "a queue has no method 'pop' in a compiled function, which only pushes to it" 'local first = seen:pop()'
 row uncalled "'seen' $PUSHES" 'local push = seen.push'
 row fieldwrite "'seen' $PUSHES" 'seen.x = 1'

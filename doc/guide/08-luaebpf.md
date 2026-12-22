@@ -297,6 +297,7 @@ where it names none; "refused" means
 | [`skb:priority(v)`](09-luaebpf-by-example.md#the-context) | `v`, stored as the packet's priority | `v` is outside 0 to `U32_MAX` | a known `v` is outside it |
 | [`m[k]`](09-luaebpf-by-example.md#maps) | the value, or nil | `k` does not fit the key's spec | a known `k` does not fit it; the value is used before `if v then` tests it |
 | [`m[k] = v`, `m[k] = nil`](09-luaebpf-by-example.md#maps) | the entry inserted or replaced, or deleted | the map refuses; `k` or `v` does not fit its spec | a known `k` or `v` does not fit it |
+| [`m[{len = 32, addr = addr}]`, `m` an `lpm_trie`](09-luaebpf-by-example.md#a-struct-key) | the value of the longest prefix the map holds that contains the address, no longer than `len`, or nil | a field does not fit its width and sign | as `m[k]` keyed by a `struct` is |
 | [`m[{saddr = saddr, dport = dport}]`, `m` keyed by a `struct`](09-luaebpf-by-example.md#a-struct-key) | the key `codec:pack` writes for the same fields, as `m[k]` takes it | a field does not fit its width and sign | a field is missing or the codec lacks it; a known field does not fit; the key is an integer |
 | [`local flow = {proto = proto}`, then `flow.dport = dport`](09-luaebpf-by-example.md#a-struct-key) | a key of a map keyed by a `struct`, its fields given by name | never | a field is given by index or a computed name, or is not a number; `flow` is used other than as a map's key or copied into another local |
 | [`v.field`, `v` a struct value](09-luaebpf-by-example.md#maps) | the field, or the bitfield taken out of its load | never | the field does not exist; a write |
@@ -380,15 +381,16 @@ unaligned access"; a TC read is not, since it copies its bytes before it reads t
 ## Maps
 
 The body declares a map with `bpf.map`: `map.hash(name, spec)`, `map.array(name, spec)`,
-`map.lru_hash(name, spec)`, `map.percpu_hash(name, spec)` or `map.percpu_array(name, spec)`. The
-spec is `{key = ..., value = ..., entries = ...}`: the key is a `string.pack` format of one integer,
-four bytes wide in an array, or, in a hash, an LRU hash or a per-CPU hash, a `struct` codec, the
-value one of those or a `struct` codec, each in the kernel's byte order but for a field the codec's
-layout marks `bigendian`, and `entries` the map's capacity. `lunatik run` creates the map and pins
-it at `/sys/fs/bpf/lunatik/<script>/<name>`, where a kernel script opens
-it with the constructor of the same name of the kernel's `bpf.map`, which takes the path and the
-two specs: `map.hash(path, "I4", "I8")`, or `map.hash(path, tuple, "I8")` for a map keyed by the
-codec `tuple`, which that script keys by a table of the codec's fields, as a compiled function does.
+`map.lru_hash(name, spec)`, `map.percpu_hash(name, spec)`, `map.percpu_array(name, spec)` or
+`map.lpm_trie(name, spec)`. The spec is `{key = ..., value = ..., entries = ...}`: the key is a
+`string.pack` format of one integer, four bytes wide in an array, or, in a hash, an LRU hash or a
+per-CPU hash, a `struct` codec, the only key an `lpm_trie` takes, the value one of those or a
+`struct` codec, each in the kernel's byte order but for a field the codec's layout marks
+`bigendian`, and `entries` the map's capacity. `lunatik run` creates the map and pins it at
+`/sys/fs/bpf/lunatik/<script>/<name>`, where a kernel script opens it with the constructor of the
+same name of the kernel's `bpf.map`, which takes the path and the two specs:
+`map.hash(path, "I4", "I8")`, or `map.hash(path, tuple, "I8")` for a map keyed by the codec `tuple`,
+which that script keys by a table of the codec's fields, as a compiled function does.
 A map takes any name but `luaebpf_errors`, which the compiler gives the map it counts the errors in
 ([When a program cannot be compiled or computed](#when-a-program-cannot-be-compiled-or-computed)).
 
@@ -400,8 +402,9 @@ In a compiled function a map reads as a table.
 * `m[k] = v` inserts or replaces the entry, and `m[k] = nil` deletes it; deleting a key the map
   does not hold is not an error.
 * A key or a value its spec cannot pack stops the program, and so does an update or a delete the
-  map refuses: an update of a full hash map, an index past an array's entries, a delete from an
-  array. One the compiler knows is refused: "the map key -1 does not fit 'I4'".
+  map refuses: an update of a full hash map or `lpm_trie`, a prefix longer than its address, an
+  index past an array's entries, a delete from an array. One the compiler knows is refused: "the map
+  key -1 does not fit 'I4'".
 * A map keyed by a `struct` codec takes as its key a table the function builds, giving each field
   of the codec's layout by name, in the constructor or by assignment, a number each. Its bytes are
   those `codec:pack` writes for the same values: each field at its offset, which need not be aligned
@@ -461,6 +464,66 @@ the layout on every path to its use, by name, it is used where its constructor b
 through a copy, and any other use is refused, each at its line with a message of
 [Messages](#messages). Each field it is given takes a word of the function's stack, and the key's
 bytes take its size below them while the map's helper reads them.
+
+A longest-prefix-match map, `lpm_trie`, holds a value per network, and a program looks an address up
+in it. Its key is a `struct` codec of the kernel's layout: four bytes that hold the prefix's length in
+bits, in the kernel's byte order, then the address, most significant byte first. This program,
+`blocklist.bpf.lua`, returns the verdict its map holds for the network an IPv4 packet comes from:
+
+```Lua
+local map     = require("bpf.map")
+local struct  = require("struct")
+local vmlinux = require("bpf.vmlinux")
+local xdp     = require("bpf.xdp")
+local action  = require("linux.xdp").action
+local eth     = require("linux.eth")
+
+local SADDR <const> = eth.HLEN + 12 -- the source address of an IPv4 header
+
+local ethhdr = struct(vmlinux.layout("ethhdr"))
+local address = struct{size = 4, fields = {
+	{name = "addr", offset = 0, size = 4, signed = false, bigendian = true},
+}}
+local prefix = struct{size = 8, fields = {
+	{name = "len", offset = 0, size = 4, signed = false},
+	{name = "addr", offset = 4, size = 4, signed = false, bigendian = true},
+}}
+
+local networks = map.lpm_trie("networks", {key = prefix, value = "I4", entries = 100000})
+
+return xdp.program(function(ctx)
+	local packet = ctx:packet()
+	if ethhdr:view(packet, 0).h_proto == eth.proto.IP then
+		local source = address:view(packet, SADDR)
+		return networks[{len = 32, addr = source.addr}] or action.PASS
+	end
+	return action.PASS
+end, {default = action.PASS})
+```
+
+A kernel script, with the same codec `prefix`, fills it, and changes it while the program runs:
+
+```Lua
+local networks <close> = map.lpm_trie("/sys/fs/bpf/lunatik/blocklist/networks", prefix, "I4")
+networks[{len = 16, addr = 0xc0000000}] = action.DROP -- 192.0.0.0/16
+networks[{len = 24, addr = 0xc0000200}] = action.PASS -- 192.0.2.0/24, let through
+networks[{len = 24, addr = 0xc0000200}] = nil         -- and removed
+```
+
+* `m[k]` is the value of the longest prefix that contains the key's address: with both networks above,
+  `PASS` for 192.0.2.1 and `DROP` for 192.0.3.1, and nil for 198.51.100.1, which neither contains.
+  The key's own length bounds the answer, so a program gives the whole address, 32 bits for IPv4 and
+  128 for IPv6.
+* `m[k] = v` adds or replaces the prefix `k` itself, and `m[k] = nil` deletes it and no other.
+* `entries` counts prefixes. The kernel takes memory for each as it is added, so an update stops the
+  program too where it has none to give. A lookup visits at most 33 entries for IPv4 and 129 for IPv6,
+  one per length, however many the map holds.
+* An IPv6 key is 20 bytes, its address in two fields of eight, `hi` at offset 4 and `lo` at offset 12,
+  each `signed` and `bigendian`, and a program reads both from the packet through a view of a codec
+  that lays them out at 0 and 8: `networks[{len = 128, hi = source.hi, lo = source.lo}]`.
+* A key of one integer is refused, since the kernel's byte order would decide which half of it is the
+  length: "a longest-prefix-match map is keyed by a struct codec, not an integer". So is a codec outside
+  the 5 to 260 bytes the kernel takes.
 
 A per-CPU map, `percpu_hash` or `percpu_array`, holds a value for each CPU under one key, and a
 compiled function reaches the value of the CPU it runs on alone:
@@ -735,6 +798,8 @@ Each refusal reads `lunatik: <file>:<line>: <message>`.
 | a table constructor cannot run in the kernel; build it in the file body | `{1, 2}` in the function | the table in the body |
 | a map key spec packs one value or is a struct codec | `map.hash("flows", {key = "I4I4", ...})` | a `struct` codec |
 | an array map is keyed by an integer, not a struct codec | `map.array("hits", {key = tuple, ...})` | `map.hash` |
+| a longest-prefix-match map is keyed by a struct codec, not an integer | `map.lpm_trie("networks", {key = "I8", ...})` | a `struct` codec, the length then the address |
+| a longest-prefix-match map is keyed by 5 to 260 bytes, not 4 | a codec of the length alone | the address after the length |
 | a map key has no field 'sprot' | `flows[{sprot = sport, ...}]` | the names of the codec's layout |
 | the map key lacks field 'dport' | `flows[flow]`, `flow.dport` given on one path only | the field on every path |
 | the map key field 'proto' 300 does not fit 'I1' | `{proto = 300, ...}` | a value the field's width and sign hold |

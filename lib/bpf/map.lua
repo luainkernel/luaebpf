@@ -19,13 +19,20 @@ local insn     = require("luaebpf.insn")
 local maps     = require("luaebpf.maps")
 local emit     = require("luaebpf.emit")
 local proto    = require("luaebpf.proto")
-local map_type = proto.script("linux.bpf").map_type
+local bpf      = proto.script("linux.bpf")
+local map_type = bpf.map_type
 
--- the map types a program file may declare, under the name of the constructor that declares them
-local kinds = {hash = map_type.HASH, array = map_type.ARRAY, lru_hash = map_type.LRU_HASH,
-	percpu_hash = map_type.PERCPU_HASH, percpu_array = map_type.PERCPU_ARRAY}
--- the kinds whose maps array_map_alloc_check creates, keyed by INDEX bytes alone
-local indexed = {array = true, percpu_array = true}
+-- the maps a program file may declare, under the name of the constructor that declares them: the type,
+-- `indexed` where array_map_alloc_check creates it, keyed by INDEX bytes alone, and, where trie_alloc
+-- does, the flag it asks for and the bytes of the shortest and the longest key it takes
+local kinds = {
+	hash         = {type = map_type.HASH},
+	array        = {type = map_type.ARRAY, indexed = true},
+	lru_hash     = {type = map_type.LRU_HASH},
+	percpu_hash  = {type = map_type.PERCPU_HASH},
+	percpu_array = {type = map_type.PERCPU_ARRAY, indexed = true},
+	lpm_trie     = {type = map_type.LPM_TRIE, flags = bpf.flag.NO_PREALLOC, shortest = 5, longest = 260},
+}
 
 local MAXENTRIES <const> = 0xffffffff -- max_entries is a __u32
 local INDEX      <const> = 4          -- array_map_alloc_check refuses any other key_size
@@ -128,14 +135,29 @@ local function readable(spec, key, value)
 end
 
 local function sized(kind, key, entries)
-	if indexed[kind] and key.fields ~= nil then
+	local indexed = kinds[kind].indexed
+	if indexed and key.fields ~= nil then
 		error("an array map is keyed by an integer, not a struct codec", CHECK)
 	end
-	if indexed[kind] and key.size ~= INDEX then
+	if indexed and key.size ~= INDEX then
 		error(("an array map is keyed by %d bytes, not %d"):format(INDEX, key.size), CHECK)
 	end
 	if entries < 1 or entries > MAXENTRIES then
 		error(("a map holds between 1 and %d entries, not %d"):format(MAXENTRIES, entries), CHECK)
+	end
+end
+
+-- an integer is no prefix: the kernel's byte order would decide which half of it is the length
+local function prefixed(kind, key)
+	local shortest, longest = kinds[kind].shortest, kinds[kind].longest
+	if shortest == nil then
+		return
+	end
+	if key.fields == nil then
+		error("a longest-prefix-match map is keyed by a struct codec, not an integer", CHECK)
+	end
+	if key.size < shortest or key.size > longest then
+		error(("a longest-prefix-match map is keyed by %d to %d bytes, not %d"):format(shortest, longest, key.size), CHECK)
 	end
 end
 
@@ -144,8 +166,9 @@ local function declare(kind, name, spec)
 	local key, value = codecs(spec)
 	readable(spec, key, value)
 	sized(kind, key, spec.entries)
-	local declared = maps.declare{name = name, type = kinds[kind], entries = spec.entries,
-		key = key, value = value}
+	prefixed(kind, key)
+	local declared = maps.declare{name = name, type = kinds[kind].type, flags = kinds[kind].flags,
+		entries = spec.entries, key = key, value = value}
 	if declared == nil then
 		error(("'%s' is declared twice"):format(name), CALLER)
 	end
@@ -176,13 +199,20 @@ end
 -- it, which is what the verifier requires of the pointer underneath; any other use is refused,
 -- "'<name>' may be nil here; test it first". A lookup in an array within its entries always finds
 -- a value, 0 where nothing was written. A key or a value its spec cannot pack, and an update or a
--- delete the map refuses, a full hash map, an index past an array, a delete from an array, stop
--- the program, which returns its error verdict, `XDP_ABORTED` or `TC_ACT_SHOT` where it names none.
+-- delete the map refuses, a full hash map or `lpm_trie`, a prefix longer than its address, an index past
+-- an array, a delete from an array, stop the program, which returns its error verdict, `XDP_ABORTED` or
+-- `TC_ACT_SHOT` where it names none.
 -- A `struct` value spec gives a read-only
 -- value read by field name, `v.ttl`, as the kernel module decodes such a value into a table keyed by
 -- the layout's names, and a bitfield, `v.ihl`, as the codec's view reads it; an index into it is
 -- refused, and so is a field wider than a byte on a kernel without efficient unaligned access, as a
 -- packet read is.
+--
+-- An `lpm_trie` is keyed by a prefix, a `struct` codec whose first four bytes hold its length in bits, in
+-- the kernel's byte order, and the rest the address, most significant byte first. `m[k]` gives the value
+-- of the longest prefix the map holds that contains the key's address, within the key's own length, so a
+-- program looks up a whole address, `m[{len = 32, addr = addr}]` for IPv4 and 128 bits for IPv6;
+-- `m[k] = v` and `m[k] = nil` write and delete the prefix `k` itself.
 --
 -- A per-CPU map, `percpu_hash` or `percpu_array`, holds a value for each CPU under one key. In a
 -- compiled function `m[k]` gives the running CPU's own value and `m[k] = v` writes it alone; a key a
@@ -246,6 +276,23 @@ end
 -- @tparam table spec `{key, value, entries}`, as `hash` takes, the key a format four bytes wide
 -- @treturn table the declared map
 -- @raise as `array` raises
+
+---
+-- Declares a longest-prefix-match map in a program file, which answers for an address the value of the
+-- longest prefix that contains it.
+-- @function bpf.map.lpm_trie
+-- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam table spec `{key, value, entries}`, as `hash` takes, the key a `struct` codec of 5 to 260 bytes,
+--   the prefix's length in its first four and the address after them, and `entries` the prefixes it holds
+-- @treturn table the declared map
+-- @raise as `hash` raises, plus `a longest-prefix-match map is keyed by a struct codec, not an integer`
+--   and `a longest-prefix-match map is keyed by 5 to 260 bytes, not <n>`
+-- @usage
+-- local prefix = struct{size = 8, fields = {
+-- 	{name = "len", offset = 0, size = 4, signed = false},
+-- 	{name = "addr", offset = 4, size = 4, signed = false, bigendian = true},
+-- }}
+-- local networks = map.lpm_trie("networks", {key = prefix, value = "I4", entries = 100000})
 
 return map
 

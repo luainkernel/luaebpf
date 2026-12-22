@@ -922,6 +922,13 @@ bytes of `2001:db8::` read in the kernel's order, which a kernel script writes a
 | IPv6 from `2001:db9::1` | `20 01 0d b9 00 00 00 00` | 35 jumps: nil | 2, `XDP_PASS` |
 | 14 bytes, an Ethernet header alone | none | the read jumps to 52, which logs "structkey.bpf.lua:16: out of bounds" | 0, `XDP_ABORTED` |
 
+Declared with `map.lpm_trie` in place of `map.hash`, `blocked` compiles to the same instructions, and
+the kernel's map answers otherwise: `bpf_map_lookup_elem` gives the value of the longest prefix that
+contains the key's address. Holding 1 under `{len = 32, net = net}` alone, it finds that value for
+the first frame and for no other, though no key it holds is the one the program packs. What the object
+says of the map differs: its type, and `BPF_F_NO_PREALLOC` in its `map_flags`, 0 for every other map,
+since the kernel creates no such map without it.
+
 ## Loops
 
 ```Lua

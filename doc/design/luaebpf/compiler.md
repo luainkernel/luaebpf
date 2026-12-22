@@ -68,8 +68,8 @@ may be, the range `luakfunc_action` holds a kernel callback to, its context: the
 the program reads, `xdp_md` or `__sk_buff`, the field each of its methods reads, the methods that
 write, and the method that opens the packet, and the kfunc its type's module registers,
 `bpf_luaxdp_run` or `bpf_luatc_run`, which a call into the kernel Lua runtime lowers to.
-`bpf.map.hash`, `bpf.map.array`, `bpf.map.lru_hash`, `bpf.map.percpu_hash` and
-`bpf.map.percpu_array` check a map's spec and leave the map in
+`bpf.map.hash`, `bpf.map.array`, `bpf.map.lru_hash`, `bpf.map.percpu_hash`,
+`bpf.map.percpu_array` and `bpf.map.lpm_trie` check a map's spec and leave the map in
 `maps.lua`, and a table a compiled function reaches is a map exactly when `maps.lua` holds it.
 `lunatik.runtime`, of the compile-time twin of the kernel's `lunatik`, takes the script a runtime
 runs and returns a proxy of the metatable `emit/runtime.lua` keeps, and a method a compiled function

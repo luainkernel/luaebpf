@@ -130,7 +130,8 @@ end
 -- their length, so zeros of the right size are enough.
 local function attributes(map)
 	return {{name = "type", value = map.type}, {name = "max_entries", value = map.entries},
-		{name = "key_size", value = map.key.size}, {name = "value_size", value = map.value.size}}
+		{name = "key_size", value = map.key.size}, {name = "value_size", value = map.value.size},
+		{name = "map_flags", value = map.flags or 0}}
 end
 
 local function maplayout(object, types, declared)

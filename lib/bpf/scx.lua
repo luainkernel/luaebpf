@@ -17,9 +17,10 @@
 -- kernel's own byte offsets and whole size.
 --
 -- This first slice takes `name`, the scheduler's name, and `init`, a callback of no arguments that
--- returns `0` to let the scheduler load; where Lua would raise, `init` stops and returns `-1`, and
--- sched_ext disables the scheduler. The scheduler loads on a kernel built with
--- `CONFIG_SCHED_CLASS_EXT` (6.12 and later).
+-- returns `0`, or no value, to let the scheduler load; where Lua would raise, and where it computes a
+-- value no `s32` holds, `init` stops and returns `-1`, and sched_ext disables the scheduler. A boolean
+-- is refused, "the verdict may be a boolean here; return an action". The scheduler loads on a kernel
+-- built with `CONFIG_SCHED_CLASS_EXT` (6.12 and later).
 -- @module bpf.scx
 -- @usage
 -- local scx = require("bpf.scx")
@@ -30,8 +31,10 @@
 -- }
 
 local programs  = require("luaebpf.programs")
+local proto     = require("luaebpf.proto")
 local structops = require("luaebpf.structops")
 local vmlinux   = require("bpf.vmlinux")
+local intmax    = proto.script("linux.limits").int.MAX
 
 -- the ops struct the kernel registers; its members' offsets and whole size shift between releases,
 -- so the compiler reads them from the target kernel's BTF rather than carrying one release's numbers
@@ -39,9 +42,14 @@ local STRUCT <const> = "sched_ext_ops"
 -- what a callback returns where Lua would raise, as luascx returns for a kernel callback that raised;
 -- sched_ext disables a scheduler whose init returns it (scx_ops_enable)
 local STOP <const> = -1
+-- what init returns where its function returns no value, which lets the scheduler load
+local PROCEED <const> = 0
 -- the name is the object's symbol, which BTF holds to a C identifier, and the bytes sched_ext copies
 -- through bpf_obj_name_cpy, which refuses any byte but a letter, a digit, '_' and '.'
 local IDENTIFIER <const> = "^[%a_][%w_]*$"
+
+-- a wider integer would reach the kernel cut to its low 32 bits, 1 << 32 as the 0 that loads
+local actions = programs.actions({-intmax - 1, intmax}, "an s32")
 
 local scx = {}
 
@@ -68,7 +76,7 @@ function scx.scheduler(opts)
 	local init = assert(ops.members.init, "the kernel's sched_ext_ops has no init member")
 	local field = assert(ops.members.name, "the kernel's sched_ext_ops has no name member")
 	local program = programs.declare("scx.scheduler", opts.init, {section = "struct_ops/init",
-		error = STOP})
+		default = PROCEED, error = STOP, actions = actions})
 	local name = opts.name:sub(1, field.size - 1)
 	structops.declare{name = name, struct = STRUCT, size = ops.size, members = {
 		{name = "init", offset = init.offset, program = program},

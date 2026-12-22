@@ -534,6 +534,14 @@ suite's own; each tears down before it reads its verdict.
   whose license is not that of the programs before it, one naming none
   counting as `Dual MIT/GPL`, and a license that is not a string are refused
   at the line of its function.
+- **device**: `lunatik run` of an XDP program that calls no kernel script, on
+  a device whose name holds a dot, attaches the program and pins its link as
+  `<program>-<device>-link` with the dot spelled `%`, since bpffs refuses a dot.
+  `linkinfo` of `luaebpf.loader`, driven from `device.host.lua`, finds the
+  program through that pin and `link` attaches it to the other end of the veth
+  pair too, whose name holds no dot; `detach` through the pin takes it off the
+  first device, whose pin is then removed, while the second keeps its program
+  and its pin; and `lunatik stop` then leaves no pin and no program on either.
 
 The runtime cases load program files whose programs call the kernel Lua
 runtime with bpftool, run them with `bpftool prog run` and start the runtime

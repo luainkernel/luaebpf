@@ -18,5 +18,20 @@ function shell.quote(word)
 	return "'" .. word:gsub("'", "'\\''") .. "'"
 end
 
+---
+-- Runs a command line and reads what it prints, on stderr too.
+-- @function luaebpf.shell.read
+-- @tparam string command
+-- @treturn string|nil what it printed, without its last newline, or nil where it failed
+-- @treturn string what it printed, where it failed
+function shell.read(command)
+	local pipe = io.popen(command .. " 2>&1", "r")
+	local output = pipe:read("a"):gsub("\n$", "")
+	if not pipe:close() then
+		return nil, output
+	end
+	return output
+end
+
 return shell
 

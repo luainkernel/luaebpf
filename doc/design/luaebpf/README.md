@@ -28,11 +28,12 @@ Read it once before the first patch. If you use an AI assistant, point it at tha
 
 Three things decide whether this work goes well:
 
-1. **The loader is the `lunatik` CLI, over `bpf(2)`, on the machine that runs the program.** A
+1. **The loader is a command, `luaebpf run` or `lunatik run`, over `bpf(2)`, on the machine that runs
+   the program.** A
    kernel module can load a program through `kern_sys_bpf`, but that path returns no verifier log
    (the log buffer is a user pointer, and a kernel buffer fails the load), cannot resolve the
    tree's own kfuncs (no module BTF fd), cannot open a pinned map by path, and imports a symbol its
-   maintainers namespaced against exactly this use. The CLI has all four. `kernel-notes.md`
+   maintainers namespaced against exactly this use. A command has all four. `kernel-notes.md`
    traces each one to a line.
 2. **The compiler reads the kernel's own bytecode.** `lunatic` (#743) compiles the program file
    with the `lua/` submodule built with `-D_KERNEL` on the host: integer-only arithmetic, `/` as

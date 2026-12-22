@@ -137,7 +137,7 @@ the program files uncompiled there.
 ### The loader
 
 `loader.c` is `luaebpf.loader`, a C module of the CLI's Lua over libbpf, 1.0 or later, and the half
-of `lunatik run` that takes the object to the kernel. It opens the object with a buffer for the
+of `luaebpf run` and of `lunatik run` that takes the object to the kernel. It opens the object with a buffer for the
 verifier's log, gives each map a pin path under the script's root, the map of
 `.data.luaebpf_errors` `luaebpf_errors-lines`, whose hyphen keeps it from the names a program file
 gives a map, loads the object, which creates and pins the maps, attaches every program to the
@@ -157,8 +157,15 @@ for a per-CPU map. `luaebpf.errors`, in `errors.lua`, reads a root's
 its line and its reason, and its count summed over the entries of the possible CPUs: the
 report reads the lines the kernel holds for the running program, not the object on disk, which a
 `make install` or a `luaebpf -o` may have written again since the run. What
-`run`, `stop` and `unload` do with these is in
+`lunatik run`, `stop` and `unload` do with these is in
 [Compiled programs](https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#compiled-programs).
+
+`runner.lua` is `luaebpf.run` and `luaebpf.stop` over the loader, the order of the steps and their undo
+with no path of Lunatik's. A run opens the object, claims its root, loads and attaches, and a step that
+fails or raises takes down what the ones before it left. Taking down detaches every link before any pin
+is removed: a link whose last pin goes detaches from a work item, after the command has returned. The
+root is any path, so a run claims only a directory with no pin in it, which it makes without its
+parents, and a stop opens every file as a pin before it removes one.
 
 ### Building and installing
 
@@ -169,8 +176,8 @@ beside the modules. `standalone.lua` is the one module that names the copies: it
 `package.path`, so an installed Lunatik's `lunatik.class` and `lunatik.config` come first, and hands
 `proto.lua` the command that runs `lunatic`, the copy before the one on the `PATH`, since the bytecode
 tables are printed from the `lua/` it was built from, and the kernel scripts it reads after
-`/lib/modules/lua`. The command, `bin/luaebpf`, goes to `/usr/local/bin`: it calls `luaebpf.compile`
-and `luaebpf.errors`, and requires nothing of Lunatik.
+`/lib/modules/lua`. The command, `bin/luaebpf`, goes to `/usr/local/bin`: it calls `luaebpf.compile`,
+`luaebpf.errors`, `luaebpf.run` and `luaebpf.stop`, and requires nothing of Lunatik.
 
 Lunatik's `make` builds `bin/lunatic` and, in `luaebpf/`, where it mounts this repository, the two
 bytecode tables and `loader.so`; this repository's `make` builds the tables, the loader and the copies.

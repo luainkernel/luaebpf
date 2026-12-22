@@ -607,11 +607,25 @@ publishes no BTF for the module whose kfunc its programs call.
   `--scripts` that lacks what the body requires and an `-o` that cannot be
   written exit 1 with their message and leave no object, and each wrong command
   line exits 2 with its message and the usage. Over the programs
-  `luaebpf.loader` attached to a device, `luaebpf --errors <root>` prints
+  `luaebpf run` attached to a device, `luaebpf --errors <root>` prints
   nothing before a stop, then the count and the line of the place that stopped,
   1 and then 2, exits 1 saying it could not open the pins for a user who cannot
   read them, prints nothing for a program that stops nowhere, and exits 1 for
   that root once its pins are gone and for a directory that pins nothing.
+  `luaebpf run` pins the maps and the link of the object the command compiled
+  under its root and attaches it, and `luaebpf stop` has it off the device when
+  it returns, though another pin holds the link, and leaves no root. An object
+  of an XDP program and a TC one at each hook has all three attached and taken
+  off, where `luaebpf.loader`'s libbpf has tcx, and the stop of a root leaves the
+  run whose root is under it. A run
+  leaves no root and nothing on the device where the object is missing or
+  rejected by the verifier, where the device is missing or takes the first
+  program of the object and refuses the second, where the root's parent is
+  missing, and where `luaebpf.run` is given no device, which raises past the
+  load. A run over a root that holds pins exits 1 and leaves what runs there,
+  and one over an empty directory takes it. A stop exits 1 for a directory of
+  ordinary files, which it keeps, for an empty and a missing one, and for a
+  user other than root, and goes on to the roots after one it refuses.
 
 One case reads the others rather than the compiler:
 

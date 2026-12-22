@@ -28,8 +28,9 @@ sudo bash /usr/local/share/luaebpf/tests/pass.sh
 ```
 
 `run.sh` exits 1 naming Lunatik's `make tests_install` where its `lib.sh` is
-missing. The cases of `lunatik run --dev`, `lunatik stop` and `lunatik unload`
-are Lunatik's, in its `tests/luaebpf`.
+missing, and a case run alone exits 1 at the line that sources it, where bash
+names the file it could not read. The cases of `lunatik run --dev`,
+`lunatik stop` and `lunatik unload` are Lunatik's, in its `tests/luaebpf`.
 
 ## Cases
 
@@ -521,4 +522,12 @@ publishes no BTF for the module whose kfunc its programs call.
   into the runtime, with its file, its line and the runtime's name, in the
   order it met them, over two programs of one file, and nothing for a program
   file with no call.
+
+One case reads the others rather than the compiler:
+
+- **alone**: each `.sh` beside it but `run.sh` and `common.sh`, itself
+  included, runs its lines through its first `source` in a scratch directory,
+  where Lunatik's `lib.sh` is named as a file the directory does not hold, with
+  a line after them that exits 0: each exits 1, and a case that sources nothing
+  fails without running.
 

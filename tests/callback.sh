@@ -34,7 +34,7 @@
 
 DIR="$(dirname "$(readlink -f "$0")")"
 
-source /usr/local/share/lunatik/tests/lib.sh
+source /usr/local/share/lunatik/tests/lib.sh || exit 1
 source "$DIR/common.sh"
 
 LUAEBPF_RUNS="words"

@@ -3,11 +3,11 @@
 # SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
-# Tests run.sh where the KTAP helpers every case sources, Lunatik's tests/lib.sh, are missing. A
-# copy of run.sh runs alone in a scratch directory, in a mount namespace of its own whose tmpfs over
-# Lunatik's tests directory hides lib.sh there and leaves the host's in place:
+# Tests run.sh where the KTAP helpers every case sources, the lib.sh make tests_install puts beside
+# them, are missing. A copy of run.sh runs alone in a scratch directory, in a mount namespace of its
+# own whose tmpfs over the installed suite hides lib.sh there and leaves the host's in place:
 #   - it exits 1
-#   - its message names Lunatik's make tests_install
+#   - its message names make tests_install
 #   - it runs no case: no "# --- <case>.sh ---" line is printed
 # The copy has no case beside it: a run.sh whose guard is gone would start every case beside it, this
 # one included.
@@ -15,7 +15,7 @@
 # Usage: sudo bash tests/helpers.sh
 
 DIR="$(dirname "$(readlink -f "$0")")"
-LIB=/usr/local/share/lunatik/tests/lib.sh
+LIB=/usr/local/share/luaebpf/tests/lib.sh
 
 source "$LIB" || exit 1
 
@@ -31,7 +31,7 @@ cleanup
 
 # held <what> <condition...>: the case of what run.sh does, which passes where the condition holds
 held() {
-	local title="luaebpf: run.sh $1 where Lunatik's lib.sh is missing"
+	local title="luaebpf: run.sh $1 where lib.sh is missing"
 	shift
 	if "$@"; then
 		ktap_pass "$title"
@@ -55,7 +55,7 @@ output=$(unshare -m sh -c 'mount -t tmpfs none "$1" && exec bash "$2"' sh "${LIB
 status=$?
 
 held "exits 1" [ $status -eq 1 ]
-held "names Lunatik's make tests_install" grep -qF "run Lunatik's make tests_install" <<< "$output"
+held "names make tests_install" grep -qF "run make tests_install" <<< "$output"
 held "runs no case" [ "$(grep -c '^# --- ' <<< "$output")" -eq 0 ]
 
 check_dmesg

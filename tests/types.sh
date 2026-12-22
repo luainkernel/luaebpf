@@ -14,7 +14,7 @@
 
 DIR="$(dirname "$(readlink -f "$0")")"
 
-source /usr/local/share/lunatik/tests/lib.sh || exit 1
+source /usr/local/share/luaebpf/tests/lib.sh || exit 1
 
 CASES=2
 

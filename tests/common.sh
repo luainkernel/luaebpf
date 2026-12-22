@@ -9,7 +9,7 @@
 # pin root, the differential run against the oracle a program file's own body wrote while it
 # compiled, the line a stop writes into the trace ring and the count it adds at its place, and, for
 # the loader cases, the device they attach to and what a refused `lunatik run` may not leave behind.
-# Source this file, and the tests/lib.sh Lunatik installs, from each case.
+# Source this file, and the lib.sh installed beside it, from each case.
 
 # the program files install beside the cases, out of the tree the kernel's require reads
 LUAEBPF_SRC=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")

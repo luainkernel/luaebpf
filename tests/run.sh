@@ -10,9 +10,9 @@
 DIR="$(dirname "$(readlink -f "$0")")"
 FAILED=0
 
-# the KTAP helpers every case sources, which Lunatik installs
-LIB=/usr/local/share/lunatik/tests/lib.sh
-[ -r "$LIB" ] || { echo "luaebpf: $LIB is missing; run Lunatik's make tests_install" >&2; exit 1; }
+# the KTAP helpers every case sources, which tests_install takes from the Lunatik checkout
+LIB=/usr/local/share/luaebpf/tests/lib.sh
+[ -r "$LIB" ] || { echo "luaebpf: $LIB is missing; run make tests_install" >&2; exit 1; }
 
 SEP=""
 CASES="helpers host scripts standalone object types order pass lineinfo arith divzero verdict branch forconst forvar call"

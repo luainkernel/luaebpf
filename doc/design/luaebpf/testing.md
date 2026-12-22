@@ -5,11 +5,11 @@ it prints to `dmesg` or on what userspace observes. A compiler is tested differe
 emits, by what the verifier accepts, and by whether the compiled program computes what the
 interpreted one does. Lunatik's `tests/xdp/` and `tests/tc/` are the closest existing suites (they
 build, load and attach a program and drive a ping through it); its `tests/bpf/` creates and reads
-pinned maps from the shell. Read both, plus its `tests/lib.sh`, which every case here sources,
-before writing anything new.
+pinned maps from the shell. Read both, plus its `tests/lib.sh`, which `make tests_install`
+puts beside the cases here, and every one of them sources, before writing anything new.
 
-The suite is `tests/`. Once a Lunatik checkout has run `sudo make install tests_install`, this
-tree runs `make && sudo make install tests_install`, then
+The suite is `tests/`. Once a Lunatik checkout has run `sudo make install`, this tree runs
+`make LUNATIK=<that checkout>` and `sudo make install tests_install LUNATIK=<that checkout>`, then
 `bash harness/tools/lunatik-host sudo bash /usr/local/share/luaebpf/tests/run.sh`. The cases of
 `lunatik run --dev`, `lunatik stop` and `lunatik unload` are Lunatik's, in its `tests/luaebpf/`, and
 run with `sudo lunatik test luaebpf`.

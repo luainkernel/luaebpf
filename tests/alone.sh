@@ -3,10 +3,10 @@
 # SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
-# Tests each case of the suite run alone where the KTAP helpers it sources, Lunatik's tests/lib.sh,
-# are missing. Every .sh beside this one but run.sh and common.sh, this one included, is a case: its
-# lines through its first source, with lib.sh's path named as a file of a scratch directory, which
-# holds none, run there with a line after them that exits 0:
+# Tests each case of the suite run alone where the KTAP helpers it sources, the lib.sh make
+# tests_install puts beside it, are missing. Every .sh beside this one but run.sh, common.sh and
+# lib.sh, this one included, is a case: its lines through its first source, with lib.sh's path named
+# as a file of a scratch directory, which holds none, run there with a line after them that exits 0:
 #   - it exits 1, at that source
 # Only those lines run, so a case that goes on past the source runs none of its body here. A case
 # that sources nothing fails, and is not run.
@@ -14,7 +14,7 @@
 # Usage: sudo bash tests/alone.sh
 
 DIR="$(dirname "$(readlink -f "$0")")"
-LIB=/usr/local/share/lunatik/tests/lib.sh
+LIB=/usr/local/share/luaebpf/tests/lib.sh
 
 source "$LIB" || exit 1
 
@@ -30,7 +30,7 @@ cleanup
 cases=()
 for path in "$DIR"/*.sh; do
 	case "${path##*/}" in
-	run.sh|common.sh) ;;
+	run.sh|common.sh|lib.sh) ;;
 	*) cases+=("$path") ;;
 	esac
 done

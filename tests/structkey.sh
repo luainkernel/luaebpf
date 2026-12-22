@@ -82,12 +82,6 @@ writes() {
 	done < "$ROWS"
 }
 
-# check <title> <output>: the case passes where the check printed nothing
-check() {
-	[ -z "$2" ] || { comment "$2"; ktap_fail "luaebpf: $1"; return; }
-	ktap_pass "luaebpf: $1"
-}
-
 # a field past its width stops the program before the update, which leaves the map empty
 stops() {
 	local name
@@ -110,16 +104,16 @@ while IFS=$'\t' read -r kind name key value; do
 		|| fail "luaebpf: the shell could not seed $name"
 done < "$ROWS"
 
-check "an IPv4 five-tuple key finds the entry bpf.map packed, and misses a tuple differing in one field" \
+luaebpf_check "an IPv4 five-tuple key finds the entry bpf.map packed, and misses a tuple differing in one field" \
 	"$(lookups ipv4)"
-check "an IPv6 five-tuple key finds the entry bpf.map packed, and misses a tuple differing in one field" \
+luaebpf_check "an IPv6 five-tuple key finds the entry bpf.map packed, and misses a tuple differing in one field" \
 	"$(lookups ipv6)"
-check "a prefix key with fields not aligned to their width finds its entry and misses another" \
+luaebpf_check "a prefix key with fields not aligned to their width finds its entry and misses another" \
 	"$(lookups prefix)"
-check "an update under a struct key is what the shell reads under the bytes bpf.map packs" "$(writes update)"
-check "a delete under a struct key removes the entry the shell reads under the bytes bpf.map packs" \
+luaebpf_check "an update under a struct key is what the shell reads under the bytes bpf.map packs" "$(writes update)"
+luaebpf_check "a delete under a struct key removes the entry the shell reads under the bytes bpf.map packs" \
 	"$(writes delete)"
-check "a key field past its width and sign stops the program before the update" "$(stops)"
+luaebpf_check "a key field past its width and sign stops the program before the update" "$(stops)"
 luaebpf_logcase "a key field past its width and sign logs string.pack's error at its line" \
 	luaebpf_logs wide "$(luaebpf_logline structkey "u = packet:getbyte(PROTO4) + BYTESPAN" "$UNSIGNED")" tcp4
 luaebpf_logcase "a signed key field past its width logs string.pack's error at its line" \
@@ -194,25 +188,11 @@ row stored 12 "a map value is a number here" $'\tlocal key = {a = 1}\n\tplain[1]
 row stack 11 "the function needs 520 bytes of stack, over the 512 eBPF allows" $'\tbig[{f = 1}] = nil\n\treturn 0' \
 	"local big = map.hash(\"big\", {key = $BIG, value = \"I4\", entries = 8})"
 
-# a declaration the object cannot carry, at the line of the constructor
-declared() {
-	local name="$1" message="$2" declaration="$3"
-	{
-		echo 'local map = require("bpf.map")'
-		echo 'local struct = require("struct")'
-		echo 'local xdp = require("bpf.xdp")'
-		echo 'local action = require("linux.xdp").action'
-		echo "$declaration"
-		echo 'return xdp.program(function(_) return 0 end, {default = action.PASS})'
-	} > "$LUAEBPF_WORK/$name.bpf.lua"
-	luaebpf_refused "$name" "$name.bpf.lua:5: $message"
-}
-
-declared arraykey "an array map is keyed by an integer, not a struct codec" \
+luaebpf_declared arraykey "an array map is keyed by an integer, not a struct codec" \
 	"local hits = map.array(\"hits\", {key = $WORD, value = \"I4\", entries = 4})"
-declared narrowkey "a map reads 1, 2, 4 or 8 bytes at a time, not 3" \
+luaebpf_declared narrowkey "a map reads 1, 2, 4 or 8 bytes at a time, not 3" \
 	"local odd = map.hash(\"odd\", {key = $ODD, value = \"I4\", entries = 4})"
-declared tablekey "a map key spec packs one value or is a struct codec" \
+luaebpf_declared tablekey "a map key spec packs one value or is a struct codec" \
 	'local bare = map.hash("bare", {key = {}, value = "I4", entries = 4})'
 
 check_dmesg

@@ -195,24 +195,40 @@ luaebpf_logs() {
 	luaebpf_counted "$before" "$(luaebpf_counts)" "$line" 1
 }
 
+# luaebpf_check <title> <output>: the case passes where the check that printed <output> printed nothing
+luaebpf_check() {
+	[ -z "$2" ] || { comment "$2"; ktap_fail "luaebpf: $1"; return; }
+	ktap_pass "luaebpf: $1"
+}
+
 # luaebpf_logcase <title> <check>...: the case passes where each check, a luaebpf_logs, prints
 # nothing, fails with what they printed, and skips where the case cannot read the trace ring
 luaebpf_logcase() {
-	local title="$1" reason output
+	local title="$1" reason
 	shift
 	reason=$(luaebpf_tracing)
 	[ -z "$reason" ] || { ktap_skip "luaebpf: $title ($reason)"; return; }
-	output=$("$@")
-	[ -z "$output" ] || { comment "$output"; ktap_fail "luaebpf: $title"; return; }
-	ktap_pass "luaebpf: $title"
+	luaebpf_check "$title" "$("$@")"
 }
 
-# what a pinned map holds under a key, as bpftool prints it, on one line, or "absent": bpftool prints
-# a long entry over several lines, its value after "value:" on that line or on the lines below it
+# the value bpftool prints of an entry, on one line: it prints a long one after "value:" on that line or
+# on the lines below it
+luaebpf_value() {
+	sed -n '/value:/,$p' | sed 's/.*value://' | tr -s ' \n' ' ' | sed 's/^ *//; s/ *$//'
+}
+
+# what a pinned map holds under a key, as bpftool prints it, on one line, or "absent"
 luaebpf_lookup() {
 	local out
 	out=$(bpftool map lookup pinned "$LUAEBPF_MAPS/$1" key $2 2>&1) || { echo absent; return; }
-	echo "$out" | sed -n '/value:/,$p' | sed 's/.*value://' | tr -s ' \n' ' ' | sed 's/^ *//; s/ *$//'
+	luaebpf_value <<< "$out"
+}
+
+# the oldest record of a pinned queue, taken out of it, as luaebpf_lookup prints a value, or "absent"
+luaebpf_popped() {
+	local out
+	out=$(bpftool map pop pinned "$LUAEBPF_MAPS/$1" 2>&1) || { echo absent; return; }
+	luaebpf_value <<< "$out"
 }
 
 # what the program <name> kept in the map corpus.lua declares, under the key the program file's
@@ -297,6 +313,21 @@ luaebpf_refused() {
 	else
 		ktap_pass "luaebpf: $1 is refused with its message"
 	fi
+}
+
+# luaebpf_declared <name> <message> <declaration>: a program file whose body makes <declaration>, its
+# fifth line, one the object cannot carry, is refused at that line with <message>
+luaebpf_declared() {
+	local name="$1" message="$2" declaration="$3"
+	{
+		echo 'local map = require("bpf.map")'
+		echo 'local struct = require("struct")'
+		echo 'local xdp = require("bpf.xdp")'
+		echo 'local action = require("linux.xdp").action'
+		echo "$declaration"
+		echo 'return xdp.program(function(_) return 0 end, {default = action.PASS})'
+	} > "$LUAEBPF_WORK/$name.bpf.lua"
+	luaebpf_refused "$name" "$name.bpf.lua:5: $message"
 }
 
 # luaebpf_ordered <order> <name> [<option>...]: the program file <name> compiled, with the options

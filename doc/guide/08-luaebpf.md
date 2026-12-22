@@ -299,6 +299,7 @@ where it names none; "refused" means
 | [`m[k] = v`, `m[k] = nil`](09-luaebpf-by-example.md#maps) | the entry inserted or replaced, or deleted | the map refuses; `k` or `v` does not fit its spec | a known `k` or `v` does not fit it |
 | [`m[{saddr = saddr, dport = dport}]`, `m` keyed by a `struct`](09-luaebpf-by-example.md#a-struct-key) | the key `codec:pack` writes for the same fields, as `m[k]` takes it | a field does not fit its width and sign | a field is missing or the codec lacks it; a known field does not fit; the key is an integer |
 | [`local flow = {proto = proto}`, then `flow.dport = dport`](09-luaebpf-by-example.md#a-struct-key) | a key of a map keyed by a `struct`, its fields given by name | never | a field is given by index or a computed name, or is not a number; `flow` is used other than as a map's key or copied into another local |
+| [`q:push(a, b)`, `q` a queue](09-luaebpf-by-example.md#queues) | `true` with the record queued, or `false` where the queue is full | a value does not fit its field | another count of values than the spec packs; a value is not a number; a known value does not fit its field; a field's offset is not a multiple of its width; `q[k]`, `q[k] = v`, another method |
 | [`v.field`, `v` a struct value](09-luaebpf-by-example.md#maps) | the field, or the bitfield taken out of its load | never | the field does not exist; a write |
 | [`return v`, the verdict](09-luaebpf-by-example.md#the-verdict) | `v`, an action of the program's type | `v` is no action of it | `v` may be nil or a boolean; a known `v` is no action |
 
@@ -380,7 +381,8 @@ unaligned access"; a TC read is not, since it copies its bytes before it reads t
 ## Maps
 
 The body declares a map with `bpf.map`: `map.hash(name, spec)`, `map.array(name, spec)`,
-`map.lru_hash(name, spec)`, `map.percpu_hash(name, spec)` or `map.percpu_array(name, spec)`. The
+`map.lru_hash(name, spec)`, `map.percpu_hash(name, spec)`, `map.percpu_array(name, spec)` or
+`map.queue(name, spec)`, whose spec has no key ([below](#queues)). The
 spec is `{key = ..., value = ..., entries = ...}`: the key is a `string.pack` format of one integer,
 four bytes wide in an array, or, in a hash, an LRU hash or a per-CPU hash, a `struct` codec, the
 value one of those or a `struct` codec, each in the kernel's byte order but for a field the codec's
@@ -483,6 +485,49 @@ counts[k] = (counts[k] or 0) + 1
 
 A reader sums each CPU's value under the key, which `bpftool map lookup` prints one by one. The
 kernel's `bpf.map` has no constructor of either name, so a kernel script does not open a per-CPU map.
+
+### Queues
+
+A queue, `map.queue(name, {value = ..., entries = ...})`, hands a kernel script a stream of records
+without a call into Lua for each. A compiled function appends one with `q:push(...)`, and a kernel
+script pops them, first in first out:
+
+```Lua
+local event = struct{size = 8, fields = {
+	{name = "port", offset = 0, size = 2, signed = false},
+	{name = "length", offset = 4, size = 4, signed = false},
+}}
+
+local events = map.queue("events", {value = event, entries = 1024})
+local drops  = map.array("drops", {key = "I4", value = "I8", entries = 1})
+
+-- in the compiled function, port and length two numbers it read
+if not events:push(port, length) then
+	drops[0] = (drops[0] or 0) + 1
+end
+```
+
+The kernel script opens it with the kernel's `map.queue`, which takes the path and the value's spec,
+`map.queue("/sys/fs/bpf/lunatik/<script>/events", event)`, and `events:pop()` answers
+`{port = ..., length = ...}`, or nil once the queue is empty.
+
+* `push` takes the values the spec's `pack` takes, one integer for a `string.pack` format and one per
+  field of a `struct` codec, in the order of their offsets, and queues the bytes `pack` writes, zero
+  over the layout's bitfields.
+* `push` answers `true` for a record it queued and `false` for one it did not, and the program goes
+  on: a full queue keeps the records it holds. From Linux 6.15 `false` is also the answer where the
+  kernel gives up on the queue's lock, whose wait it bounds.
+* A value its field cannot pack stops the program, as one a map's spec cannot pack does.
+* A field whose offset is not a multiple of its width is refused: "a push stores a field whole, and 2
+  is not a multiple of its 4 bytes".
+* A compiled function has no other use of a queue: `q[k]`, `q[k] = v`, `q:pop()` and `q:peek()` are
+  refused.
+
+A push calls a helper the kernel gives a program under any license, and needs no module's BTF. A value
+the program computes for a field narrower than eight bytes may stop it, and a program that may stop
+loads only under a GPL-compatible license ([The license](#the-license)). The helper's number is
+`map_push_elem` of Lunatik's `linux.bpf`: over the kernel scripts of a Lunatik without it, a file that
+pushes is refused, "carries no 'func.map_push_elem'" ([Messages](#messages)).
 
 ## Calls
 
@@ -743,6 +788,12 @@ Each refusal reads `lunatik: <file>:<line>: <message>`.
 | a map key cannot be copied in a compiled function | `local copy = flow`, then `flows[copy]`; `flow = {...}`, `flow` a local declared above | `flows[flow]`; `local flow = {...}` |
 | 'a map key' is read from a value the compiler cannot resolve | `flow.saddr`, `flow[1]`, `flow` a map key | the value the field was given |
 | a map key field is a number here | `{saddr = true, ...}` | a number |
+| a queue map has no key | `map.queue("events", {key = "I4", ...})` | `{value = ..., entries = ...}` |
+| 'events' is a queue, which a compiled function only pushes to | `events[1]`, `events[1] = 1`, `events.x` | `events:push(...)` |
+| a queue has no method 'pop' in a compiled function, which only pushes to it | `events:pop()`, `events:peek()` | the kernel's `bpf.map` in a kernel script |
+| a push to 'events' is called with 1 values, and its spec packs 2 | `events:push(port)` | a value per field, `events:push(port, length)` |
+| a push stores a field whole, and 2 is not a multiple of its 4 bytes | a push to a queue whose codec has a four-byte field at offset 2 | the field at a multiple of its width |
+| the map value field 'port' 65536 does not fit 'I2' | `events:push(65536, length)` | a value the field's width and sign hold |
 | '..' cannot be applied in a compiled function | `a .. b` | the string in the body |
 | 'print' is not a Lua function this program file declares | `print`, `pcall`, `math.floor`, `ipairs` in a generic `for` | a Lua function of the file |
 | global 'limit' is not a compile-time value | a global the body never set | set it in the body |

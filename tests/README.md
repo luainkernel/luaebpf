@@ -402,7 +402,16 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   compiled from a string, a map key the compiler holds that its spec does not
   pack, in a register and as a `GETI` index, a value it does not pack, and
   `xdp.program` and `tc.program` called with no default verdict, with options
-  and with none, at the line of the program's function, among them.
+  and with none, at the line of the program's function, among them. A function
+  with a jump past what the 16 bits of an eBPF jump's offset hold is refused at
+  the line it is defined at with the instructions it compiles to: one of 1057
+  reads of the packet, whose last stop jumps too far back, one whose `if` spans
+  32768 instructions, and a callee of 1057 reads, at the callee's line. A
+  function of 1056 reads, one whose `if` spans 32767 and one whose `for` jumps
+  32768 back to its body, the last offset each way, compile, though each is
+  longer than a jump reaches, and the instructions of each are read off the
+  object, so a lowering that moves a function off its edge fails the row. The
+  three that compile skip where binutils' `size` is not installed.
 - **count**: a thousand stops on each of two CPUs at once sum to two thousand,
   skipped on a host of one CPU; the places of a program file are its lines a
   stop logs, each once in the order the compiler met them: two reads of one

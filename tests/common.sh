@@ -241,6 +241,40 @@ luaebpf_keeps() {
 	luaebpf_kept "$1"
 }
 
+# seeds each map from the shell with the entries of the rows the program file's body wrote as
+# `seed <map> <key> <value>`, the key and the value in bytes
+luaebpf_seed() {
+	local kind name key value
+	while IFS=$'\t' read -r kind name key value; do
+		[ "$kind" = seed ] || continue
+		bpftool map update pinned "$LUAEBPF_MAPS/$name" key $key value $value \
+			|| fail "luaebpf: the shell could not seed $name"
+	done < "$LUAEBPF_WORK/rows.txt"
+}
+
+# luaebpf_finds <group>: each lookup of the rows `expect <group> <program> <context> <value>` whose
+# program kept another value than the row owes, or nothing
+luaebpf_finds() {
+	local kind group name context value got
+	while IFS=$'\t' read -r kind group name context value; do
+		[ "$kind" = expect ] && [ "$group" = "$1" ] || continue
+		got=$(luaebpf_keeps "$name" "$context")
+		[ "$got" = "$value" ] || echo "$name on $context kept '$got', not '$value'"
+	done < "$LUAEBPF_WORK/rows.txt"
+}
+
+# luaebpf_writes <what>: each write of the rows `wrote <what> <program> <context> <map> <key> <value>`,
+# run on its frame, after which the shell reads another value under the key's bytes, or nothing
+luaebpf_writes() {
+	local kind what name context target key value got
+	while IFS=$'\t' read -r kind what name context target key value; do
+		[ "$kind" = wrote ] && [ "$what" = "$1" ] || continue
+		luaebpf_verdict "$name" "$context" > /dev/null
+		got=$(luaebpf_lookup "$target" "$key")
+		[ "$got" = "$value" ] || echo "$name: $target holds '$got' under the key, not '$value'"
+	done < "$LUAEBPF_WORK/rows.txt"
+}
+
 # every row of the oracle against the program of the same name: it returns the verdict its row
 # wrote, the default it declared or, where the interpreter raised, the error verdict of its type,
 # and keeps what the interpreter kept, nothing where the interpreter raised

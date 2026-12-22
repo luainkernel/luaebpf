@@ -9,15 +9,15 @@
 #   - it exits 1
 #   - its message names Lunatik's make tests_install
 #   - it runs no case: no "# --- <case>.sh ---" line is printed
-# The copy has no case beside it, since bash goes on past a source it cannot read: a run.sh whose
-# guard is gone would run every case beside it without its helpers, this one included.
+# The copy has no case beside it: a run.sh whose guard is gone would start every case beside it, this
+# one included.
 #
 # Usage: sudo bash tests/helpers.sh
 
 DIR="$(dirname "$(readlink -f "$0")")"
 LIB=/usr/local/share/lunatik/tests/lib.sh
 
-source "$LIB"
+source "$LIB" || exit 1
 
 CASES=3
 WORK=

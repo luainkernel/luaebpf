@@ -65,6 +65,7 @@
   <li><a href="../modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
   <li><a href="../modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
   <li><a href="../modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
+  <li><a href="../modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
   <li><a href="../modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
   <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
   <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
@@ -283,6 +284,12 @@ instruction alone computes something else, the compiler emits what lies between:
 <td> a key the compiler holds packed when the function is compiled, and one the program computes tested, which stops the program; a value alike </td>
 </tr>
 <tr>
+<td> <code>m[{len = len, net = net}]</code>, <code>m</code> keyed by a <code>struct</code> codec </td>
+<td> the entry under the bytes <code>codec:pack</code> writes for the same fields: each at its offset, the padding zero; raises where a field does not fit </td>
+<td> a key is one integer in a word of the frame; a store to the stack not aligned to its width, which the verifier refuses </td>
+<td> each field in a word of the frame held for its constructor and its name; at the map&rsquo;s use, the key&rsquo;s bytes zeroed below the frame, each field loaded from its word, tested against its width and sign, which stops the program, swapped where the layout marks it <code>bigendian</code>, and stored at its offset in pieces aligned to their width </td>
+</tr>
+<tr>
 <td> <code>v.field</code> of a struct value </td>
 <td> the field the codec decodes, most significant byte first where the layout marks it <code>bigendian</code>, and a bitfield as the codec&rsquo;s view takes it out of its load </td>
 <td> a load the verifier refuses until the program tests the lookup, in the kernel&rsquo;s byte order </td>
@@ -341,8 +348,9 @@ listings write <code>may_goto</code> and its target.</p>
 alone. Lua registers 4 and up live in the frame, at <code>r10 - 40</code>, <code>r10 - 48</code> and on down.</li>
 <li><code>r10</code> is the frame. <code>r10 - 8</code> holds the flag a called function raises, <code>r10 - 16</code> the address of
 its caller&rsquo;s flag, and <code>r10 - 24</code> and <code>r10 - 32</code> the key and the value a map helper takes;
-<code>r10 - 32</code> also takes the bytes a TC read copies. Below the Lua registers lies the iterator of
-each loop whose bound the program computes.</li>
+<code>r10 - 32</code> also takes the bytes a TC read copies. Below the Lua registers lies a word per field
+each table built as a map&rsquo;s key is given, and below them the iterator of each loop whose bound the
+program computes.</li>
 <li><code>r1</code> to <code>r5</code> hold what one line computes.</li>
 </ul>
 
@@ -1327,6 +1335,120 @@ swap on a little-endian kernel, so the field reads as the codec decodes it. A bi
 that covers it, shifted right by its shift and masked by its mask, <code>ihl</code> of an IPv4 header the low
 nibble of its first byte on a little-endian kernel.</p>
 
+<h3 id="a-struct-key">A struct key</h3>
+
+<p>A map keyed by a <code>struct</code> codec, here a prefix: a four-byte length, then the first eight bytes of an
+IPv6 source address at offset four, which is not a multiple of their width.</p>
+
+<pre>
+<span class="keyword">local</span> map    = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
+<span class="keyword">local</span> struct = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> xdp    = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
+<span class="keyword">local</span> action = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
+
+<span class="keyword">local</span> prefix = <span class="function-name">struct</span>{size = <span class="number">12</span>, fields = {
+    {name = <span class="string">"len"</span>, offset = <span class="number">0</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>},
+    {name = <span class="string">"net"</span>, offset = <span class="number">4</span>, size = <span class="number">8</span>, signed = <span class="keyword">true</span>},
+}}
+
+<span class="keyword">local</span> blocked = map.<span class="function-name">hash</span>(<span class="string">"blocked"</span>, {key = prefix, value = <span class="string">"I8"</span>, entries = <span class="number">256</span>})
+
+<span class="keyword">return</span> xdp.<span class="function-name">program</span>(<span class="keyword">function</span>(ctx)
+    <span class="keyword">local</span> packet = ctx:<span class="function-name">packet</span>()
+    <span class="keyword">local</span> key = {len = <span class="number">64</span>}
+    key.net = packet:<span class="function-name">getint64</span>(<span class="number">22</span>)
+    <span class="keyword">local</span> found = blocked[key]
+    <span class="keyword">if</span> found <span class="keyword">then</span>
+        <span class="keyword">return</span> action.DROP
+    <span class="keyword">end</span>
+    <span class="keyword">return</span> action.PASS
+<span class="keyword">end</span>, {default = action.PASS})
+</pre>
+
+
+<p>The table constructor emits nothing: each field it or an assignment gives waits in a word of the
+frame held for that constructor and that name, below the Lua registers that spill, and the lookup
+packs the key from those words. Instructions 5 to 18 read <code>net</code> as <a href="#the-packet">The packet</a> reads,
+jumping to 52 past the end of the packet.</p>
+
+<pre><code>      line 15: local key = {len = 64}
+   3  r1 = 64
+   4  *(u64 *)(r10 -56) = r1        len, in its word
+      line 16: key.net = packet:getint64(22)
+   5  to 18: the eight bytes at 22, into r9
+  19  *(u64 *)(r10 -64) = r9        net, in its word
+      line 17: local found = blocked[key]
+  20  *(u64 *)(r10 -80) = 0         the key's bytes, zeroed: the padding codec:pack writes
+  21  *(u64 *)(r10 -72) = 0
+  22  r1 = *(u64 *)(r10 -56)        len, which the compiler holds at 64, a value I4 packs
+  23  *(u32 *)(r10 -80) = r1        at offset 0
+  24  r1 = *(u64 *)(r10 -64)        net
+  25  *(u32 *)(r10 -76) = r1        at offset 4, its low half
+  26  r2 = r1
+  27  r2 &gt;&gt;= 32
+  28  *(u32 *)(r10 -72) = r2        and its high half at offset 8
+  29  r1 = map blocked              two slots, relocated by libbpf
+  31  r2 = r10
+  32  r2 += -80                     the key, by address
+  33  call 1                        bpf_map_lookup_elem
+  34  r9 = r0                       found
+      line 18: if found then
+  35  to 39: the test, as in Maps
+      line 19: return action.DROP
+  40  to 44: r0 is 1, and the exit
+      line 21: return action.PASS
+  45  to 49: r0 is 2, and the exit
+      line 22: end, {default = action.PASS})
+  50  r0 = 0                        XDP_ABORTED, where Lua would raise
+  51  exit
+      line 16: key.net = packet:getint64(22)
+  52  to 82: logs "structkey.bpf.lua:16: out of bounds", then goto 50
+</code></pre>
+
+<p>The key lies below every other word of the frame, where nothing outlives the helper&rsquo;s call. The
+verifier refuses a store to the stack that is not aligned to its width, so a field at an offset its
+width does not divide is stored in the widest pieces that are, the high bytes shifted down to each:
+<code>net</code> at offset 4 goes as two words of four bytes. A field the layout marks <code>bigendian</code> is swapped
+first, by the <code>BPF_END</code> that <code>v.field</code> of a struct value takes. A field the program computes, and
+which its width or its sign does not hold, is tested where it is loaded from its word, as a key
+<code>m[k]</code> with <code>k</code> outside its spec is, and stops the program; <code>len</code>, which the compiler holds, is packed
+when the function is compiled. Three frames, over a map that holds 1 under
+<code>40 00 00 00 20 01 0d b8 00 00 00 00</code>, the bytes <code>prefix:pack(64, net)</code> gives, <code>net</code> the first eight
+bytes of <code>2001:db8::</code> read in the kernel&rsquo;s order, which a kernel script writes as
+<code>blocked[{len = 64, net = net}] = 1</code>:</p>
+
+<table>
+<thead>
+<tr>
+<th> Frame </th>
+<th> <code>net</code>&rsquo;s bytes </th>
+<th> Path </th>
+<th> The program returns </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td> IPv6 from <code>2001:db8::1</code>, 54 bytes </td>
+<td> <code>20 01 0d b8 00 00 00 00</code> </td>
+<td> 35 goes on: found </td>
+<td> 1, <code>XDP_DROP</code> </td>
+</tr>
+<tr>
+<td> IPv6 from <code>2001:db9::1</code> </td>
+<td> <code>20 01 0d b9 00 00 00 00</code> </td>
+<td> 35 jumps: nil </td>
+<td> 2, <code>XDP_PASS</code> </td>
+</tr>
+<tr>
+<td> 14 bytes, an Ethernet header alone </td>
+<td> none </td>
+<td> the read jumps to 52, which logs &ldquo;structkey.bpf.lua:16: out of bounds&rdquo; </td>
+<td> 0, <code>XDP_ABORTED</code> </td>
+</tr>
+</tbody>
+</table>
+
+
 <p><a name="Loops"></a></p>
 
 <h2 id="loops">Loops</h2>
@@ -1841,7 +1963,7 @@ and <code>r3</code> holds the <code>__sk_buff</code>.</p>
 <span>luaebpf master ·
 <a href="../../topics/09-luaebpf-by-example.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 00:06:06</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 01:08:44</span>
 </div>
 </footer>
 </body>

@@ -65,6 +65,7 @@
   <li><a href="../modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
   <li><a href="../modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
   <li><a href="../modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
+  <li><a href="../modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
   <li><a href="../modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
   <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
   <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
@@ -527,6 +528,18 @@ where it names none; &ldquo;refused&rdquo; means
 <td> a known <code>k</code> or <code>v</code> does not fit it </td>
 </tr>
 <tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#a-struct-key"><code>m[{saddr = saddr, dport = dport}]</code>, <code>m</code> keyed by a <code>struct</code></a> </td>
+<td> the key <code>codec:pack</code> writes for the same fields, as <code>m[k]</code> takes it </td>
+<td> a field does not fit its width and sign </td>
+<td> a field is missing or the codec lacks it; a known field does not fit; the key is an integer </td>
+</tr>
+<tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#a-struct-key"><code>local flow = {proto = proto}</code>, then <code>flow.dport = dport</code></a> </td>
+<td> a key of a map keyed by a <code>struct</code>, its fields given by name </td>
+<td> never </td>
+<td> a field is given by index or a computed name, or is not a number; <code>flow</code> is used other than as a map&rsquo;s key or copied into another local </td>
+</tr>
+<tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#maps"><code>v.field</code>, <code>v</code> a struct value</a> </td>
 <td> the field, or the bitfield taken out of its load </td>
 <td> never </td>
@@ -542,10 +555,11 @@ where it names none; &ldquo;refused&rdquo; means
 </table>
 
 
-<p>Besides what the table refuses, these are refused: a table constructor, <code>..</code>, a closure, an
-assignment to an upvalue or a global, a write to a table that is not a map, a generic <code>for</code>,
-<code>while</code>, <code>repeat</code>, a vararg function and a to-be-closed variable. So is a function with a jump
-that spans more instructions than a jump&rsquo;s offset holds, at the line the function is defined at.
+<p>Besides what the table refuses, these are refused: a table constructor but as the key of a map
+keyed by a <code>struct</code>, <code>..</code>, a closure, an assignment to an upvalue or a global, a write to a table
+that is not a map, a generic <code>for</code>, <code>while</code>, <code>repeat</code>, a vararg function and a to-be-closed variable.
+So is a function with a jump that spans more instructions than a jump&rsquo;s offset holds, at the line the
+function is defined at.
 The offset is the <code>off</code> of <code>struct bpf_insn</code>, an <code>s16</code> on every architecture
 (<a href="https://www.kernel.org/doc/html/latest/bpf/standardization/instruction-set.html">the instruction set</a>),
 so a jump reaches <code>S16_MAX</code> instructions ahead, the bound the compiler reads from <code>linux.limits</code>. A
@@ -668,12 +682,14 @@ unaligned access&rdquo;; a TC read is not, since it copies its bytes before it r
 <p>The body declares a map with <a href="../modules/bpf.map.html#">bpf.map</a>: <code>map.hash(name, spec)</code>, <code>map.array(name, spec)</code>,
 <code>map.lru_hash(name, spec)</code>, <code>map.percpu_hash(name, spec)</code> or <code>map.percpu_array(name, spec)</code>. The
 spec is <code>{key = ..., value = ..., entries = ...}</code>: the key is a <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of one integer,
-four bytes wide in an array, the value one of those or a <code>struct</code> codec, both in the kernel&rsquo;s byte
-order but for a field the codec&rsquo;s layout marks <code>bigendian</code>, and <code>entries</code> the map&rsquo;s capacity.
-<code>lunatik run</code> creates the map and pins it at <code>/sys/fs/bpf/lunatik/&lt;script&gt;/&lt;name&gt;</code>, where a kernel script opens
+four bytes wide in an array, or, in a hash, an LRU hash or a per-CPU hash, a <code>struct</code> codec, the
+value one of those or a <code>struct</code> codec, each in the kernel&rsquo;s byte order but for a field the codec&rsquo;s
+layout marks <code>bigendian</code>, and <code>entries</code> the map&rsquo;s capacity. <code>lunatik run</code> creates the map and pins
+it at <code>/sys/fs/bpf/lunatik/&lt;script&gt;/&lt;name&gt;</code>, where a kernel script opens
 it with the constructor of the same name of the kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a>, which takes the path and the
-two specs: <code>map.hash(path, &quot;I4&quot;, &quot;I8&quot;)</code>. A map takes any name but <code>luaebpf_errors</code>, which the
-compiler gives the map it counts the errors in
+two specs: <code>map.hash(path, &quot;I4&quot;, &quot;I8&quot;)</code>, or <code>map.hash(path, tuple, &quot;I8&quot;)</code> for a map keyed by the
+codec <code>tuple</code>, which that script keys by a table of the codec&rsquo;s fields, as a compiled function does.
+A map takes any name but <code>luaebpf_errors</code>, which the compiler gives the map it counts the errors in
 (<a href="#when-a-program-cannot-be-compiled-or-computed">When a program cannot be compiled or computed</a>).</p>
 
 <p>In a compiled function a map reads as a table.</p>
@@ -687,6 +703,12 @@ does not hold is not an error.</li>
 <li>A key or a value its spec cannot pack stops the program, and so does an update or a delete the
 map refuses: an update of a full hash map, an index past an array&rsquo;s entries, a delete from an
 array. One the compiler knows is refused: &ldquo;the map key -1 does not fit &lsquo;I4&rsquo;&rdquo;.</li>
+<li>A map keyed by a <code>struct</code> codec takes as its key a table the function builds, giving each field
+of the codec&rsquo;s layout by name, in the constructor or by assignment, a number each. Its bytes are
+those <code>codec:pack</code> writes for the same values: each field at its offset, which need not be aligned
+to its width, in the kernel&rsquo;s byte order, most significant byte first where the layout marks it
+<code>bigendian</code>, and zero between the fields and over the layout&rsquo;s bitfields, which <code>codec:pack</code> does
+not pack. Each field is 1, 2, 4 or 8 bytes wide.</li>
 <li>A <code>struct</code> value is read-only and read by field name, <code>v.ttl</code>, as its codec decodes it: a field
 the layout marks <code>bigendian</code>, as <a href="../modules/bpf.vmlinux.html#bpf.vmlinux.layout">bpf.vmlinux.layout</a> marks a <code>__be16</code>, reads most
 significant byte first, so <code>v.tot_len</code> of an IPv4 header whose total length is 28 is 28, and a
@@ -695,6 +717,54 @@ takes it. A field wider than a byte, or a bitfield whose load is, is refused on 
 efficient unaligned access, as a packet read is.</li>
 </ul>
 
+
+<p>This program keeps a count per TCP flow:</p>
+
+<pre>
+<span class="keyword">local</span> map     = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
+<span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
+<span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
+<span class="keyword">local</span> eth     = <span class="global">require</span>(<span class="string">"linux.eth"</span>)
+
+<span class="keyword">local</span> IHL   &lt;const&gt; = <span class="number">4</span>  <span class="comment">-- bytes in a unit of ihl
+</span><span class="keyword">local</span> SADDR &lt;const&gt; = <span class="number">26</span> <span class="comment">-- the IPv4 addresses, past the Ethernet header
+</span><span class="keyword">local</span> DADDR &lt;const&gt; = <span class="number">30</span>
+
+<span class="keyword">local</span> iphdr  = <span class="function-name">struct</span>(vmlinux.<span class="function-name">layout</span>(<span class="string">"iphdr"</span>))
+<span class="keyword">local</span> tcphdr = <span class="function-name">struct</span>(vmlinux.<span class="function-name">layout</span>(<span class="string">"tcphdr"</span>))
+<span class="keyword">local</span> tuple  = <span class="function-name">struct</span>{size = <span class="number">16</span>, fields = {
+    {name = <span class="string">"saddr"</span>, offset = <span class="number">0</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>},
+    {name = <span class="string">"daddr"</span>, offset = <span class="number">4</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>},
+    {name = <span class="string">"sport"</span>, offset = <span class="number">8</span>, size = <span class="number">2</span>, signed = <span class="keyword">false</span>, bigendian = <span class="keyword">true</span>},
+    {name = <span class="string">"dport"</span>, offset = <span class="number">10</span>, size = <span class="number">2</span>, signed = <span class="keyword">false</span>, bigendian = <span class="keyword">true</span>},
+    {name = <span class="string">"proto"</span>, offset = <span class="number">12</span>, size = <span class="number">1</span>, signed = <span class="keyword">false</span>},
+}}
+
+<span class="keyword">local</span> flows = map.<span class="function-name">lru_hash</span>(<span class="string">"flows"</span>, {key = tuple, value = <span class="string">"I8"</span>, entries = <span class="number">65536</span>})
+
+<span class="keyword">return</span> xdp.<span class="function-name">program</span>(<span class="keyword">function</span>(ctx)
+    <span class="keyword">local</span> packet = ctx:<span class="function-name">packet</span>()
+    <span class="keyword">local</span> ip = iphdr:<span class="function-name">view</span>(packet, eth.HLEN)
+    <span class="keyword">local</span> tcp = tcphdr:<span class="function-name">view</span>(packet, eth.HLEN + ip.ihl * IHL)
+    <span class="keyword">local</span> flow = {saddr = packet:<span class="function-name">getuint32</span>(SADDR), daddr = packet:<span class="function-name">getuint32</span>(DADDR), proto = ip.protocol}
+    flow.sport = tcp.source
+    flow.dport = tcp.dest
+    flows[flow] = (flows[flow] <span class="keyword">or</span> <span class="number">0</span>) + <span class="number">1</span>
+    <span class="keyword">return</span> action.PASS
+<span class="keyword">end</span>, {default = action.PASS})
+</pre>
+
+
+<p>A kernel script reads the same entries through <code>map.lru_hash(path, tuple, &quot;I8&quot;)</code>, keyed by a table
+of the same fields, and a program on the host writes one with the bytes <code>tuple:pack</code> gives. A field
+the program computes outside its width and sign stops the program with <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a>&rsquo;s &ldquo;unsigned
+overflow&rdquo; or &ldquo;integer overflow&rdquo;. The table is a key and nothing else: it is given every field of
+the layout on every path to its use, by name, it is used where its constructor built it and not
+through a copy, and any other use is refused, each at its line with a message of
+<a href="#messages">Messages</a>. Each field it is given takes a word of the function&rsquo;s stack, and the key&rsquo;s
+bytes take its size below them while the map&rsquo;s helper reads them.</p>
 
 <p>A per-CPU map, <code>percpu_hash</code> or <code>percpu_array</code>, holds a value for each CPU under one key, and a
 compiled function reaches the value of the CPU it runs on alone:</p>
@@ -1041,8 +1111,58 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 </tr>
 <tr>
 <td> a table constructor cannot run in the kernel; build it in the file body </td>
-<td> <code>{}</code> in the function </td>
+<td> <code>{1, 2}</code> in the function </td>
 <td> the table in the body </td>
+</tr>
+<tr>
+<td> a map key spec packs one value or is a struct codec </td>
+<td> <code>map.hash(&quot;flows&quot;, {key = &quot;I4I4&quot;, ...})</code> </td>
+<td> a <code>struct</code> codec </td>
+</tr>
+<tr>
+<td> an array map is keyed by an integer, not a struct codec </td>
+<td> <code>map.array(&quot;hits&quot;, {key = tuple, ...})</code> </td>
+<td> <code>map.hash</code> </td>
+</tr>
+<tr>
+<td> a map key has no field &lsquo;sprot&rsquo; </td>
+<td> <code>flows[{sprot = sport, ...}]</code> </td>
+<td> the names of the codec&rsquo;s layout </td>
+</tr>
+<tr>
+<td> the map key lacks field &lsquo;dport&rsquo; </td>
+<td> <code>flows[flow]</code>, <code>flow.dport</code> given on one path only </td>
+<td> the field on every path </td>
+</tr>
+<tr>
+<td> the map key field &lsquo;proto&rsquo; 300 does not fit &lsquo;I1&rsquo; </td>
+<td> <code>{proto = 300, ...}</code> </td>
+<td> a value the field&rsquo;s width and sign hold </td>
+</tr>
+<tr>
+<td> a map key is given its fields by name </td>
+<td> <code>flow[1] = saddr</code>, <code>flow[name] = saddr</code> </td>
+<td> <code>flow.saddr = saddr</code> </td>
+</tr>
+<tr>
+<td> the map &lsquo;flows&rsquo; is keyed by a struct; its key is a table of its fields </td>
+<td> <code>flows[1]</code> </td>
+<td> <code>flows[{saddr = saddr, ...}]</code> </td>
+</tr>
+<tr>
+<td> a map key cannot be copied in a compiled function </td>
+<td> <code>local copy = flow</code>, then <code>flows[copy]</code>; <code>flow = {...}</code>, <code>flow</code> a local declared above </td>
+<td> <code>flows[flow]</code>; <code>local flow = {...}</code> </td>
+</tr>
+<tr>
+<td> &lsquo;a map key&rsquo; is read from a value the compiler cannot resolve </td>
+<td> <code>flow.saddr</code>, <code>flow[1]</code>, <code>flow</code> a map key </td>
+<td> the value the field was given </td>
+</tr>
+<tr>
+<td> a map key field is a number here </td>
+<td> <code>{saddr = true, ...}</code> </td>
+<td> a number </td>
 </tr>
 <tr>
 <td> &lsquo;..&rsquo; cannot be applied in a compiled function </td>
@@ -1347,7 +1467,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 00:06:06</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 01:08:44</span>
 </div>
 </footer>
 </body>

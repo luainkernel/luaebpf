@@ -65,6 +65,7 @@
   <li><a href="../modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
   <li><a href="../modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
   <li><a href="../modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
+  <li><a href="../modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
   <li><a href="../modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
   <li><a href="../modules/luaebpf.emit.map.html" aria-current="page">luaebpf.emit.map</a></li>
   <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
@@ -85,8 +86,9 @@
 
 <div class="crumbs"><a href="../index.html#api-reference">Lua API</a> · <a href="../index.html#api-internals">Compiler internals</a></div>
 <h1>luaebpf.emit.map<span class="kind">Module</span></h1>
-<p class="lead">The maps a program file declares: a read, a write and a delete through the kernel&rsquo;s helpers, the
- test that narrows a lookup, and the value or the struct fields the lookup found.</p>
+<p class="lead">The maps a program file declares: a read, a write and a delete through the kernel&rsquo;s helpers, under a
+ key of one integer or a <code>struct</code> key <a href="../modules/luaebpf.emit.key.html#">luaebpf.emit.key</a> packs, the test that narrows a lookup, and the
+ value or the struct fields the lookup found.</p>
 
 
 <h2 id="Functions">Functions</h2>
@@ -157,7 +159,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.map.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 00:06:06</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 01:08:44</span>
 </div>
 </footer>
 </body>

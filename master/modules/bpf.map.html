@@ -65,6 +65,7 @@
   <li><a href="../modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
   <li><a href="../modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
   <li><a href="../modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
+  <li><a href="../modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
   <li><a href="../modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
   <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
   <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
@@ -130,7 +131,10 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
  compiler&rsquo;s, the map it counts a program&rsquo;s errors in.</p>
 
 <p> In a compiled function a map reads as a table: <code>m[k]</code> gives the value or nil, <code>m[k] = v</code>
- inserts or replaces, <code>m[k] = nil</code> deletes. A lookup&rsquo;s value is used only after <code>if v then</code> tests
+ inserts or replaces, <code>m[k] = nil</code> deletes. A hash, an LRU hash or a per-CPU hash keyed by a
+ <code>struct</code> codec is keyed by a table the function builds, its fields given by name,
+ <code>m[{saddr = saddr, dport = dport}]</code>, as the kernel module keys it, whose bytes are those
+ <code>codec:pack</code> writes. A lookup&rsquo;s value is used only after <code>if v then</code> tests
  it, which is what the verifier requires of the pointer underneath; any other use is refused,
  &ldquo;&lsquo;<name>&rsquo; may be nil here; test it first&rdquo;. A lookup in an array within its entries always finds
  a value, 0 where nothing was written. A key or a value its spec cannot pack, and an update or a
@@ -167,7 +171,7 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
         </li>
         <li><span class="parameter">spec</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
-         <code>{key, value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes, the key four bytes wide
+         <code>{key, value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes, the key a format four bytes wide
         </li>
     </ul>
 
@@ -179,7 +183,8 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
     </ol>
 
     <h3>Raises</h3>
-    as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> raises, plus <code>an array map is keyed by 4 bytes, not &lt;n&gt;</code>
+    as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> raises, plus <code>an array map is keyed by an integer, not a struct codec</code> and <code>an
+   array map is keyed by 4 bytes, not &lt;n&gt;</code>
 
 
 
@@ -197,8 +202,8 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
         </li>
         <li><span class="parameter">spec</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
-         <code>{key, value, entries}</code>; <code>key</code> is a <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of one fixed-size
-   integer, <code>value</code> is one of those or a <code>struct</code> codec, and <code>entries</code> is the map&rsquo;s capacity
+         <code>{key, value, entries}</code>; <code>key</code> and <code>value</code> are each a <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of
+   one fixed-size integer or a <code>struct</code> codec, and <code>entries</code> is the map&rsquo;s capacity
         </li>
     </ul>
 
@@ -211,10 +216,15 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 
     <h3>Raises</h3>
      <code>map.hash takes a name and a spec</code>, <code>a map name is a C identifier, not &apos;&lt;name&gt;&apos;</code>, <code>a
-   map key spec packs one value</code>, <code>a map value spec packs one value or is a struct codec</code>, <code>a
-   map is read in the kernel&apos;s byte order, not &apos;&lt;spec&gt;&apos;</code>, <code>a map reads 1, 2, 4 or 8 bytes at a
-   time, not &lt;n&gt;</code>, <code>a map holds between 1 and 4294967295 entries, not &lt;n&gt;</code>, <code>&apos;&lt;name&gt;&apos; is
-   declared twice</code>, or <code>&apos;luaebpf_errors&apos; is the map a program&apos;s errors are counted in</code>
+   map key spec packs one value or is a struct codec</code>, <code>a map value spec packs one value or is a
+   struct codec</code>, <code>a map is read in the kernel&apos;s byte order, not &apos;&lt;spec&gt;&apos;</code>, <code>a map reads 1, 2, 4
+   or 8 bytes at a time, not &lt;n&gt;</code>, <code>a map holds between 1 and 4294967295 entries, not &lt;n&gt;</code>,
+   <code>&apos;&lt;name&gt;&apos; is declared twice</code>, or <code>&apos;luaebpf_errors&apos; is the map a program&apos;s errors are counted in</code>;
+   and where a compiled function keys a map keyed by a <code>struct</code> codec, <code>a map key has no field
+   &apos;&lt;name&gt;&apos;</code>, <code>the map key lacks field &apos;&lt;name&gt;&apos;</code>, <code>a map key is given its fields by name</code>, <code>a map key
+   field is a number here</code>, <code>the map key field &apos;&lt;name&gt;&apos; &lt;n&gt; does not fit &apos;&lt;item&gt;&apos;</code>, <code>the map &apos;&lt;name&gt;&apos;
+   is keyed by a struct; its key is a table of its fields</code>, <code>a map key cannot be copied in a
+   compiled function</code>, or <code>&apos;a map key&apos; is read from a value the compiler cannot resolve</code>
 
 
 
@@ -262,7 +272,7 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
         </li>
         <li><span class="parameter">spec</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
-         <code>{key, value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes, the key four bytes wide
+         <code>{key, value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes, the key a format four bytes wide
         </li>
     </ul>
 
@@ -325,7 +335,7 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 <span>luaebpf master ·
 <a href="../../modules/bpf.map.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 00:06:06</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 01:08:44</span>
 </div>
 </footer>
 </body>

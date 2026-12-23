@@ -57,7 +57,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <a class="btn" href="https://github.com/luainkernel/luaebpf">GitHub</a>
     </div>
     <ul class="facts">
-        <li><strong>17</strong> Lua modules</li>
+        <li><strong>18</strong> Lua modules</li>
     </ul>
 </div>
 </div>
@@ -84,6 +84,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
   <li><a href="modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
   <li><a href="modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
   <li><a href="modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
+  <li><a href="modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
   <li><a href="modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
   <li><a href="modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
   <li><a href="modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
@@ -121,7 +122,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
             <span>luaebpf.emit.branch</span>
             <span>luaebpf.emit.call</span>
             <span>luaebpf.emit.forloop</span>
-            <span class="more">+6</span>
+            <span class="more">+7</span>
         </div>
     </a>
     <a class="area" href="#api-declarations">
@@ -222,10 +223,16 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></td>
 		<td class="summary">What every lowering shares: the declaration of a type a Lua register may hold, and the four
- <code>resolve</code> gives, the words each frame reserves, the abstract state the walk carries along each
- edge, where a Lua register lives and the truth Lua reads in it, the loops whose iterator a jump
- out of them destroys, the jumps, and the way out of a check that stops the program, which counts
- the stop at its place and logs the error Lua raises there.</td>
+ <code>resolve</code> gives, the words each frame reserves and those a lowering holds, the abstract state the
+ walk carries along each edge, where a Lua register lives and the truth Lua reads in it, the loops
+ whose iterator a jump out of them destroys, the jumps, and the way out of a check that stops the
+ program, which counts the stop at its place and logs the error Lua raises there.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.key.html">luaebpf.emit.key</a></td>
+		<td class="summary">The table a compiled function builds as the key of a map keyed by a <code>struct</code> codec: <code>NEWTABLE</code> makes
+ it, <code>SETFIELD</code> gives it a field, which waits in a word of the frame, and a map&rsquo;s handler packs it in
+ the bytes <code>codec:pack</code> writes for the same fields.</td>
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></td>
@@ -235,8 +242,9 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.map.html">luaebpf.emit.map</a></td>
-		<td class="summary">The maps a program file declares: a read, a write and a delete through the kernel&rsquo;s helpers, the
- test that narrows a lookup, and the value or the struct fields the lookup found.</td>
+		<td class="summary">The maps a program file declares: a read, a write and a delete through the kernel&rsquo;s helpers, under a
+ key of one integer or a <code>struct</code> key <a href="modules/luaebpf.emit.key.html#">luaebpf.emit.key</a> packs, the test that narrows a lookup, and the
+ value or the struct fields the lookup found.</td>
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.method.html">luaebpf.emit.method</a></td>
@@ -298,7 +306,7 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 <span>luaebpf master ·
 <a href="../index.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 00:06:06</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 01:08:44</span>
 </div>
 </footer>
 </body>

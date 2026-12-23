@@ -32,7 +32,9 @@ cleanup() {
 	done
 	rm -rf "$LUAEBPF_PINS" "$LUAEBPF_ROOT" "$LUAEBPF_OBJECTS"
 	rm -f "$LUAEBPF_KERNELCHUNK"
+	# both ends: a killed case can leave the peer with another device, or in a namespace
 	ip link del "$LUAEBPF_DEV" 2>/dev/null
+	ip link del "$LUAEBPF_PEER" 2>/dev/null
 	[ -n "$LUAEBPF_WORK" ] && rm -rf "$LUAEBPF_WORK"
 	return 0
 }

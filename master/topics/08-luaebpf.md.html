@@ -982,6 +982,18 @@ to another value, after a pass that called it on its receiver: &ldquo;&lsquo;<me
 not a <type>&rdquo;, e.g. &ldquo;&lsquo;getbyte&rsquo; takes the packet, not a packet that may be nil&rdquo; for <code>p:getbyte(i)</code>
 in a loop that sets <code>p = nil</code>. Lua raises on the pass where the variable is not the receiver, and
 the method would read through whatever word the register holds there.</li>
+<li>A method read into a variable and called through it, <code>m = p[k]</code> with <code>k</code> holding its name and then
+<code>m(p, 0)</code>: &ldquo;&lsquo;<method>&rsquo; is called through a variable, not where it was read&rdquo;, e.g. &ldquo;&lsquo;getbyte&rsquo; is
+called through a variable, not where it was read&rdquo;, and for the <code>run</code> of a runtime, &ldquo;a runtime is
+called through its method; write &lsquo;limits:run(&hellip;)&rsquo;&rdquo;. Lua calls whatever the variable holds, which
+where two paths join may be either of two methods, and the compiler lowers a method for the call
+it is read for.</li>
+<li>A field read by a name a variable holds, <code>v = ip[k]</code>, or by any name past the function&rsquo;s 256th
+constant, into the variable just below the one the receiver was copied into before it:
+<code>local v, w</code>, then <code>w = ip; v = ip[k]</code>. Lua writes that pair as it writes <code>ip:protocol(...)</code>, a
+<code>MOVE</code> and a <code>GETTABLE</code>, and the compiler reads it as the method, which only its call takes: &ldquo;a
+method cannot be compared with a number here&rdquo;, and refused as a method wherever else it is read.
+Lua reads the field, or nil where the receiver has none. Copy the receiver after the read.</li>
 <li>A verdict that may be nil: &ldquo;the verdict may be nil here; test it first&rdquo;. The kernel would read
 nil as 0, which is an action.</li>
 <li>A verdict that may be a boolean: &ldquo;the verdict may be a boolean here; return an action&rdquo;. The
@@ -1158,6 +1170,16 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> a variable of its own for the other value </td>
 </tr>
 <tr>
+<td> <code>&apos;&lt;method&gt;&apos; is called through a variable, not where it was read</code>, e.g. &lsquo;getbyte&rsquo; is called through a variable, not where it was read </td>
+<td> a method read into a variable and called through it, e.g. <code>local m, s, k</code>, then <code>k = &quot;getbyte&quot;; s = p; m = p[k]</code> and <code>m(s, 0)</code> </td>
+<td> the call where the method is read, <code>p:getbyte(0)</code> </td>
+</tr>
+<tr>
+<td> a method cannot be compared with a number here </td>
+<td> <code>local v, w</code>, then <code>w = ip; v = ip[k]</code> and <code>v == 6</code>, <code>k</code> a field&rsquo;s name </td>
+<td> the copy after the read, <code>v = ip[k]; w = ip</code> </td>
+</tr>
+<tr>
 <td> a number that may be nil cannot be compared with a number here </td>
 <td> <code>==</code> on a variable nil on one path </td>
 <td> <code>local v = 0</code> </td>
@@ -1325,7 +1347,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-22 23:14:44</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 00:06:06</span>
 </div>
 </footer>
 </body>

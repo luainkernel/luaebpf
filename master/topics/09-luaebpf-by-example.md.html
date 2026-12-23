@@ -229,6 +229,12 @@ instruction alone computes something else, the compiler emits what lies between:
 <td> the view&rsquo;s offset, which its register holds, plus the field&rsquo;s, read as <code>p:getint16(n)</code> reads, of the field&rsquo;s width or of the load that covers a bitfield, through the parameter that holds the context or a packet; then what <code>v.field</code> of a struct value emits after its load </td>
 </tr>
 <tr>
+<td> <code>x:name(...)</code> or <code>x.name</code>, any method or field, once 256 constants of the function precede the name, or for a name longer than 40 bytes </td>
+<td> the same as in a shorter function </td>
+<td> no instruction of its own: Lua then names no constant in <code>SELF</code> or <code>GETFIELD</code>, but loads the name into a register and indexes <code>x</code> with <code>GETTABLE</code>, after a <code>MOVE</code> of <code>x</code> for a method (<code>luaK_self</code>, <code>luaK_indexed</code>) </td>
+<td> what the shorter function emits: a <code>GETTABLE</code> with a name the compiler holds is read as the <code>SELF</code> it stands for where that <code>MOVE</code> comes before it, and as <code>GETFIELD</code> otherwise; the method it reads is refused where <code>==</code> compares it, since Lua reads a field there where the program wrote that <code>MOVE</code> itself. A write, <code>x.name = v</code>, is a <code>SETTABLE</code> there and is refused by the message the shorter function gets </td>
+</tr>
+<tr>
 <td> <code>#p</code> </td>
 <td> the bytes the <code>data</code> object views </td>
 <td> no instruction: the context holds the two bounds </td>
@@ -1835,7 +1841,7 @@ and <code>r3</code> holds the <code>__sk_buff</code>.</p>
 <span>luaebpf master ·
 <a href="../../topics/09-luaebpf-by-example.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-22 23:14:44</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 00:06:06</span>
 </div>
 </footer>
 </body>

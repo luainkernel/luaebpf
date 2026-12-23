@@ -407,10 +407,12 @@
  value of it does under each opcode that reads it.  A handler is keyed by the opcode&rsquo;s name and called
  as <code>handler(frame, pc, ins, state, value)</code>, <code>value</code> the one the opcode reads: the container of
  <code>GETTABUP</code>, <code>SETTABUP</code>, <code>GETFIELD</code>, <code>SETFIELD</code>, <code>GETI</code>, <code>GETTABLE</code>, <code>SETI</code> and <code>SETTABLE</code>, a field&rsquo;s
- name following it for <code>GETTABUP</code> and <code>GETFIELD</code>, the receiver of <code>SELF</code>, the operand of <code>LEN</code> and the
- callee of <code>CALL</code>; <a href="../modules/luaebpf.emit.method.html">method</a>, the call of a method <code>SELF</code> read off the value, is called with the
- method, which carries the value as <code>recv</code>. An opcode does its own with a value whose type declares
- no handler for it.
+ name following it for <code>GETTABUP</code>, <code>GETFIELD</code> and <code>SETFIELD</code>, the receiver of <code>SELF</code>, the method&rsquo;s name
+ following it, the operand of <code>LEN</code> and the callee of <code>CALL</code>; <a href="../modules/luaebpf.emit.method.html">method</a>, the call of a method <code>SELF</code> read
+ off the value, is called with the method, which carries the value as <code>recv</code>. A <code>GETTABLE</code> whose key is a
+ string the compiler holds calls the handler of the <code>GETFIELD</code> or the <code>SELF</code> it stands for, and such a
+ <code>SETTABLE</code> that of the <code>SETFIELD</code>. An opcode does its own with a value whose type declares no handler for
+ it.
 
 
     <h3>Parameters</h3>
@@ -585,7 +587,7 @@
 
 
     <h3>Raises</h3>
-    <code>&lt;file&gt;:&lt;line&gt;: &apos;&lt;name&gt;&apos; takes &lt;expected&gt;, not a &lt;type&gt;</code>
+    <code>&lt;file&gt;:&lt;line&gt;: &apos;&lt;name&gt;&apos; takes &lt;expected&gt;, not a &lt;type&gt;</code>, <code>an</code> before a vowel
 
 
 
@@ -1501,7 +1503,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.frame.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-22 23:14:44</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 00:06:06</span>
 </div>
 </footer>
 </body>

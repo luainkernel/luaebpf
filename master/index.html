@@ -166,16 +166,22 @@ sudo lunatik run <span class="comment">--dev=eth0 runt</span>
 <p><strong>Experimental.</strong> The compiler, the modules a program file&rsquo;s body requires and the part of Lua it
 compiles may change in a minor release.</p>
 
-<p>luaebpf runs on a host Lunatik is installed on: <code>lunatik bpf</code> compiles a program file and
-<code>lunatik run --dev</code> attaches it. <code>make</code> builds it against libbpf and a Lunatik checkout with its <code>lua</code>
-submodule, the one <code>LUNATIK</code> names, <code>..</code> by default, where Lunatik mounts luaebpf at <code>luaebpf/</code>, and
-<code>sudo make install</code> puts it where the host&rsquo;s Lua finds it:</p>
+<p><code>lunatik bpf</code>, which compiles a program file, and <code>lunatik run --dev</code>, which attaches it, are commands
+of an installed Lunatik; the compiler itself, <a href="modules/luaebpf.html#compile">luaebpf.compile</a>, needs none on the host. <code>make</code> builds
+luaebpf against libbpf, a Lunatik checkout with its <code>lua</code> and <code>luac</code> submodules, the one <code>LUNATIK</code>
+names, <code>..</code> by default, where Lunatik mounts luaebpf at <code>luaebpf/</code>, and the build tree of the kernel it
+compiles for, the running one&rsquo;s unless <code>MODULES_BUILD_PATH</code> names another. <code>sudo make install</code> puts it
+where the host&rsquo;s Lua finds it:</p>
 
 <pre>
 make LUNATIK=../lunatik
 sudo make install
 </pre>
 
+
+<p><code>make</code> runs the checkout&rsquo;s own <code>autogen</code>, which rewrites its list of the modules <a href="modules/lunatik.html#">lunatik</a> loads. A
+checkout built with <code>CONFIG_LUNATIK_&lt;NAME&gt;=n</code> takes the same here, or that list names a module it did
+not build.</p>
 
 <p><a href="topics/08-luaebpf.md.html">Compiling Lua to eBPF</a> is
 the guide for the author of a program file, <a href="topics/09-luaebpf-by-example.md.html">Lua to eBPF by example</a>
@@ -306,7 +312,7 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 <span>luaebpf master ·
 <a href="../index.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 12:46:24</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 15:43:18</span>
 </div>
 </footer>
 </body>

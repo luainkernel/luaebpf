@@ -1383,6 +1383,11 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 </table>
 
 
+<p>The body requires a kernel script from <code>/lib/modules/lua/</code>, where Lunatik installs them, and one
+missing there from the ones luaebpf installs, the <code>linux.*</code> tables, <code>class</code> and <code>struct</code>: on a host with
+no Lunatik, where there is no <code>lunatik bpf</code>, <a href="../modules/luaebpf.html#compile">luaebpf.compile</a> compiles with those. The directory
+<code>--scripts</code> names is read alone.</p>
+
 <p>Kernel scripts older than the compiler, under <code>/lib/modules/lua/</code> or the directory <code>--scripts</code> names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of
 the program file: <code>lunatik: /lib/modules/lua/linux/bpf.lua carries no 'max': the kernel scripts under
@@ -1412,8 +1417,8 @@ table lacks one of the two, the compile refuses that verdict, or the program sto
           |
           | 2. the Lua of the CLI (lua5.5) runs the body from that chunk;
           |    require finds bpf.xdp, bpf.tc, bpf.map and lunatik,
-          |    then the kernel scripts under /lib/modules/lua/, or the
-          |    --scripts directory
+          |    then the kernel scripts under /lib/modules/lua/ and the ones
+          |    luaebpf installs, or the --scripts directory alone
           v
    the programs and the maps the body declared
           |
@@ -1434,8 +1439,10 @@ constructor takes, or after the file, and <code>lunatik run --dev</code> attache
 programs of a hook one after the other on its tcx chain in the order the file declares them, as
 <a href="https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#compiled-programs">Compiled programs</a> describes.</p>
 
-<p><code>lunatik bpf</code> compiles for the kernel <code>lunatik.config</code> names, which <code>make</code> writes from the kernel
-tree Lunatik is built against. Three facts of that kernel change what compiles:</p>
+<p><code>lunatik bpf</code> compiles for the kernel <code>lunatik.config</code> names, the one whose tree <code>make</code> was handed, the
+running kernel&rsquo;s by default, and not the one a compile runs on: a host that changes its kernel builds
+and installs again. It is an installed Lunatik&rsquo;s, or luaebpf&rsquo;s copy where there is none. Three facts of
+that kernel change what compiles:</p>
 
 <ul>
 <li>Linux 6.9 or later compiles a <code>for</code> whose bounds the program computes; an earlier kernel
@@ -1469,7 +1476,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 12:46:24</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 15:43:18</span>
 </div>
 </footer>
 </body>

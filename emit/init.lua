@@ -92,20 +92,24 @@ emit.counts = shared.counts
 --- The walk.
 -- @section walk
 
+local TBC    <const> = "a to-be-closed variable cannot be compiled"
+local VARARG <const> = "a vararg function cannot be compiled"
+local TFOR   <const> = "a generic 'for' cannot be compiled"
+
 local refusals = {
 	SETUPVAL = "an upvalue cannot be assigned in a compiled function",
 	SETLIST = "a table constructor cannot run in the kernel; build it in the file body",
 	CONCAT = "'..' cannot be applied in a compiled function",
-	CLOSE = "a to-be-closed variable cannot be compiled",
-	TBC = "a to-be-closed variable cannot be compiled",
+	CLOSE = TBC,
+	TBC = TBC,
 	CLOSURE = "a closure cannot be created in a compiled function",
 	TAILCALL = "a tail call cannot be compiled",
-	VARARG = "a vararg function cannot be compiled",
-	VARARGPREP = "a vararg function cannot be compiled",
-	GETVARG = "a vararg function cannot be compiled",
-	TFORPREP = "a generic 'for' cannot be compiled",
-	TFORCALL = "a generic 'for' cannot be compiled",
-	TFORLOOP = "a generic 'for' cannot be compiled",
+	VARARG = VARARG,
+	VARARGPREP = VARARG,
+	GETVARG = VARARG,
+	TFORPREP = TFOR,
+	TFORCALL = TFOR,
+	TFORLOOP = TFOR,
 	ERRNNIL = "a 'global' declaration cannot be compiled",
 	EXTRAARG = "EXTRAARG reached on its own",
 }
@@ -208,7 +212,7 @@ end
 local function lower(frame)
 	frame:stack(1, frame:depth())
 	if frame.proto.isvararg then
-		frame:refuse(1, "a vararg function cannot be compiled")
+		frame:refuse(1, VARARG)
 	end
 	frame.entry = {}
 	frame.bounded = {}
@@ -261,6 +265,9 @@ local function compile(unit, fn, read, name, params, isprogram)
 		default = unit.default, isprogram = isprogram, name = identifier(unit, name), loops = {},
 	}
 	frame.chunk = frame.proto.source:gsub("^@", "")
+	if isprogram and read.numparams > 1 then
+		frame:refuse(nil, "a program takes one argument, the context")
+	end
 	unit.lowering[fn] = true
 	unit.functions[fn] = frame
 	table.insert(unit.order, frame)
@@ -331,10 +338,6 @@ function emit.program(program)
 		subprogram = subprogram,
 	}
 	local read = proto.read(program.fn)
-	if read.numparams > 1 then
-		error(string.format("%s:%d: a program takes one argument, the context",
-			(read.source:gsub("^@", "")), read.linedefined), 0)
-	end
 	compile(unit, program.fn, read, program.name, {CTX}, true)
 	return unit.order
 end

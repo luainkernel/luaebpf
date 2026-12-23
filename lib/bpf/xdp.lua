@@ -60,7 +60,7 @@ local SECTION <const> = "xdp"
 local KFUNC <const> = "bpf_luaxdp_run"
 
 -- the verdicts the kernel's xdp callback is held to, luakfunc_action's range in lib/luaxdp.c
-local actions = programs.actions(action, "an XDP action")
+local actions = {first = action.ABORTED, last = action.REDIRECT, name = "an XDP action"}
 
 -- what a program reaches on its context, spelled as the kernel's XDP ctx object spells it
 -- (lib/luaxdp.c): each method maps to the xdp_md field it reads. Nothing is writable:

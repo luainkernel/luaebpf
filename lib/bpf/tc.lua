@@ -60,7 +60,7 @@ local EGRESS  <const> = "tcx/egress"
 local KFUNC <const> = "bpf_luatc_run"
 
 -- the verdicts the kernel's tc callback is held to, luakfunc_action's range in lib/luatc.c
-local actions = programs.actions(action, "a TC action")
+local actions = {first = action.UNSPEC, last = action.TRAP, name = "a TC action"}
 
 -- what a program reaches on its context, spelled as the kernel's skb object spells it
 -- (lib/luaskb.c): '#' reads len and each method the field of its name, and a method the kernel

@@ -22,9 +22,10 @@
 #     none under /lib/modules/lua, which holds one, and no object is written
 #   - the compile without --scripts reads /lib/modules/lua, --scripts on a copy of it reads the
 #     copy, and the two write the same object
-#   - a copy whose linux/xdp.lua lacks action.ABORTED, whose linux/tc.lua lacks action.SHOT or whose
-#     linux/bpf.lua lacks func.skb_load_bytes refuses a program of that type naming the script and
-#     the entry, one that cannot stop included, and no object is written; so does one whose
+#   - a copy that lacks an end of the range a verdict is held to, action.ABORTED or action.REDIRECT of
+#     linux/xdp.lua or action.UNSPEC or action.TRAP of linux/tc.lua, or action.SHOT of linux/tc.lua or
+#     func.skb_load_bytes of linux/bpf.lua, refuses a program of that type naming the script and the
+#     entry, one that cannot stop included, and no object is written; so does one whose
 #     linux/bpf.lua lacks the whole max, for a program that cannot stop, and one whose linux/bpf.lua
 #     lacks func.map_lookup_elem or whose linux/ratelimit.lua lacks default, for a program that stops.
 #     The message carries no position of the compiler, and the compile exits 1
@@ -58,13 +59,13 @@ found() {
 
 dir="$LUAEBPF_WORK/scripts"
 mkdir -p "$dir/linux" "$dir/class" || fail "luaebpf: the scripts directory could not be made"
-echo "return {action = {PASS = $SENTINEL, ABORTED = 0}}" > "$dir/linux/xdp.lua"
+echo "return {action = {ABORTED = 0, PASS = $SENTINEL, REDIRECT = $SENTINEL}}" > "$dir/linux/xdp.lua"
 echo 'return function() end' > "$dir/class/init.lua"
 cp "$SCRIPTS/linux/bpf.lua" "$SCRIPTS/linux/limits.lua" "$dir/linux/" \
 	|| fail "luaebpf: $SCRIPTS/linux/bpf.lua and limits.lua could not be copied"
 broken="$LUAEBPF_WORK/broken"
 mkdir -p "$broken/linux" || fail "luaebpf: the directory lacking class could not be made"
-echo "return {action = {PASS = $((SENTINEL + 1))}}" > "$broken/linux/xdp.lua"
+echo "return {action = {ABORTED = 0, PASS = $((SENTINEL + 1)), REDIRECT = $((SENTINEL + 1))}}" > "$broken/linux/xdp.lua"
 
 output=$(compile "$LUAEBPF_WORK/scripts.bpf.o" --scripts=scripts) \
 	|| { comment "$output"; fail "luaebpf: scripts.bpf.lua did not compile through --scripts"; }
@@ -121,7 +122,10 @@ predates() {
 		|| { comment "$output"; fail "luaebpf: a linux/$script.lua without $entry does not refuse $program"; }
 }
 predates xdp action.ABORTED scripts.bpf.lua
+predates xdp action.REDIRECT scripts.bpf.lua
 predates tc action.SHOT nonlinear.bpf.lua
+predates tc action.UNSPEC nonlinear.bpf.lua
+predates tc action.TRAP nonlinear.bpf.lua
 predates bpf func.skb_load_bytes nonlinear.bpf.lua
 predates bpf max scripts.bpf.lua
 predates bpf func.map_lookup_elem stopper.bpf.lua

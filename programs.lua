@@ -25,21 +25,6 @@ function programs.reset()
 	declared = {}
 end
 
----
--- The verdicts of a program type, from the lowest of its actions to the highest, the range the
--- kernel's Lua holds a kernel script's callback of that type to (`luakfunc_action`).
--- @function luaebpf.programs.actions
--- @tparam table action the type's actions by name, `linux.xdp.action` or its peer
--- @tparam string name what a verdict outside them is not, `an XDP action` or its peer
--- @treturn table `{first, last, name}`
-function programs.actions(action, name)
-	local first, last = math.maxinteger, math.mininteger
-	for _, value in pairs(action) do
-		first, last = math.min(first, value), math.max(last, value)
-	end
-	return {first = first, last = last, name = name}
-end
-
 -- whether a verdict is one of its program type's actions
 local function isaction(verdict, actions)
 	return math.type(verdict) == "integer" and verdict >= actions.first and verdict <= actions.last
@@ -76,8 +61,10 @@ end
 -- @tparam string constructor the constructor the program file called, `xdp.program` or its peer
 -- @tparam function fn the program
 -- @tparam table program `{section, default, error, name, license, context, kfunc, actions}`,
---   `actions` the verdicts of its type, `{first, last, name}`, and `license`, `Dual MIT/GPL` where
---   it is nil
+--   `actions` the verdicts of its type, `{first, last, name}`, the ends read by name from
+--   `linux.xdp.action` or its peer, those of the range the kernel's Lua holds a kernel script's
+--   callback of that type to (`luakfunc_action`), and `name` what a verdict outside it is not,
+--   `an XDP action` or its peer; and `license`, `Dual MIT/GPL` where it is nil
 -- @treturn table the program, with `fn`
 -- @raise `<constructor> takes a Lua function`, or `<file>:<line>: <constructor>'s default verdict
 --   is not <actions.name>`, and its error verdict alike, or `<file>:<line>: <constructor>'s license is

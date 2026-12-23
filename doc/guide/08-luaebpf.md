@@ -803,7 +803,9 @@ Kernel scripts older than the compiler, under `/lib/modules/lua/` or the directo
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of
 the program file: `lunatik: /lib/modules/lua/linux/bpf.lua carries no 'max': the kernel scripts under
 /lib/modules/lua predate the compiler`. The directory takes the kernel scripts of the Lunatik the
-compiler's release names, or of a later one.
+compiler's release names, or of a later one, with the action tables of `linux/xdp.lua` and `linux/tc.lua`
+whole. The verdicts of a program type run from the lowest action of its table to the highest: where the
+table lacks one of the two, the compile refuses that verdict, or the program stops where it computes it.
 
 ## How a program file becomes a program
 

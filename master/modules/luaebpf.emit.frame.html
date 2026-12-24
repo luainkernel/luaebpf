@@ -70,6 +70,7 @@
   <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
   <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
   <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
+  <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
 </ul>
 <h3>Program file</h3>
@@ -275,6 +276,10 @@
 	<td class="summary">The truth of a register as Lua reads it: 0 is true, and only false and nil are not.</td>
 	</tr>
 	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:zeroed">luaebpf.emit.frame.stackframe:zeroed (pc, size)</a></td>
+	<td class="summary">Takes <code>size</code> bytes below the frame, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:below">below</a> does, each word zeroed, as <code>codec:pack</code> writes padding.</td>
+	</tr>
+	<tr>
 	<td class="name"><a href="#luaebpf.emit.frame.typeof">luaebpf.emit.frame.typeof (value)</a></td>
 	<td class="summary">The type a register takes of a value the body computed or a constant of the function: a number,
  a boolean and nil their own, a table, a function and a string a compile-time value.</td>
@@ -358,6 +363,11 @@
  kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a> packs a key or a value.</td>
 	</tr>
 	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:packfield">luaebpf.emit.frame.stackframe:packfield (pc, at, field, held, what)</a></td>
+	<td class="summary">Stores the number in R1 as <code>codec:pack</code> packs a field of the struct at <code>at</code>: held to the field&rsquo;s width
+ and sign, and most significant byte first where the layout marks it <code>bigendian</code>.</td>
+	</tr>
+	<tr>
 	<td class="name"><a href="#luaebpf.emit.frame.stackframe:stop">luaebpf.emit.frame.stackframe:stop (pc, reason, ...)</a></td>
 	<td class="summary">The way out of a check where Lua would raise: a block of its own, which counts the stop and logs the
  error Lua raises there, <code>&lt;chunk&gt;:&lt;line&gt;: &lt;reason&gt;</code>, and then takes the tail <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:abort">abort</a> gives the loops the
@@ -378,9 +388,9 @@
     <dd>
     Tells apart, among the values of a type, those a lowering reads in a way of its own: a value of the
  type that <code>is</code> answers true for reads by <code>reads</code> in place of its type&rsquo;s handlers.  A table the body
- holds is a compile-time value whether it is a map, a codec or a runtime, and a lookup is a map value
- whether or not its map holds a struct, while the name a refusal gives the value, and the join, read
- the type alone. The kinds of a type are tried in the order they were declared.
+ holds is a compile-time value whether it is a map, a queue, a codec or a runtime, and a lookup is a
+ map value whether or not its map holds a struct, while the name a refusal gives the value, and the
+ join, read the type alone. The kinds of a type are tried in the order they were declared.
 
 
     <h3>Parameters</h3>
@@ -1368,6 +1378,36 @@
 
 
 </dd>
+    <dt id="luaebpf.emit.frame.stackframe:zeroed"><a name="luaebpf.emit.frame.stackframe:zeroed"></a><strong>luaebpf.emit.frame.stackframe:zeroed (pc, size)</strong></dt>
+    <dd>
+    Takes <code>size</code> bytes below the frame, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:below">below</a> does, each word zeroed, as <code>codec:pack</code> writes padding.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">size</span>
+            <span class="types"><span class="type">integer</span></span>
+         the bytes
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        the offset of the lowest of them from the frame pointer
+    </ol>
+
+    <h3>Raises</h3>
+    what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:below">below</a> raises
+
+
+
+</dd>
     <dt id="luaebpf.emit.frame.typeof"><a name="luaebpf.emit.frame.typeof"></a><strong>luaebpf.emit.frame.typeof (value)</strong></dt>
     <dd>
     The type a register takes of a value the body computed or a constant of the function: a number,
@@ -1782,6 +1822,43 @@
 
 
 </dd>
+    <dt id="luaebpf.emit.frame.stackframe:packfield"><a name="luaebpf.emit.frame.stackframe:packfield"></a><strong>luaebpf.emit.frame.stackframe:packfield (pc, at, field, held, what)</strong></dt>
+    <dd>
+    Stores the number in R1 as <code>codec:pack</code> packs a field of the struct at <code>at</code>: held to the field&rsquo;s width
+ and sign, and most significant byte first where the layout marks it <code>bigendian</code>.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">at</span>
+            <span class="types"><span class="type">integer</span></span>
+         the offset of the struct from the frame pointer
+        </li>
+        <li><span class="parameter">field</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the field, <code>{offset, size, signed, bigendian}</code>
+        </li>
+        <li><span class="parameter">held</span>
+            <span class="types"><span class="type">integer</span> or <span class="type">boolean</span></span>
+         the number the compiler holds for it, else <code>true</code>
+        </li>
+        <li><span class="parameter">what</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what a refusal calls the number, <code>map key field &apos;proto&apos;</code>
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:packable">packable</a> raises
+
+
+
+</dd>
     <dt id="luaebpf.emit.frame.stackframe:stop"><a name="luaebpf.emit.frame.stackframe:stop"></a><strong>luaebpf.emit.frame.stackframe:stop (pc, reason, ...)</strong></dt>
     <dd>
     The way out of a check where Lua would raise: a block of its own, which counts the stop and logs the
@@ -1847,7 +1924,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.frame.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:45:25</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:56:46</span>
 </div>
 </footer>
 </body>

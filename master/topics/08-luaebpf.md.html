@@ -70,6 +70,7 @@
   <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
   <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
   <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
+  <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
 </ul>
 <h3>Program file</h3>
@@ -545,9 +546,15 @@ where it names none; &ldquo;refused&rdquo; means
 </tr>
 <tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#a-struct-key"><code>local flow = {proto = proto}</code>, then <code>flow.dport = dport</code></a> </td>
-<td> a key of a map keyed by a <code>struct</code>, its fields given by name </td>
+<td> a key of a map keyed by a <code>struct</code>, or a record of a queue of one, its fields given by name </td>
 <td> never </td>
-<td> a field is given by index or a computed name, or is not a number; <code>flow</code> is used other than as a map&rsquo;s key or copied into another local </td>
+<td> a field is given by index or a computed name, or is not a number; <code>flow</code> is used other than as a map&rsquo;s key or a push&rsquo;s value, or copied into another local </td>
+</tr>
+<tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#queues"><code>q:push(n)</code>, <code>q:push({port = port, length = length})</code>, <code>q</code> a queue</a> </td>
+<td> <code>true</code> with the record queued, or <code>false</code> where it is not, as where the queue is full </td>
+<td> <code>n</code> does not fit its spec, or a field its width and sign </td>
+<td> the push takes no value or more than one; <code>n</code> is not a number, or the value of a <code>struct</code> spec not a table the function builds; a field is missing or the codec lacks it; a known value does not fit; a field&rsquo;s offset is not a multiple of its width; <code>q[k]</code>, <code>q[k] = v</code>, another method </td>
 </tr>
 <tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#maps"><code>v.field</code>, <code>v</code> a struct value</a> </td>
@@ -566,7 +573,7 @@ where it names none; &ldquo;refused&rdquo; means
 
 
 <p>Besides what the table refuses, these are refused: a table constructor but as the key of a map
-keyed by a <code>struct</code>, <code>..</code>, a closure, an assignment to an upvalue or a global, a write to a table
+keyed by a <code>struct</code> or the value of a push, <code>..</code>, a closure, an assignment to an upvalue or a global, a write to a table
 that is not a map, a generic <code>for</code>, <code>while</code>, <code>repeat</code>, a vararg function and a to-be-closed variable.
 So is a function with a jump that spans more instructions than a jump&rsquo;s offset holds, at the line the
 function is defined at.
@@ -690,9 +697,9 @@ unaligned access&rdquo;; a TC read is not, since it copies its bytes before it r
 <h2 id="maps">Maps</h2>
 
 <p>The body declares a map with <a href="../modules/bpf.map.html#">bpf.map</a>: <code>map.hash(name, spec)</code>, <code>map.array(name, spec)</code>,
-<code>map.lru_hash(name, spec)</code>, <code>map.percpu_hash(name, spec)</code>, <code>map.percpu_array(name, spec)</code> or
-<code>map.lpm_trie(name, spec)</code>. The spec is <code>{key = ..., value = ..., entries = ...}</code>: the key is a
-<a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of one integer, four bytes wide in an array, or, in a hash, an LRU hash or a
+<code>map.lru_hash(name, spec)</code>, <code>map.percpu_hash(name, spec)</code>, <code>map.percpu_array(name, spec)</code>,
+<code>map.lpm_trie(name, spec)</code> or <code>map.queue(name, spec)</code>, whose spec has no key (<a href="#queues">below</a>). The
+spec is <code>{key = ..., value = ..., entries = ...}</code>: the key is a <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of one integer, four bytes wide in an array, or, in a hash, an LRU hash or a
 per-CPU hash, a <code>struct</code> codec, the only key an <code>lpm_trie</code> takes, the value one of those or a
 <code>struct</code> codec, each in the kernel&rsquo;s byte order but for a field the codec&rsquo;s layout marks
 <code>bigendian</code>, and <code>entries</code> the map&rsquo;s capacity. <code>lunatik run</code> creates the map and pins it at
@@ -772,10 +779,10 @@ efficient unaligned access, as a packet read is.</li>
 <p>A kernel script reads the same entries through <code>map.lru_hash(path, tuple, &quot;I8&quot;)</code>, keyed by a table
 of the same fields, and a program on the host writes one with the bytes <code>tuple:pack</code> gives. A field
 the program computes outside its width and sign stops the program with <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a>&rsquo;s &ldquo;unsigned
-overflow&rdquo; or &ldquo;integer overflow&rdquo;. The table is a key and nothing else: it is given every field of
-the layout on every path to its use, by name, it is used where its constructor built it and not
-through a copy, and any other use is refused, each at its line with a message of
-<a href="#messages">Messages</a>. Each field it is given takes a word of the function&rsquo;s stack, and the key&rsquo;s
+overflow&rdquo; or &ldquo;integer overflow&rdquo;. The table is a key, or a <a href="#queues">queue</a>&rsquo;s record, and nothing
+else: it is given every field of the layout on every path to its use, by name, it is used where its
+constructor built it and not through a copy, and any other use is refused, each at its line with a
+message of <a href="#messages">Messages</a>. Each field it is given takes a word of the function&rsquo;s stack, and the key&rsquo;s
 bytes take its size below them while the map&rsquo;s helper reads them.</p>
 
 <p>A longest-prefix-match map, <code>lpm_trie</code>, holds a value per network, and a program looks an address up
@@ -868,6 +875,58 @@ interleave between the lookup and the update, and an add may be lost.</li>
 
 <p>A reader sums each CPU&rsquo;s value under the key, which <code>bpftool map lookup</code> prints one by one. The
 kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a> has no constructor of either name, so a kernel script does not open a per-CPU map.</p>
+
+<h3 id="queues">Queues</h3>
+
+<p>A queue, <code>map.queue(name, {value = ..., entries = ...})</code>, hands a kernel script a stream of records
+without a call into Lua for each. A compiled function appends one with <code>q:push(value)</code>, and a kernel
+script pops them, first in first out:</p>
+
+<pre>
+<span class="keyword">local</span> event = <span class="function-name">struct</span>{size = <span class="number">8</span>, fields = {
+    {name = <span class="string">"port"</span>, offset = <span class="number">0</span>, size = <span class="number">2</span>, signed = <span class="keyword">false</span>},
+    {name = <span class="string">"length"</span>, offset = <span class="number">4</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>},
+}}
+
+<span class="keyword">local</span> events = map.<span class="function-name">queue</span>(<span class="string">"events"</span>, {value = event, entries = <span class="number">1024</span>})
+<span class="keyword">local</span> drops  = map.<span class="function-name">array</span>(<span class="string">"drops"</span>, {key = <span class="string">"I4"</span>, value = <span class="string">"I8"</span>, entries = <span class="number">1</span>})
+
+<span class="comment">-- in the compiled function, port and length two numbers it read
+</span><span class="keyword">if</span> <span class="keyword">not</span> events:<span class="function-name">push</span>({port = port, length = length}) <span class="keyword">then</span>
+    drops[<span class="number">0</span>] = (drops[<span class="number">0</span>] <span class="keyword">or</span> <span class="number">0</span>) + <span class="number">1</span>
+<span class="keyword">end</span>
+</pre>
+
+
+<p>The kernel script opens it with the kernel&rsquo;s <code>map.queue</code>, which takes the path and the value&rsquo;s spec,
+<code>map.queue(&quot;/sys/fs/bpf/lunatik/&lt;script&gt;/events&quot;, event)</code>, and <code>events:pop()</code> answers
+<code>{port = ..., length = ...}</code>, or nil once the queue is empty.</p>
+
+<ul>
+<li><code>push</code> takes one value, as the kernel&rsquo;s <code>push</code> takes it: a number for a <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format,
+<code>seen:push(port)</code>, and a table of the codec&rsquo;s fields by name for a <code>struct</code> codec, so the same line
+pushes a record in a kernel script. It queues the bytes the spec&rsquo;s <code>pack</code> writes, zero over the
+layout&rsquo;s bitfields.</li>
+<li>The table is built as <a href="#maps">a struct key</a> is, in the call or in a local given its fields before it.
+A record that lacks a field is refused, &ldquo;the map value lacks field &lsquo;length&rsquo;&rdquo;, as the kernel&rsquo;s <code>push</code>
+raises on it, and so is one that names a field the codec has not or a bitfield, &ldquo;a map value has no
+field &lsquo;len&rsquo;&rdquo;, which the kernel&rsquo;s <code>push</code> leaves out.</li>
+<li><code>push</code> answers <code>true</code> for a record it queued and <code>false</code> for one it did not, and the program goes
+on: a full queue keeps the records it holds. From Linux 6.15 <code>false</code> is also the answer where the
+kernel gives up on the queue&rsquo;s lock, whose wait it bounds.</li>
+<li>A value its field cannot pack stops the program, as one a map&rsquo;s spec cannot pack does.</li>
+<li>A field whose offset is not a multiple of its width is refused: &ldquo;a push stores a field whole, and 2
+is not a multiple of its 4 bytes&rdquo;.</li>
+<li>A compiled function has no other use of a queue: <code>q[k]</code>, <code>q[k] = v</code>, <code>q:pop()</code> and <code>q:peek()</code> are
+refused.</li>
+</ul>
+
+
+<p>A push calls a helper the kernel gives a program under any license, and needs no module&rsquo;s BTF. A value
+the program computes for a field narrower than eight bytes may stop it, and a program that may stop
+loads only under a GPL-compatible license (<a href="#the-license">The license</a>). The helper&rsquo;s number is
+<code>map_push_elem</code> of Lunatik&rsquo;s <code>linux.bpf</code>: over the kernel scripts of a Lunatik without it, a file that
+pushes is refused, &ldquo;carries no &lsquo;func.map_push_elem&rsquo;&rdquo; (<a href="#messages">Messages</a>).</p>
 
 <p><a name="Calls"></a></p>
 
@@ -1222,7 +1281,7 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> a value the field&rsquo;s width and sign hold </td>
 </tr>
 <tr>
-<td> a map key is given its fields by name </td>
+<td> a map key or value is given its fields by name </td>
 <td> <code>flow[1] = saddr</code>, <code>flow[name] = saddr</code> </td>
 <td> <code>flow.saddr = saddr</code> </td>
 </tr>
@@ -1232,19 +1291,64 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> <code>flows[{saddr = saddr, ...}]</code> </td>
 </tr>
 <tr>
-<td> a map key cannot be copied in a compiled function </td>
-<td> <code>local copy = flow</code>, then <code>flows[copy]</code>; <code>flow = {...}</code>, <code>flow</code> a local declared above </td>
+<td> a map key or value cannot be copied in a compiled function </td>
+<td> <code>local copy = flow</code>, then <code>flows[copy]</code> or <code>events:push(copy)</code>; <code>flow = {...}</code>, <code>flow</code> a local declared above </td>
 <td> <code>flows[flow]</code>; <code>local flow = {...}</code> </td>
 </tr>
 <tr>
-<td> &lsquo;a map key&rsquo; is read from a value the compiler cannot resolve </td>
-<td> <code>flow.saddr</code>, <code>flow[1]</code>, <code>flow</code> a map key </td>
+<td> &lsquo;a map key or value&rsquo; is read from a value the compiler cannot resolve </td>
+<td> <code>flow.saddr</code>, <code>flow[1]</code>, <code>flow</code> a map key or a queue&rsquo;s record </td>
 <td> the value the field was given </td>
 </tr>
 <tr>
-<td> a map key field is a number here </td>
+<td> a map key or value field is a number here </td>
 <td> <code>{saddr = true, ...}</code> </td>
 <td> a number </td>
+</tr>
+<tr>
+<td> a queue map has no key </td>
+<td> <code>map.queue(&quot;events&quot;, {key = &quot;I4&quot;, ...})</code> </td>
+<td> <code>{value = ..., entries = ...}</code> </td>
+</tr>
+<tr>
+<td> &lsquo;events&rsquo; is a queue, which a compiled function only pushes to </td>
+<td> <code>events[1]</code>, <code>events[1] = 1</code>, <code>events.x</code> </td>
+<td> <code>events:push(...)</code> </td>
+</tr>
+<tr>
+<td> a queue has no method &lsquo;pop&rsquo; in a compiled function, which only pushes to it </td>
+<td> <code>events:pop()</code>, <code>events:peek()</code> </td>
+<td> the kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a> in a kernel script </td>
+</tr>
+<tr>
+<td> a push to &lsquo;events&rsquo; takes one value, not 2 </td>
+<td> <code>events:push(port, length)</code>, <code>events:push()</code> </td>
+<td> <code>events:push({port = port, length = length})</code> </td>
+</tr>
+<tr>
+<td> the queue &lsquo;events&rsquo; holds a struct; its value is a table of its fields </td>
+<td> <code>events:push(port)</code>, or a table of the body </td>
+<td> a table the function builds, <code>events:push({port = port, ...})</code> </td>
+</tr>
+<tr>
+<td> the map value lacks field &lsquo;length&rsquo; </td>
+<td> <code>events:push({port = port})</code>, <code>length</code> given on one path only </td>
+<td> the field on every path </td>
+</tr>
+<tr>
+<td> a map value has no field &lsquo;len&rsquo; </td>
+<td> <code>events:push({len = length, ...})</code>, <code>v.len</code>, <code>v</code> a struct value </td>
+<td> the names of the codec&rsquo;s layout; a push takes no bitfield </td>
+</tr>
+<tr>
+<td> a push stores a field whole, and 2 is not a multiple of its 4 bytes </td>
+<td> a push to a queue whose codec has a four-byte field at offset 2 </td>
+<td> the field at a multiple of its width </td>
+</tr>
+<tr>
+<td> the map value field &lsquo;port&rsquo; 65536 does not fit &lsquo;I2&rsquo; </td>
+<td> <code>events:push({port = 65536, ...})</code> </td>
+<td> a value the field&rsquo;s width and sign hold </td>
 </tr>
 <tr>
 <td> &lsquo;..&rsquo; cannot be applied in a compiled function </td>
@@ -1632,7 +1736,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:45:25</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:56:46</span>
 </div>
 </footer>
 </body>

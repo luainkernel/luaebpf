@@ -57,7 +57,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <a class="btn" href="https://github.com/luainkernel/luaebpf">GitHub</a>
     </div>
     <ul class="facts">
-        <li><strong>18</strong> Lua modules</li>
+        <li><strong>19</strong> Lua modules</li>
     </ul>
 </div>
 </div>
@@ -89,6 +89,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
   <li><a href="modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
   <li><a href="modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
   <li><a href="modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
+  <li><a href="modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
   <li><a href="modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
 </ul>
 <h3>Program file</h3>
@@ -122,7 +123,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
             <span>luaebpf.emit.branch</span>
             <span>luaebpf.emit.call</span>
             <span>luaebpf.emit.forloop</span>
-            <span class="more">+7</span>
+            <span class="more">+8</span>
         </div>
     </a>
     <a class="area" href="#api-declarations">
@@ -238,9 +239,10 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.key.html">luaebpf.emit.key</a></td>
-		<td class="summary">The table a compiled function builds as the key of a map keyed by a <code>struct</code> codec: <code>NEWTABLE</code> makes
- it, <code>SETFIELD</code> gives it a field, which waits in a word of the frame, and a map&rsquo;s handler packs it in
- the bytes <code>codec:pack</code> writes for the same fields.</td>
+		<td class="summary">The table a compiled function builds as the key of a map keyed by a <code>struct</code> codec, or as the record
+ it pushes to a queue of one: <code>NEWTABLE</code> makes it, <code>SETFIELD</code> gives it a field, which waits in a word
+ of the frame, and the handler of a map or of a queue packs it in the bytes <code>codec:pack</code> writes for the
+ same fields.</td>
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></td>
@@ -268,6 +270,12 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
  publishes, each held to the packet&rsquo;s bounds or copied out of the packet by the call the context
  names, its length, the view of a struct a codec lays out over it, read a field at a time by the same
  reads, and what a method called on either proxy or on a codec lowers to.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></td>
+		<td class="summary">The queue maps a program file declares: <code>queue:push(value)</code> packs a record below the frame, a number as
+ <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> packs it and a table of a codec&rsquo;s fields as <a href="modules/luaebpf.emit.key.html#">luaebpf.emit.key</a> packs a key, and appends it
+ through the kernel&rsquo;s helper; every other use of a queue is refused.</td>
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></td>
@@ -314,7 +322,7 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 <span>luaebpf master ·
 <a href="../index.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:45:25</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:56:46</span>
 </div>
 </footer>
 </body>

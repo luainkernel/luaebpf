@@ -70,6 +70,7 @@
   <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
   <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
   <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
+  <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
 </ul>
 <h3>Program file</h3>
@@ -288,6 +289,12 @@ instruction alone computes something else, the compiler emits what lies between:
 <td> the entry under the bytes <code>codec:pack</code> writes for the same fields: each at its offset, the padding zero; raises where a field does not fit </td>
 <td> a key is one integer in a word of the frame; a store to the stack not aligned to its width, which the verifier refuses </td>
 <td> each field in a word of the frame held for its constructor and its name; at the map&rsquo;s use, the key&rsquo;s bytes zeroed below the frame, each field loaded from its word, tested against its width and sign, which stops the program, swapped where the layout marks it <code>bigendian</code>, and stored at its offset in pieces aligned to their width </td>
+</tr>
+<tr>
+<td> <code>q:push(n)</code>, <code>q:push({port = port, length = length})</code> </td>
+<td> <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> or <code>codec:pack</code> packs the record, raising where a value does not fit, and <code>push</code> answers <code>false</code> where the queue is full </td>
+<td> <code>bpf_map_push_elem</code> reads the record by address, and answers 0 or an errno, <code>-E2BIG</code> from a full queue </td>
+<td> each field of a table in a word of the frame, as a struct key&rsquo;s; at the push, the record zeroed below the frame, the number, or each field loaded from its word, tested against its width and sign, which stops the program, swapped where the layout marks it <code>bigendian</code>, and stored at its offset; then the helper with the flags at <code>BPF_ANY</code>, its 0 turned into <code>true</code> and any other answer into <code>false</code> </td>
 </tr>
 <tr>
 <td> <code>v.field</code> of a struct value </td>
@@ -1458,6 +1465,126 @@ the first frame and for no other, though no key it holds is the one the program 
 says of the map differs: its type, and <code>BPF_F_NO_PREALLOC</code> in its <code>map_flags</code>, 0 for every other map,
 since the kernel creates no such map without it.</p>
 
+<h3 id="queues">Queues</h3>
+
+<p>A queue of two records, each the port of a frame and its length, and a count of the records it did not
+take.</p>
+
+<pre>
+<span class="keyword">local</span> map    = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
+<span class="keyword">local</span> struct = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> xdp    = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
+<span class="keyword">local</span> action = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
+
+<span class="keyword">local</span> event = <span class="function-name">struct</span>{size = <span class="number">8</span>, fields = {
+    {name = <span class="string">"port"</span>, offset = <span class="number">0</span>, size = <span class="number">2</span>, signed = <span class="keyword">false</span>},
+    {name = <span class="string">"length"</span>, offset = <span class="number">4</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>},
+}}
+
+<span class="keyword">local</span> events = map.<span class="function-name">queue</span>(<span class="string">"events"</span>, {value = event, entries = <span class="number">2</span>})
+<span class="keyword">local</span> drops  = map.<span class="function-name">array</span>(<span class="string">"drops"</span>, {key = <span class="string">"I4"</span>, value = <span class="string">"I8"</span>, entries = <span class="number">1</span>})
+
+<span class="keyword">return</span> xdp.<span class="function-name">program</span>(<span class="keyword">function</span>(ctx)
+    <span class="keyword">local</span> packet = ctx:<span class="function-name">packet</span>()
+    <span class="keyword">local</span> port = packet:<span class="function-name">getuint16</span>(<span class="number">36</span>)
+    <span class="keyword">if</span> <span class="keyword">not</span> events:<span class="function-name">push</span>({port = port, length = #packet}) <span class="keyword">then</span>
+        drops[<span class="number">0</span>] = (drops[<span class="number">0</span>] <span class="keyword">or</span> <span class="number">0</span>) + <span class="number">1</span>
+    <span class="keyword">end</span>
+    <span class="keyword">return</span> action.PASS
+<span class="keyword">end</span>, {default = action.PASS})
+</pre>
+
+
+<p>The record is a table built as <a href="#a-struct-key">a struct key</a> is: each field waits in its word, and the
+push packs them from there. Instructions 3 to 15 read <code>port</code> as <a href="#the-packet">The packet</a> reads, jumping
+to 89 past the end of the packet.</p>
+
+<pre><code>      line 17: if not events:push({port = port, length = #packet}) then
+  16  *(u64 *)(r10 -64) = r8        port, in its word
+  17  to 22: #packet, in the word of length, at r10 -72
+  23  *(u64 *)(r10 -80) = 0         the record, zeroed: the padding codec:pack writes
+  24  r1 = *(u64 *)(r10 -64)        port
+  25  r5 = r1
+  26  r5 &gt;&gt;= 16
+  27  if r5 != 0 goto 120           past two bytes: stops
+  28  *(u16 *)(r10 -80) = r1        at offset 0
+  29  to 32: length, held to four bytes, jumping to 151
+  33  *(u32 *)(r10 -76) = r1        at offset 4
+  34  r1 = map events               two slots, relocated by libbpf
+  36  r2 = r10
+  37  r2 += -80                     the record, by address
+  38  r3 = 0                        BPF_ANY: a full queue keeps what it holds
+  39  call 87                       bpf_map_push_elem
+  40  r1 = 1
+  41  if r0 == 0 goto 43            queued: true
+  42  r1 = 0                        not queued: false
+  43  r9 = r1                       what push answers
+  44  to 46: the test, on to 84 where it is true
+      line 18: drops[0] = (drops[0] or 0) + 1
+  47  to 83: the count, as in Maps, jumping to 182 where the map refuses it
+      line 20: return action.PASS
+  84  to 86: r0 is 2, and the exit
+      line 21: end, {default = action.PASS})
+  87  r0 = 0                        XDP_ABORTED, where Lua would raise
+  88  exit
+      line 16: local port = packet:getuint16(36)
+  89  to 119: logs "queues.bpf.lua:16: out of bounds", then goto 87
+      line 17: if not events:push({port = port, length = #packet}) then
+ 120  to 150: logs "queues.bpf.lua:17: unsigned overflow", then goto 87
+ 151  to 181: the same, for the length
+      line 18: drops[0] = (drops[0] or 0) + 1
+ 182  to 212: logs "queues.bpf.lua:18: the map 'drops' refused the update", then goto 87
+</code></pre>
+
+<p>Four frames, one after the other, on a little-endian kernel, over a queue that starts empty:</p>
+
+<table>
+<thead>
+<tr>
+<th> Frame </th>
+<th> <code>port</code> </th>
+<th> Path </th>
+<th> <code>events</code> after </th>
+<th> <code>drops[0]</code> after </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td> 64 bytes, <code>35 00</code> at 36 </td>
+<td> 53 </td>
+<td> 39 answers 0, so 46 jumps to 84 </td>
+<td> <code>35 00 00 00 40 00 00 00</code> </td>
+<td> 0 </td>
+</tr>
+<tr>
+<td> 64 bytes, <code>bb 01</code> at 36 </td>
+<td> 443 </td>
+<td> the same </td>
+<td> and <code>bb 01 00 00 40 00 00 00</code> </td>
+<td> 0 </td>
+</tr>
+<tr>
+<td> 64 bytes, <code>50 00</code> at 36 </td>
+<td> 80 </td>
+<td> 39 answers <code>-E2BIG</code>, so 47 to 83 add one </td>
+<td> unchanged </td>
+<td> 1 </td>
+</tr>
+<tr>
+<td> 14 bytes </td>
+<td> none </td>
+<td> the read of the port jumps to 89, which logs &ldquo;queues.bpf.lua:16: out of bounds&rdquo;, before the push </td>
+<td> unchanged </td>
+<td> 1 </td>
+</tr>
+</tbody>
+</table>
+
+
+<p>Each run returns 2 but the last, which stops and returns 0, <code>XDP_ABORTED</code>. A kernel script that opens the
+queue with <code>map.queue(&quot;/sys/fs/bpf/lunatik/&lt;script&gt;/events&quot;, event)</code> pops <code>{port = 53, length = 64}</code>, then
+<code>{port = 443, length = 64}</code>, then nil.</p>
+
 <p><a name="Loops"></a></p>
 
 <h2 id="loops">Loops</h2>
@@ -1972,7 +2099,7 @@ and <code>r3</code> holds the <code>__sk_buff</code>.</p>
 <span>luaebpf master ·
 <a href="../../topics/09-luaebpf-by-example.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:45:25</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:56:46</span>
 </div>
 </footer>
 </body>

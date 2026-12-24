@@ -265,16 +265,31 @@ function stackframe:refuse(pc, reason, ...)
 end
 
 ---
+-- Refuses a construct at its line, as `refuse` does, where the condition does not hold.
+-- @function luaebpf.emit.frame.stackframe:check
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @param cond the condition, which holds unless it is `false` or `nil`
+-- @tparam string reason a format of `string.format`
+-- @param ... its arguments, evaluated whether or not the condition holds
+-- @raise what `refuse` raises
+function stackframe:check(pc, cond, reason, ...)
+	if not cond then
+		self:refuse(pc, reason, ...)
+	end
+end
+
+---
 -- Refuses a value `name` does not take, naming what it takes and what the value may be.
--- @function luaebpf.emit.frame.stackframe:refusetype
+-- @function luaebpf.emit.frame.stackframe:checktype
 -- @tparam integer pc the instruction
+-- @param cond whether `name` takes the value
 -- @tparam string name what takes the value, a method, a setter or `for`
 -- @tparam string expected what it takes, `a number` or `the packet`
 -- @tparam[opt] table value the value it is given
 -- @raise `<file>:<line>: '<name>' takes <expected>, not a <type>`, `an` before a vowel
-function stackframe:refusetype(pc, name, expected, value)
+function stackframe:checktype(pc, cond, name, expected, value)
 	local given = shared.typename(value)
-	self:refuse(pc, "'%s' takes %s, not %s %s", name, expected, given:match("^[aeiou]") and "an" or "a", given)
+	self:check(pc, cond, "'%s' takes %s, not %s %s", name, expected, given:match("^[aeiou]") and "an" or "a", given)
 end
 
 ---
@@ -288,9 +303,8 @@ end
 -- @raise `<chunk>:<line>: <what> reads more than a byte, and this kernel lacks efficient unaligned
 --   access`
 function stackframe:aligned(pc, what, size)
-	if size > 1 and not self.unit.unaligned then
-		self:refuse(pc, "%s reads more than a byte, and this kernel lacks efficient unaligned access", what)
-	end
+	self:check(pc, size <= 1 or self.unit.unaligned,
+		"%s reads more than a byte, and this kernel lacks efficient unaligned access", what)
 end
 
 --- The abstract state.
@@ -396,9 +410,7 @@ end
 -- @raise `<chunk>:<line>: the function needs <bytes> bytes of stack, over the <limit> eBPF allows`
 function stackframe:stack(pc, bytes)
 	local limit = self.unit.maxstack
-	if bytes > limit then
-		self:refuse(pc, "the function needs %d bytes of stack, over the %d eBPF allows", bytes, limit)
-	end
+	self:check(pc, bytes <= limit, "the function needs %d bytes of stack, over the %d eBPF allows", bytes, limit)
 end
 
 ---
@@ -533,9 +545,8 @@ function stackframe:getreg(pc, state, i, scratch)
 	local value = state[i]
 	local mask = value ~= nil and value.t or 0
 	self:tested(pc, value)
-	if mask == 0 or (mask & ~classes.word) ~= 0 then
-		self:refuse(pc, "a %s has no value in the kernel here", shared.typename(value))
-	end
+	self:check(pc, mask ~= 0 and (mask & ~classes.word) == 0, "a %s has no value in the kernel here",
+		shared.typename(value))
 	return self:fetch(i, scratch)
 end
 
@@ -611,6 +622,15 @@ function abstract:isinteger()
 end
 
 ---
+-- Whether a register holds a number and nothing else: `false` for a register no path set.
+-- @function luaebpf.emit.frame.isinteger
+-- @tparam[opt] luaebpf.emit.frame.abstract value what the register holds
+-- @treturn boolean
+function shared.isinteger(value)
+	return value ~= nil and value:isinteger()
+end
+
+---
 -- The truth of a register as Lua reads it: 0 is true, and only false and nil are not. `nil` where the
 -- types leave it to a test at run time.
 -- @function luaebpf.emit.frame.stackframe:truth
@@ -628,9 +648,8 @@ function stackframe:truth(pc, state, i)
 	if mask == NIL then
 		return false
 	end
-	if mask == 0 or (mask & ~(BOOL | NIL | classes.untested)) ~= 0 then
-		self:refuse(pc, "a %s has no truth value in a compiled function", shared.typename(value))
-	end
+	self:check(pc, mask ~= 0 and (mask & ~(BOOL | NIL | classes.untested)) == 0,
+		"a %s has no truth value in a compiled function", shared.typename(value))
 	return nil
 end
 
@@ -671,10 +690,8 @@ end
 -- @raise `<chunk>:<line>: '<name>' is a <type>, which a compiled function cannot hold`
 function stackframe:resolve(pc, state, i, value, name)
 	local kind = shared.typeof(value)
-	if kind == nil then
-		self:refuse(pc, "'%s' is a %s, which a compiled function cannot hold", name or "value",
-			math.type(value) or type(value))
-	end
+	self:check(pc, kind, "'%s' is a %s, which a compiled function cannot hold", name or "value",
+		math.type(value) or type(value))
 	if kind ~= OTHER then
 		self:setimm(i, shared.word(value))
 	end
@@ -689,9 +706,7 @@ end
 -- @return the constant
 -- @raise `<chunk>:<line>: constant #<n> does not exist`
 function stackframe:constant(pc, i)
-	if i >= self.proto.nk then
-		self:refuse(pc, "constant #%d does not exist", i + 1)
-	end
+	self:check(pc, i < self.proto.nk, "constant #%d does not exist", i + 1)
 	return self.proto.k[i + 1]
 end
 
@@ -847,9 +862,7 @@ end
 -- @raise `<chunk>:<line>: a jump leaves the function`
 function stackframe:labelof(pc)
 	local label = self.labels[pc]
-	if label == nil then
-		self:refuse(pc, "a jump leaves the function")
-	end
+	self:check(pc, label, "a jump leaves the function")
 	return route(self, #self.loops, pc, label)
 end
 
@@ -1021,9 +1034,7 @@ end
 -- @tparam string what what the value is, `map key`
 -- @raise `<chunk>:<line>: the <what> <value> does not fit '<format>'`
 function stackframe:packable(pc, format, value, what)
-	if not pcall(string.pack, format, value) then
-		self:refuse(pc, "the %s %d does not fit '%s'", what, value, format)
-	end
+	self:check(pc, pcall(string.pack, format, value), "the %s %d does not fit '%s'", what, value, format)
 end
 
 -- the string.pack item of a field, which a refusal names
@@ -1062,13 +1073,9 @@ end
 --   `<chunk>:<line>: 'while', 'repeat' and a 'goto' backwards are not compiled yet`
 function stackframe:jumptarget(pc)
 	local ins = self.proto.code[pc]
-	if ins == nil or ins.op ~= proto.opcodes.JMP then
-		self:refuse(pc - 1, "a test is not followed by a jump")
-	end
+	self:check(pc - 1, ins ~= nil and ins.op == proto.opcodes.JMP, "a test is not followed by a jump")
 	local target = pc + ins.sj + 1
-	if target <= pc then
-		self:refuse(pc, "'while', 'repeat' and a 'goto' backwards are not compiled yet")
-	end
+	self:check(pc, target > pc, "'while', 'repeat' and a 'goto' backwards are not compiled yet")
 	return target
 end
 

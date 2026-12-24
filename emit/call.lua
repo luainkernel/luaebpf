@@ -31,16 +31,11 @@ end
 
 -- a verdict is one of its program type's actions, which no bits of nil or of a boolean are
 local function checkverdict(frame, pc, value)
-	if value.t & NIL ~= 0 then -- a register carries nil and 0 as one word
-		frame:refuse(pc, "the verdict may be nil here; test it first")
-	end
-	if value.t & BOOL ~= 0 then
-		frame:refuse(pc, "the verdict may be a boolean here; return an action")
-	end
+	-- a register carries nil and 0 as one word
+	frame:check(pc, value.t & NIL == 0, "the verdict may be nil here; test it first")
+	frame:check(pc, value.t & BOOL == 0, "the verdict may be a boolean here; return an action")
 	local actions = frame.unit.actions
-	if isoutside(actions, value) then
-		frame:refuse(pc, "the verdict %d is not %s", value.k, actions.name)
-	end
+	frame:check(pc, not isoutside(actions, value), "the verdict %d is not %s", value.k, actions.name)
 end
 
 -- a verdict the program computes outside its type's actions stops the program, as luakfunc_action
@@ -83,9 +78,7 @@ local function returns(frame, pc, state, i)
 end
 
 function call.RETURN(frame, pc, ins, state)
-	if ins.b == 0 or ins.b > 2 then
-		frame:refuse(pc, "a compiled function returns at most one value")
-	end
+	frame:check(pc, ins.b ~= 0 and ins.b <= 2, "a compiled function returns at most one value")
 	return returns(frame, pc, state, ins.b == 2 and ins.a or nil)
 end
 
@@ -105,27 +98,21 @@ local function filled(frame, pc, ins, state)
 end
 
 local function callable(frame, pc, callee)
-	if callee == nil or type(callee.k) ~= "function" then
-		frame:refuse(pc, "a call through a value the compiler cannot resolve")
-	end
-	if debug.getinfo(callee.k, "S").what == "C" then
-		frame:refuse(pc, "'%s' is not a Lua function this program file declares", callee.name or "?")
-	end
+	frame:check(pc, callee ~= nil and type(callee.k) == "function",
+		"a call through a value the compiler cannot resolve")
+	frame:check(pc, debug.getinfo(callee.k, "S").what ~= "C",
+		"'%s' is not a Lua function this program file declares", callee.name or "?")
 end
 
 local function parameters(frame, pc, ins, state)
 	local nargs = ins.b - 1
-	if nargs > MAXARGS then
-		frame:refuse(pc, "a compiled function takes at most %d arguments, not %d", MAXARGS, nargs)
-	end
+	frame:check(pc, nargs <= MAXARGS, "a compiled function takes at most %d arguments, not %d", MAXARGS, nargs)
 	local params = {}
 	for i = 1, nargs do
 		local value = state[ins.a + i]
 		local kind = value ~= nil and value.t or 0
-		if kind ~= INT and kind ~= PACKET then
-			frame:refuse(pc, "argument #%d is a %s, and a compiled call passes numbers and packets",
-				i, shared.typename(value))
-		end
+		frame:check(pc, kind == INT or kind == PACKET,
+			"argument #%d is a %s, and a compiled call passes numbers and packets", i, shared.typename(value))
 		params[i] = kind
 	end
 	return params
@@ -155,9 +142,7 @@ end
 
 function call.CALL(frame, pc, ins, state)
 	local callee = state[ins.a]
-	if ins.b == 0 or ins.c == 0 then
-		frame:refuse(pc, "a call with a variable number of values cannot be compiled")
-	end
+	frame:check(pc, ins.b ~= 0 and ins.c ~= 0, "a call with a variable number of values cannot be compiled")
 	local lower = callee ~= nil and callee:handler("CALL") or subprogram
 	lower(frame, pc, ins, state, callee)
 	filled(frame, pc, ins, state)

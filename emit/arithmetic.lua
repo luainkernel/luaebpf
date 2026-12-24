@@ -109,11 +109,9 @@ end
 -- message calls one type a value, and a join reads as what else it may be
 local function numbers(frame, pc, ...)
 	for _, value in ipairs({...}) do
-		if not value:isinteger() then
-			local name = value:typename()
-			frame:refuse(pc, "attempt to perform arithmetic on a %s",
-				value:exact() and name .. " value" or name)
-		end
+		local name = value:typename()
+		frame:check(pc, value:isinteger(), "attempt to perform arithmetic on a %s",
+			value:exact() and name .. " value" or name)
 	end
 end
 
@@ -138,9 +136,7 @@ local function immediate(frame, pc, ins, state, op, value)
 end
 
 local function numeric(frame, pc, value)
-	if type(value) ~= "number" then
-		frame:refuse(pc, "attempt to perform arithmetic on a %s constant", type(value))
-	end
+	frame:check(pc, type(value) == "number", "attempt to perform arithmetic on a %s constant", type(value))
 	return value
 end
 

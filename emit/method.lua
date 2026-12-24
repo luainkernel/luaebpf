@@ -46,6 +46,11 @@ local function receiverof(ins, state)
 	end
 end
 
+-- whether `recv`, nil for a call of no argument, is the receiver the method was read off
+local function isreceiver(callee, recv)
+	return recv ~= nil and callee.recv:same(recv)
+end
+
 ---
 -- Whether a call is of a method from the register the method was read into, and passes the receiver the
 -- method was read off.
@@ -55,19 +60,15 @@ end
 -- @tparam table callee the method, the value of the call's register
 -- @treturn boolean
 function method.isbound(ins, state, callee)
-	local recv = receiverof(ins, state)
-	return callee.register == ins.a and recv ~= nil and callee.recv:same(recv)
+	return callee.register == ins.a and isreceiver(callee, receiverof(ins, state))
 end
 
 -- a join keeps the method a loop's first pass read, while a later pass may pass another receiver
 local function checkreceiver(frame, pc, ins, state, callee)
 	local recv = receiverof(ins, state)
-	if recv == nil or not callee.recv:same(recv) then
-		frame:refusetype(pc, callee.name, "the " .. callee.recv:typename(), recv)
-	end
-	if callee.register ~= ins.a then -- a variable may hold either of two methods, of which a join keeps one
-		frame:refuse(pc, "'%s' is called through a variable, not where it was read", callee.name)
-	end
+	frame:checktype(pc, isreceiver(callee, recv), callee.name, "the " .. callee.recv:typename(), recv)
+	-- a variable may hold either of two methods, of which a join keeps one
+	frame:check(pc, callee.register == ins.a, "'%s' is called through a variable, not where it was read", callee.name)
 end
 
 -- the call is the lowering the receiver's type declares for a method of its own

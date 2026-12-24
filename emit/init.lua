@@ -153,10 +153,8 @@ local function instruction(frame, pc, entry)
 	local handler = handlers[ins.op]
 	frame.code:place(frame.labels[pc])
 	frame.code:source(frame.proto.lines[pc])
-	if handler == nil then
-		local opname = opnames[ins.op]
-		frame:refuse(pc, "%s", refusals[opname] or opname .. " cannot be compiled")
-	end
+	local opname = opnames[ins.op]
+	frame:check(pc, handler, "%s", refusals[opname] or opname .. " cannot be compiled")
 	if handler(frame, pc, ins, state) ~= false then
 		frame:reach(pc + 1, state)
 	end
@@ -211,9 +209,7 @@ end
 -- @raise `<file>:<line>: <reason>` for every construct the subset refuses
 local function lower(frame)
 	frame:stack(1, frame:depth())
-	if frame.proto.isvararg then
-		frame:refuse(1, VARARG)
-	end
+	frame:check(1, not frame.proto.isvararg, VARARG)
 	frame.entry = {}
 	frame.bounded = {}
 	for _ = 1, ROUNDS do
@@ -237,11 +233,9 @@ end
 --   the <S16_MAX> a jump reaches`, the line where the function is defined
 local function reachable(frame)
 	local offsets = frame.unit.offsets
-	if not frame.code:reaches(offsets.MIN, offsets.MAX) then
-		frame:refuse(nil,
-			"the function compiles to %d instructions, and a jump in it spans more than the %d a jump reaches",
-			frame.code:len(), offsets.MAX)
-	end
+	frame:check(nil, frame.code:reaches(offsets.MIN, offsets.MAX),
+		"the function compiles to %d instructions, and a jump in it spans more than the %d a jump reaches",
+		frame.code:len(), offsets.MAX)
 end
 
 --- The program.
@@ -265,9 +259,7 @@ local function compile(unit, fn, read, name, params, isprogram)
 		default = unit.default, isprogram = isprogram, name = identifier(unit, name), loops = {},
 	}
 	frame.chunk = frame.proto.source:gsub("^@", "")
-	if isprogram and read.numparams > 1 then
-		frame:refuse(nil, "a program takes one argument, the context")
-	end
+	frame:check(nil, not isprogram or read.numparams <= 1, "a program takes one argument, the context")
 	unit.lowering[fn] = true
 	unit.functions[fn] = frame
 	table.insert(unit.order, frame)
@@ -292,29 +284,21 @@ end
 --   takes <n> arguments and is called with <m>`
 local function subprogram(frame, pc, fn, name, params)
 	local unit = frame.unit
-	if unit.lowering[fn] then
-		frame:refuse(pc, "recursion through '%s'", name or "a function")
-	end
+	frame:check(pc, not unit.lowering[fn], "recursion through '%s'", name or "a function")
 	local compiled = unit.functions[fn]
 	if compiled ~= nil then
-		if #compiled.params ~= #params then
-			frame:refuse(pc, "'%s' is called with %d arguments and compiled with %d",
-				compiled.name, #params, #compiled.params)
-		end
+		frame:check(pc, #compiled.params == #params, "'%s' is called with %d arguments and compiled with %d",
+			compiled.name, #params, #compiled.params)
 		for i = 1, #params do
-			if compiled.params[i] ~= params[i] then
-				frame:refuse(pc, "'%s' is called with a %s and compiled with a %s", compiled.name,
-					shared.typenames[params[i]], shared.typenames[compiled.params[i]])
-			end
+			frame:check(pc, compiled.params[i] == params[i], "'%s' is called with a %s and compiled with a %s",
+				compiled.name, shared.typenames[params[i]], shared.typenames[compiled.params[i]])
 		end
 		return compiled
 	end
 	local read = proto.read(fn)
 	-- without this the prologue reads a register the call never set, and the verifier names it
-	if read.numparams > #params then
-		frame:refuse(pc, "'%s' takes %d arguments and is called with %d", name or "a function",
-			read.numparams, #params)
-	end
+	frame:check(pc, read.numparams <= #params, "'%s' takes %d arguments and is called with %d",
+		name or "a function", read.numparams, #params)
 	return compile(unit, fn, read, name, params, false)
 end
 

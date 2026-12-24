@@ -26,6 +26,8 @@ local NUL     <const> = 1  -- the byte key__sz counts past the key, which the kf
 local INTSIZE <const> = 4  -- the kfunc answers an int
 local ABSENT  <const> = -1 -- what the kfunc answers where Lua answers nil (luakfunc_action)
 
+local UNBOUND <const> = "a runtime is called through its method; write %s"
+
 local proxy = {} -- no method: it marks what lunatik.runtime returns, which SELF and CALL look for
 
 local runtime = {proxy = proxy}
@@ -55,9 +57,7 @@ end
 
 -- 'r:run' reads the one method a runtime has, the kfunc's own verb
 function runtimereads.SELF(frame, pc, ins, state, recv, name)
-	if name ~= "run" then
-		frame:refuse(pc, "a runtime has no method '%s'; write %s", name, written(recv))
-	end
+	frame:check(pc, name == "run", "a runtime has no method '%s'; write %s", name, written(recv))
 	state[ins.a] = shared.value{t = RUN, name = recv.name, recv = recv, register = ins.a}
 end
 
@@ -65,22 +65,17 @@ local function arguments(frame, pc, ins, state)
 	local nargs = ins.b - 1 - method.RECEIVER
 	for i = 1, nargs do
 		local value = state[ins.a + method.RECEIVER + i]
-		if value == nil or not value:isinteger() then
-			frame:refuse(pc, "argument #%d is a %s, and a call into the runtime passes numbers", i,
-				shared.typename(value))
-		end
+		frame:check(pc, shared.isinteger(value), "argument #%d is a %s, and a call into the runtime passes numbers", i,
+			shared.typename(value))
 	end
 	return nargs
 end
 
 local function placed(frame, pc, state, callee)
-	if not frame.isprogram then
-		frame:refuse(pc, "%s can only be called from the program's own function", callee:named("a runtime"))
-	end
+	frame:check(pc, frame.isprogram, "%s can only be called from the program's own function", callee:named("a runtime"))
 	local ctx = state[CTXREG]
-	if ctx == nil or ctx.t ~= packet.CTX then
-		frame:refuse(pc, "a call into the runtime passes the context, which the program's parameter does not hold")
-	end
+	frame:check(pc, ctx ~= nil and ctx.t == packet.CTX,
+		"a call into the runtime passes the context, which the program's parameter does not hold")
 end
 
 -- the kfunc reads the key and the arguments by address, so both go below the frame
@@ -113,14 +108,12 @@ local function pass(frame, key, at, args, nargs)
 end
 
 function runtimereads.CALL(frame, pc, _, _, callee)
-	frame:refuse(pc, "a runtime is called through its method; write %s", written(callee))
+	frame:refuse(pc, UNBOUND, written(callee))
 end
 
 -- read by GETTABLE, run may sit in a variable and be called from another register, or on another value
 function runreads.CALL(frame, pc, ins, state, callee)
-	if not method.isbound(ins, state, callee) then
-		frame:refuse(pc, "a runtime is called through its method; write %s", written(callee))
-	end
+	frame:check(pc, method.isbound(ins, state, callee), UNBOUND, written(callee))
 	placed(frame, pc, state, callee)
 	local code, key, nargs = frame.code, callee.recv.k.key, arguments(frame, pc, ins, state)
 	local at, args = stage(frame, pc, ins, state, key, nargs)
@@ -162,10 +155,9 @@ end
 --   the paths join`, and what `luaebpf.emit.frame.stackframe:narrow` raises
 function runtime.test(frame, pc, ins, state, taken)
 	local value = state[ins.a]
-	if value.t ~= ANSWER then
-		frame:refuse(pc, "%s joined another value here, whose nil is 0 and not -1; test it before the paths join",
-			value:named("a runtime answer"))
-	end
+	frame:check(pc, value.t == ANSWER,
+		"%s joined another value here, whose nil is 0 and not -1; test it before the paths join",
+		value:named("a runtime answer"))
 	return frame:narrow(pc, ins, state, ABSENT, taken, number)
 end
 

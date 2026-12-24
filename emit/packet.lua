@@ -77,9 +77,8 @@ end
 -- assigned on it is refused, and a packet bound is named for what it is
 local function contextfield(frame, pc, key)
 	local packet = frame.unit.context.packet
-	if key == packet.base or key == packet.limit then
-		frame:refuse(pc, "'%s' is a packet bound, not a number; '#' on the packet is its length", key)
-	end
+	frame:check(pc, key ~= packet.base and key ~= packet.limit,
+		"'%s' is a packet bound, not a number; '#' on the packet is its length", key)
 	frame:refuse(pc, "the context has no field '%s'", key)
 end
 
@@ -97,9 +96,7 @@ end
 
 local function contextlen(frame, pc, ins, state)
 	local length = frame.unit.context.length
-	if length == nil then
-		frame:refuse(pc, "the context has no length; '#' on the packet is its length")
-	end
+	frame:check(pc, length, "the context has no length; '#' on the packet is its length")
 	contextload(frame, state, ins.a, ins.b, layout(frame)[length])
 end
 contextreads.LEN = contextlen
@@ -108,15 +105,13 @@ contextreads.LEN = contextlen
 -- the compiler holds is refused at its line
 local function contextstore(frame, pc, ins, state, field)
 	local value = state[ins.a + 2]
-	if value == nil or not value:isinteger() then
-		frame:refusetype(pc, field.name, "a number", value)
-	end
+	frame:checktype(pc, shared.isinteger(value), field.name, "a number", value)
 	local src = frame:getreg(pc, state, ins.a + 2, insn.reg.R2)
 	local bits = field.size * BYTE
 	if value.k == nil then
 		frame:fitsunsigned(pc, src, field.size, "out of bounds")
-	elseif value.k >> bits ~= 0 then
-		frame:refuse(pc, "'%s' takes 0 to %d, not %d", field.name, (1 << bits) - 1, value.k)
+	else
+		frame:check(pc, value.k >> bits == 0, "'%s' takes 0 to %d, not %d", field.name, (1 << bits) - 1, value.k)
 	end
 	frame.code:store(frame:fetch(ins.a + 1, insn.reg.R1), field.offset, src, field.size)
 end
@@ -126,9 +121,7 @@ end
 local function contextcall(frame, pc, ins, state, name)
 	local context = frame.unit.context
 	local member = context.methods[name]
-	if not member then
-		frame:refuse(pc, "the context has no method '%s'", name)
-	end
+	frame:check(pc, member, "the context has no method '%s'", name)
 	local field = layout(frame)[member]
 	if context.writable[name] and ins.b > VALUEARGS then
 		contextstore(frame, pc, ins, state, field)
@@ -230,9 +223,7 @@ local LAYERARGS <const> = 2
 -- subprogram in one argument, with nothing to keep live across a call
 local function contextpacket(frame, pc, ins, state, name)
 	local packet = frame.unit.context.packet
-	if packet.layered and ins.b > LAYERARGS then
-		frame:refuse(pc, "'%s' with a layer is not compiled yet", name)
-	end
+	frame:check(pc, not packet.layered or ins.b <= LAYERARGS, "'%s' with a layer is not compiled yet", name)
 	local ctx = frame:fetch(ins.a + 1, insn.reg.R3)
 	frame:setreg(ins.a, ctx)
 	state[ins.a] = shared.value{t = PACKET, name = name}
@@ -255,19 +246,11 @@ shared.kind(shared.OTHER, iscodec, codecreads)
 -- a view of the struct a codec lays out, from an offset into the packet: its register holds the
 -- offset, and its state the codec, whose layout a field is read at
 function codecreads.method(frame, pc, ins, state, callee)
-	if callee.name ~= "view" then
-		frame:refuse(pc, "a codec's '%s' cannot be called in a compiled function", callee.name)
-	end
-	if ins.b - 1 < VIEWARGS then
-		frame:refuse(pc, "'view' takes the packet and an offset")
-	end
+	frame:check(pc, callee.name == "view", "a codec's '%s' cannot be called in a compiled function", callee.name)
+	frame:check(pc, ins.b - 1 >= VIEWARGS, "'view' takes the packet and an offset")
 	local data, at = state[ins.a + 2], state[ins.a + 3]
-	if data == nil or data.t ~= PACKET then
-		frame:refusetype(pc, "view", "the packet", data)
-	end
-	if at == nil or not at:isinteger() then
-		frame:refusetype(pc, "view", "an offset", at)
-	end
+	frame:checktype(pc, data ~= nil and data.t == PACKET, "view", "the packet", data)
+	frame:checktype(pc, shared.isinteger(at), "view", "an offset", at)
 	frame:setreg(ins.a, frame:fetch(ins.a + 3, insn.reg.R1))
 	state[ins.a] = shared.value{t = VIEW, codec = callee.recv.k}
 end
@@ -293,13 +276,9 @@ function packetreads.method(frame, pc, ins, state, callee)
 		return packet.nomethod(frame, pc, ins, state, callee)
 	end
 	-- getreg takes any word, so an unchecked offset reads where the interpreter would raise
-	if ins.b - 1 < ACCESSARGS then
-		frame:refuse(pc, "'%s' takes an offset", callee.name)
-	end
+	frame:check(pc, ins.b - 1 >= ACCESSARGS, "'%s' takes an offset", callee.name)
 	local at = state[ins.a + 2]
-	if at == nil or not at:isinteger() then
-		frame:refusetype(pc, callee.name, "a number", at)
-	end
+	frame:checktype(pc, shared.isinteger(at), callee.name, "a number", at)
 	packetread(frame, pc, ins, state, access, callee.name)
 end
 
@@ -332,16 +311,10 @@ end
 -- a field of a view: one packet read, at the view's offset plus the field's, of the field's width or
 -- of the load that covers a bitfield, then read as the codec reads it
 local function viewfield(frame, pc, ins, state, value, key)
-	if value.codec == nil then
-		frame:refuse(pc, "a view here is of more than one struct")
-	end
+	frame:check(pc, value.codec, "a view here is of more than one struct")
 	local field = fieldof(value.codec, key)
-	if field == nil then
-		frame:refuse(pc, "a view has no field '%s'", key)
-	end
-	if not insn.loadable(field.size) then
-		frame:refuse(pc, "a view reads 1, 2, 4 or 8 bytes at a time, not %d", field.size)
-	end
+	frame:check(pc, field, "a view has no field '%s'", key)
+	frame:check(pc, insn.loadable(field.size), "a view reads 1, 2, 4 or 8 bytes at a time, not %d", field.size)
 	packetload(frame, pc, holder(frame, pc, state), ins.b, field.offset, field, string.format("field '%s'", key))
 	frame:decode(state, ins.a, field, key)
 end

@@ -57,9 +57,7 @@ end
 
 function loads.LOADKX(frame, pc, ins, state)
 	local extra = frame.proto.code[pc + 1]
-	if extra == nil or extra.op ~= proto.opcodes.EXTRAARG then
-		frame:refuse(pc, "LOADKX is not followed by EXTRAARG")
-	end
+	frame:check(pc, extra ~= nil and extra.op == proto.opcodes.EXTRAARG, "LOADKX is not followed by EXTRAARG")
 	frame:resolve(pc, state, ins.a, frame:constant(pc, extra.ax))
 	frame:reach(pc + 2, state)
 	return false
@@ -87,9 +85,7 @@ end
 
 local function upvalue(frame, pc, i)
 	local name, value = debug.getupvalue(frame.fn, i + 1)
-	if name == nil then
-		frame:refuse(pc, "upvalue #%d does not exist", i + 1)
-	end
+	frame:check(pc, name, "upvalue #%d does not exist", i + 1)
 	return value, name
 end
 
@@ -99,9 +95,8 @@ function loads.GETUPVAL(frame, pc, ins, state)
 end
 
 local function lookup(frame, pc, container, key, name)
-	if container == nil or type(container.k) ~= "table" then
-		frame:refuse(pc, "'%s' is read from a value the compiler cannot resolve", name)
-	end
+	frame:check(pc, container ~= nil and type(container.k) == "table",
+		"'%s' is read from a value the compiler cannot resolve", name)
 	return container.k[key]
 end
 
@@ -123,10 +118,8 @@ otherwise.SETTABLE, otherwise.SETI = unwritable, unwritable
 function otherwise.GETTABUP(frame, pc, ins, state, env, key)
 	local upname = env.name
 	local value = lookup(frame, pc, env, key, upname)
-	if value == nil then
-		local read = upname == "_ENV" and string.format("global '%s'", key) or string.format("'%s.%s'", upname, key)
-		frame:refuse(pc, "%s is not a compile-time value", read)
-	end
+	local read = upname == "_ENV" and string.format("global '%s'", key) or string.format("'%s.%s'", upname, key)
+	frame:check(pc, value ~= nil, "%s is not a compile-time value", read)
 	frame:resolve(pc, state, ins.a, value, key)
 end
 
@@ -147,9 +140,7 @@ function loads.GETFIELD(frame, pc, ins, state)
 end
 
 local function unassignable(frame, pc, _, _, env)
-	if nameof(env) == "_ENV" then
-		frame:refuse(pc, "a global cannot be assigned in a compiled function")
-	end
+	frame:check(pc, nameof(env) ~= "_ENV", "a global cannot be assigned in a compiled function")
 	unwritable(frame, pc)
 end
 otherwise.SETFIELD, otherwise.SETTABUP = unassignable, unassignable
@@ -180,9 +171,7 @@ end
 function otherwise.GETTABLE(frame, pc, ins, state, container)
 	local key = state[ins.c]
 	local name = nameof(container)
-	if key == nil or key.k == nil then
-		frame:refuse(pc, "'%s' is indexed by a value the compiler cannot resolve", name)
-	end
+	frame:check(pc, key ~= nil and key.k ~= nil, "'%s' is indexed by a value the compiler cannot resolve", name)
 	frame:resolve(pc, state, ins.a, lookup(frame, pc, container, key.k, name))
 end
 
@@ -194,9 +183,7 @@ end
 
 -- the receiver is past A already, where SELF or the MOVE before GETTABLE copied it for the call
 function otherwise.SELF(frame, pc, ins, state, recv, name)
-	if not hasmethods(recv) then
-		frame:refuse(pc, "a method call cannot be compiled")
-	end
+	frame:check(pc, hasmethods(recv), "a method call cannot be compiled")
 	state[ins.a] = method.new(recv, name, ins.a)
 end
 

@@ -293,7 +293,7 @@ instruction alone computes something else, the compiler emits what lies between:
 <td> <code>v.field</code> of a struct value </td>
 <td> the field the codec decodes, most significant byte first where the layout marks it <code>bigendian</code>, and a bitfield as the codec&rsquo;s view takes it out of its load </td>
 <td> a load the verifier refuses until the program tests the lookup, in the kernel&rsquo;s byte order </td>
-<td> a load at the field&rsquo;s offset and width, a <code>BPF_END</code> to big-endian where the layout marks a field wider than a byte <code>bigendian</code>, and the sign extended where the field is signed; for a bitfield, the load that covers it shifted right and masked, and the weight of its sign bit taken twice where it is signed, as the view computes it </td>
+<td> a load at the field&rsquo;s offset and width, or, past offset 32767, the last an instruction holds, the offset added to a copy of the value&rsquo;s pointer and a load at 0; then a <code>BPF_END</code> to big-endian where the layout marks a field wider than a byte <code>bigendian</code>, and the sign extended where the field is signed; for a bitfield, the load that covers it shifted right and masked, and the weight of its sign bit taken twice where it is signed, as the view computes it </td>
 </tr>
 <tr>
 <td> <code>return v</code>, the verdict </td>
@@ -1331,9 +1331,11 @@ cases. Four frames, one after the other, over a map that starts empty:</p>
 the same map with the kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a>, as <code>map.hash("/sys/fs/bpf/lunatik/&lt;script&gt;/seen", "I4",
 "I8")&lt;code&gt;. A &lt;/code&gt;struct</code> value is read a field at a time, by a load at the field&rsquo;s offset and width,
 which a field wider than a byte that the layout marks <code>bigendian</code> follows with <code>BPF_END</code>: a byte
-swap on a little-endian kernel, so the field reads as the codec decodes it. A bitfield is the load
-that covers it, shifted right by its shift and masked by its mask, <code>ihl</code> of an IPv4 header the low
-nibble of its first byte on a little-endian kernel.</p>
+swap on a little-endian kernel, so the field reads as the codec decodes it. An instruction holds its
+offset in 16 bits, signed, so for a field past offset 32767 the program copies the value&rsquo;s pointer
+to <code>r1</code>, adds the offset to it and loads at 0. A bitfield is the load that covers it, shifted right
+by its shift and masked by its mask, <code>ihl</code> of an IPv4 header the low nibble of its first byte on a
+little-endian kernel.</p>
 
 <h3 id="a-struct-key">A struct key</h3>
 
@@ -1963,7 +1965,7 @@ and <code>r3</code> holds the <code>__sk_buff</code>.</p>
 <span>luaebpf master ·
 <a href="../../topics/09-luaebpf-by-example.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 13:36:32</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 14:20:37</span>
 </div>
 </footer>
 </body>

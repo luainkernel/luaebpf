@@ -18,7 +18,8 @@
 #     opcode, first line and source are asserted in the body, and a '/' reads as IDIV
 #   - a function and the one it returns, and two functions, written on one line, each read as
 #     themselves
-#   - xdp.program, which the CLI's Lua compiled from source, is refused as a compiled function
+#   - xdp.program, which the CLI's Lua compiled from source, is refused as a compiled function, and
+#     string.len, a C function, at the line that asks proto.read for it
 # The body asserts and raises, so the case reads what luaebpf printed and its exit status.
 #
 # Usage: sudo bash tests/host.sh

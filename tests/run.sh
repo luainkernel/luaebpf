@@ -15,7 +15,7 @@ LIB=/usr/local/share/luaebpf/tests/lib.sh
 [ -r "$LIB" ] || { echo "luaebpf: $LIB is missing; run make tests_install" >&2; exit 1; }
 
 SEP=""
-CASES="helpers host scripts standalone object types order pass lineinfo arith divzero verdict branch forconst forvar call"
+CASES="helpers host scripts standalone object check types order pass lineinfo arith divzero verdict branch forconst forvar call"
 CASES="$CASES btfview ctx packet bounds nonlinear mark mapget mapset lpm percpu queue struct structkey view far refuse"
 CASES="$CASES count budget license device callback miss partition nobtf report command relink alone"
 

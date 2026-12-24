@@ -12,6 +12,7 @@
 -- @module luaebpf.emit.frame
 
 local class = require("lunatik.class")
+local check = require("luaebpf.check")
 local insn  = require("luaebpf.insn")
 local proto = require("luaebpf.proto")
 
@@ -95,9 +96,7 @@ local function newtype(name, ...)
 	nextbit = bit << 1
 	typenames[bit] = name
 	for _, class in ipairs(among) do
-		if classes[class] == nil then
-			error(string.format("'%s' is not a class the frame reads", class), 2)
-		end
+		check(classes[class], "'%s' is not a class the frame reads", class)
 		classes[class] = classes[class] | bit
 	end
 	declared[bit] = {reads = reads, kinds = {}}

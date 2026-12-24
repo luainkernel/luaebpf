@@ -72,7 +72,8 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   whose `numparams`, `maxstacksize`, first opcode, first line and source the
   body asserts, with `/` read as `IDIV`; a function and the one it returns,
   and two functions, written on one line, each read as themselves; and
-  `xdp.program`, which the CLI's Lua compiled from source, is refused. The
+  `xdp.program`, which the CLI's Lua compiled from source, is refused, and
+  `string.len`, a C function, at the line that asks for it. The
   body reads none of the host's modules: a `luaebpf.*` module the compiler
   itself does not load is reached through the host's path, and `class` and
   `struct` come from the kernel scripts though a Lua module on
@@ -131,6 +132,14 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   `llvm-objdump` reads the big-endian object for `bpfeb` as it reads the
   little-endian one for `bpfel`. Skips when `readelf` or `bpftool` is missing,
   or when `luaebpf` is not installed, and the `llvm-objdump` case where it is.
+- **check**: no program: the CLI's Lua loads `luaebpf.check` alone, the
+  check a refusal of the compiler that names its caller's line is written
+  with. A condition that holds raises nothing and leaves its message
+  unformatted, one that fails in a coroutine with no function outside the file
+  that checks raises the message with no line, and one that fails in a function
+  the file's own body called names the line of that call. **mapget** and
+  **types** hold the line of a call from another file. Skips when `luaebpf` is
+  not installed.
 - **types**: no program: the CLI's Lua loads `luaebpf.emit.frame` alone and
   declares types through `frame.type`. One declared into `word` and `untested`
   takes a bit of its own, under its name, in those two classes and not in
@@ -530,7 +539,8 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   and nil last, a float the CLI's `math`
   returns, as a value, as a
   table's field and as the default verdict, a float literal `lunatic` refuses
-  to parse, a C function handed to `xdp.program`, a function the CLI's Lua
+  to parse, a C function handed to `xdp.program`, in a call the body returns
+  and at the line of one it does not, a function the CLI's Lua
   compiled from a string, a map key the compiler holds that its spec does not
   pack, in a register and as a `GETI` index, a value it does not pack, and
   `xdp.program` and `tc.program` called with no default verdict, with options

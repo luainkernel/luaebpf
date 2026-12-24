@@ -15,6 +15,7 @@
 -- @module luaebpf.proto
 
 local standalone = require("luaebpf.standalone")
+local check      = require("luaebpf.check")
 local kernel     = require("luaebpf.bytecode.kernel")
 local host       = require("luaebpf.bytecode.host")
 local undump     = require("luaebpf.undump")
@@ -148,9 +149,7 @@ end
 --   requires, installed as source`
 function proto.read(fn)
 	local info = debug.getinfo(fn, "S")
-	if info.what == "C" then
-		error("bad argument #1 to 'read' (Lua function expected)", 2)
-	end
+	check(info.what ~= "C", "bad argument #1 to 'read' (Lua function expected)")
 	if not loaded[info.source] then
 		error(string.format("%s:%d: %s", info.short_src, info.linedefined, ELSEWHERE), 0)
 	end

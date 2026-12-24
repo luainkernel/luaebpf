@@ -30,6 +30,10 @@ local function outer(_) return function(_) return 1 end end
 
 local pass, drop = function(_) return 2 end, function(_) return 1 end
 
+local function readnative()
+	proto.read(string.len)
+end
+
 local read = proto.read(subject)
 assert(read.numparams == 2, "numparams is " .. read.numparams)
 assert(read.maxstacksize >= 2, "maxstacksize is " .. read.maxstacksize)
@@ -45,6 +49,9 @@ assert(proto.read(pass).code[1].sbx == 2 and proto.read(drop).code[1].sbx == 1,
 local ok, err = pcall(proto.read, xdp.program)
 assert(not ok and err:match("a compiled function is defined in the program file"),
 	"xdp.program, the compiler's own Lua, is read as a compiled function: " .. tostring(err))
+ok, err = pcall(readnative)
+assert(not ok and err:match("host%.bpf%.lua:34: bad argument #1 to 'read' %(Lua function expected%)$"),
+	"a C function is not refused at the line that reads it: " .. tostring(err))
 assert(require("luaebpf.probe") == "host",
 	"a luaebpf.* module the compiler itself does not load is not reached from the body")
 

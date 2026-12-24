@@ -300,7 +300,9 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   context, `ingress_ifindex`, which the kernel's skb object does not carry, a
   field the struct does not carry, `skb:priority` and `skb:mark` given a boolean
   and a constant past 32 bits or below zero, `skb:connmark()`, which the
-  kernel's skb object has and the context does not, `ctx.data`,
+  kernel's skb object has and the context does not, `skb:vlan()` read before a
+  test, in arithmetic, by `==`, by `<`, as a setter's value and where a join met
+  it with another value, `ctx.data`,
   `ctx:data()` on XDP and
   `skb:packet()` on TC, each the other's name for the packet, and
   `skb:data("net")`, a layer no compiled read reaches yet, are refused with
@@ -359,6 +361,19 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   since `__netif_receive_skb_core` runs tcx before the bridge's `rx_handler`,
   which runs `NF_BR_PRE_ROUTING` on the same skb. Skips without `nft`, on a
   kernel whose configuration lacks a bridge, nftables' bridge family or tcx,
+  and where luaebpf's loader names a libbpf older than tcx.
+- **vlan**: `skb:vlan()` at the tcx ingress of a port, a veth whose peer sits in
+  a namespace and sends each frame twice, as it is and with an 802.1Q tag in its
+  bytes, which the kernel takes out before the program runs. A rule of an nft
+  netdev table at the port's ingress, after tcx, counts the frames that pass:
+  the program drops the frame without the tag and passes the one with it, where
+  `skb:vlan()` is the ID the frame's payload names and the EtherType at offset
+  12 is the frame's own, for a tag of ID 10, one of ID 0 and one with every bit
+  set, whose ID is 4095; with no program at the port every frame passes. One
+  function, compiled into a program and run by the tc callback the program calls
+  over the same skb, reads the same of each frame; that case skips where
+  Lunatik is not installed or `luatc` publishes no BTF. Skips without `nft` or
+  `socat`, on a kernel whose configuration lacks nftables' netdev family or tcx,
   and where luaebpf's loader names a libbpf older than tcx.
 - **mapget**: the maps a program file declares are created and pinned by
   `bpftool prog loadall ... pinmaps`, each as the type its constructor names,

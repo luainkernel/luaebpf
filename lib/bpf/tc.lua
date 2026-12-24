@@ -24,8 +24,12 @@
 -- `skb:ifindex()` its device's index, `skb:hash()` its flow hash, `skb:mark()` its mark and
 -- `skb:priority()` its priority, which `skb:mark(v)` and `skb:priority(v)` set to a value from 0
 -- up to `U32_MAX`, returning it. A value outside them is refused where the compiler holds it, and
--- stops the program where the program computes it. Any other method is refused, `skb:connmark()`
--- among them. `skb.data`/`skb.data_end` are the packet's bounds rather than numbers, and
+-- stops the program where the program computes it. `skb:vlan()` is the ID, from 0 to 4095, of the VLAN
+-- tag the skb carries, or nil where it carries none, and the program tests it before it reads it. At
+-- ingress that is the frame's first tag, which the kernel or the device took out of the bytes
+-- `skb:data()` reads, where a second tag stays; at egress it is the tag a VLAN device left in the skb
+-- for the device to insert. Any other method is refused, `skb:connmark()` among them.
+-- `skb.data`/`skb.data_end` are the packet's bounds rather than numbers, and
 -- `skb:data()` is the whole packet from `skb->data`, `#skb` bytes long, read as `ctx:packet()` is
 -- in `bpf.xdp` whether the skb is linear or not; a layer is refused.
 --
@@ -59,11 +63,15 @@ local EGRESS  <const> = "tcx/egress"
 -- what lib/luatc.c registers for a TC program, which libbpf resolves in the module's BTF
 local KFUNC <const> = "bpf_luatc_run"
 
+-- the ID's bits of a TCI, IEEE 802.1Q's tag control information, under its priority and its DEI
+local VID <const> = 0x0fff
+
 -- the verdicts the kernel's tc callback is held to, luakfunc_action's range in lib/luatc.c
 local actions = programs.actions(action, "a TC action")
 
 -- what a program reaches on its context, spelled as the kernel's skb object spells it
--- (lib/luaskb.c): '#' reads len and each method the field of its name, and a method the kernel
+-- (lib/luaskb.c): '#' reads len and each method the field of its name, but vlan, which reads the
+-- ID out of the tag's TCI where the skb has a tag, as skb_vlan_tag_get_id does, and a method the kernel
 -- lets a program write takes a value. tc_cls_act_is_valid_access allows a write only to mark,
 -- tc_index, priority, tc_classid, cb[0..4], tstamp and queue_mapping, and a write is four bytes
 -- wide (net/core/filter.c); that set is kernel policy rather than layout, so BTF cannot supply it.
@@ -75,7 +83,8 @@ local actions = programs.actions(action, "a TC action")
 local context = {
 	struct = "__sk_buff",
 	length = "len",
-	methods = {ifindex = "ifindex", hash = "hash", mark = "mark", priority = "priority"},
+	methods = {ifindex = "ifindex", hash = "hash", mark = "mark", priority = "priority",
+		vlan = {present = "vlan_present", member = "vlan_tci", mask = VID}},
 	writable = {mark = true, priority = true},
 	packet = {method = "data", layered = true, loadbytes = func.skb_load_bytes, copymax = limits.int.MAX,
 		base = "data", limit = "data_end"},

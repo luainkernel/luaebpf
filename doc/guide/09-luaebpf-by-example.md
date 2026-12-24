@@ -42,9 +42,10 @@ instruction alone computes something else, the compiler emits what lies between:
 | `#p` | the bytes the `data` object views | no instruction: the context holds the two bounds | `data_end` less `data`, both read from the context; on TC `len`, as `#skb` |
 | `skb:data()` on an skb that is not linear | the whole packet, in a tc callback, read from a copy of it | `data_end` ends the linear head, short of the packet | the context register, which the reads hand to `bpf_skb_load_bytes` |
 | `skb:mark(v)`, `skb:priority(v)` | raises outside 0 to `U32_MAX` | a four-byte store keeps the low 32 bits | a value the compiler holds checked against the field's width, and one the program computes tested, which stops the program |
+| `skb:vlan()` | the ID, or nil where the skb carries no tag | `vlan_tci` holds the priority and the DEI above the ID, and an ID of 0 reads as no tag does | -1 where `vlan_present` is 0, and `vlan_tci & 0x0fff` elsewhere, typed "context answer" until a test reads it |
 | `m[k]` | the value, or nil | the helper answers a pointer, or NULL, which the verifier lets the program read only past a test | the helper, and a value typed "value or nil" until `if v then` reads it, on the branch that found it |
 | `limits:run(a, b)` | the callback's verdict, or nil | the kfunc's `int` in the low 32 bits of R0, the only ones the verifier marks defined, and `-1` for nil | the name and the arguments in the frame, the context in R3, R0 sign-extended from 32 bits, and an answer typed "runtime answer" until a test reads it |
-| `if v then`, `v == nil` on an answer | false and true where the call answered nil | a test of zero reads `-1` as true | a comparison with `-1`, the branch that finds it storing the zero word nil is everywhere else |
+| `if v then`, `v == nil` on what `limits:run` or `skb:vlan()` answered | false and true where it answered nil | a test of zero reads `-1` as true | a comparison with `-1`, the branch that finds it storing the zero word nil is everywhere else |
 | `m[k] = v`, `m[k] = nil` | the kernel's `bpf.map` raises when the map refuses the update, or refuses the delete for any reason but an absent key | the helper's return code | the helper, and a stop on any code but zero, or `-ENOENT` from a delete |
 | `m[k]` with `k` outside the key's spec | `string.pack` raises | a store that keeps the low bytes | a key the compiler holds packed when the function is compiled, and one the program computes tested, which stops the program; a value alike |
 | `m[{len = len, net = net}]`, `m` keyed by a `struct` codec | the entry under the bytes `codec:pack` writes for the same fields: each at its offset, the padding zero; raises where a field does not fit | a key is one integer in a word of the frame; a store to the stack not aligned to its width, which the verifier refuses | each field in a word of the frame held for its constructor and its name; at the map's use, the key's bytes zeroed below the frame, each field loaded from its word, tested against its width and sign, which stops the program, swapped where the layout marks it `bigendian`, and stored at its offset in pieces aligned to their width |
@@ -92,9 +93,9 @@ The registers:
   program computes.
 * `r1` to `r5` hold what one line computes.
 
-Every listing ends with the instructions where the function stops: the program's error verdict,
-`XDP_ABORTED` or `TC_ACT_SHOT` in every listing here, whose programs name none, and the exit, under
-the line that closes the function, whatever default verdict it names. After
+The listing of a function that may stop ends with the instructions where it stops: the program's
+error verdict, `XDP_ABORTED` or `TC_ACT_SHOT` in every listing here, whose programs name none, and the
+exit, under the line that closes the function, whatever default verdict it names. After
 them comes a block for each check that stops it, under the check's line, which counts the stop at
 the place of the line the check stands for, `<file>:<line>: <reason>`, logs that line and jumps to
 them. [The packet](#the-packet) shows one whole, and the other listings one line each, whose
@@ -744,6 +745,58 @@ A frame whose byte 15 is 3 leaves its priority at 3 and returns 0, `TC_ACT_OK`. 
 is `ff` gives -1, which instruction 23 finds outside the range: the program stops before the store,
 logs "context.bpf.lua:7: out of bounds" and returns 2, `TC_ACT_SHOT`, so the packet is dropped and
 its priority stays where it was.
+
+The tag of a frame is two more fields of the context, `vlan_present` at 20 and `vlan_tci` at 24, which
+the kernel rewrites into loads of `skb->vlan_all`, made 0 or 1, and of `skb->vlan_tci`, the two members
+the kernel's `skb:vlan()` reads:
+
+```Lua
+local tc     = require("bpf.tc")
+local action = require("linux.tc").action
+
+local GUESTS <const> = 10
+
+return tc.program(function(skb)
+	local id = skb:vlan()
+	if id and id == GUESTS then
+		return action.SHOT
+	end
+	return action.OK
+end, {default = action.OK})
+```
+
+```
+     line 6: return tc.program(function(skb)
+  0  r6 = r1                       skb
+     line 7: local id = skb:vlan()
+  1  r8 = r6
+  2  r3 = *(u32 *)(r8 +20)         __sk_buff.vlan_present
+  3  r2 = -1                       the nil of no tag
+  4  if r3 == 0 goto 7
+  5  r2 = *(u32 *)(r8 +24)         __sk_buff.vlan_tci
+  6  r2 &= 4095                    the ID, without the priority and the DEI
+  7  r7 = r2                       id
+     line 8: if id and id == GUESTS then
+  8  if r7 == -1 goto 10
+  9  goto 12                       a tag
+ 10  r7 = 0                        no tag: the zero word nil is everywhere else
+ 11  goto 18
+ 12  r1 = r7
+ 13  r2 = 10                       GUESTS
+ 14  if r1 != r2 goto 18
+     line 9: return action.SHOT
+ 15  r8 = 2                        TC_ACT_SHOT
+ 16  r0 = r8
+ 17  exit
+     line 11: return action.OK
+ 18  r8 = 0                        TC_ACT_OK
+ 19  r0 = r8
+ 20  exit
+```
+
+A frame of VLAN 10 sent with priority 7 has `e0 0a` for its TCI: instruction 6 leaves 10 of it, and the
+program returns 2. One without a tag leaves -1 in `r7`, which instruction 8 finds, and the program
+returns 0; so does one whose tag has ID 0, through instructions 9 and 14.
 
 ## Maps
 

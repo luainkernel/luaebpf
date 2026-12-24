@@ -139,11 +139,15 @@ and the stub falls back.
 TC programs get `skb`, a proxy spelled as the kernel's `skb` object a TC callback reaches through
 `ctx:skb()`: `#skb` is the packet's length, `skb:ifindex()` its device's index, `skb:hash()` the
 flow hash the skb carries as it stands, `skb:mark()` its mark and `skb:priority()` its priority,
-which `skb:mark(v)` and `skb:priority(v)` set and answer, the two of its five `__sk_buff` fields
+which `skb:mark(v)` and `skb:priority(v)` set and answer, the two of those five `__sk_buff` fields
 the kernel lets a program write. The kernel object takes either from 0 up to `U32_MAX` and raises
 outside them,
 so a value the compiler holds outside them is refused at its line and one the program computes
-stops the program. The object has methods and no fields, so a field read or assigned is
+stops the program. `skb:vlan()` is the ID of the VLAN tag the skb carries, or nil where it carries
+none, a number the program tests before it reads, as it tests a runtime's answer: the kernel object
+reads `skb_vlan_tag_present` and `skb_vlan_tag_get_id`, and the program `vlan_present` and the low
+twelve bits of `vlan_tci`, which the kernel rewrites into loads of the same two members of the skb.
+The object has methods and no fields, so a field read or assigned is
 refused, and `__sk_buff`'s `ingress_ifindex`, which it does not carry, is refused too.
 `skb:data()` is the packet from `skb->data`, which in a TC program is the MAC header, and
 `skb:data("net")` and `skb:data("mac")`, the views the kernel object starts at a header, are

@@ -201,8 +201,9 @@ a map value the program has not tested yet and a struct map value are pointers t
 read through their proxy; a table, a function or a string the body computed, and the method a call
 on a proxy reads, are values only the compiler holds. Each type is a bit the module that makes it
 declares, through `frame.type`, with the classes `frame.lua`'s checks read: `word`, a value the
-kernel holds as a word, `proxy`, a pointer read through its proxy, and `untested`, a word the
-program must test before the kernel reads it, and with what a value of it does under each opcode
+kernel holds as a word, `proxy`, a pointer read through its proxy, `untested`, a word the
+program must test before the kernel reads it, and `optional`, an untested number that holds -1 where
+Lua has nil, which one test in `frame.lua` narrows, and with what a value of it does under each opcode
 that reads one: a field of it, a field written into it, an index into it, a method read off it and
 the call of that method, its length and a call of it. The opcode looks the handler up by the
 value's type, the value's `handler`, and does its own, a read of a table the body holds or a refusal,

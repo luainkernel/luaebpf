@@ -18,13 +18,12 @@ local method = require("luaebpf.emit.method")
 -- one, declared in place below
 local runtimereads, runreads = {}, {}
 
-local ANSWER <const> = shared.type("runtime answer", "word", "untested")
+local ANSWER <const> = shared.type("runtime answer", "word", "untested", "optional")
 local RUN    <const> = shared.type("runtime method", "method", runreads)
 
 local CTXREG  <const> = 0  -- the program's parameter, which the call passes as the context
 local NUL     <const> = 1  -- the byte key__sz counts past the key, which the kfunc writes in place
 local INTSIZE <const> = 4  -- the kfunc answers an int
-local ABSENT  <const> = -1 -- what the kfunc answers where Lua answers nil (luakfunc_action)
 
 local UNBOUND <const> = "a runtime is called through its method; write %s"
 
@@ -125,40 +124,6 @@ function runreads.CALL(frame, pc, ins, state, callee)
 		frame:setreg(ins.a, insn.reg.R0)
 		state[ins.a] = shared.value{t = ANSWER, name = callee.name}
 	end
-end
-
----
--- Whether a register holds what a call into the runtime answered, alone or joined with another type.
--- @function luaebpf.emit.runtime.answers
--- @tparam[opt] table value the value in the abstract state
--- @treturn boolean
-function runtime.answers(value)
-	return value ~= nil and (value.t & ANSWER) ~= 0
-end
-
--- the answer the arm that found one holds, a number from here on
-local function number(_, _, state, i, value)
-	state[i] = shared.value{t = shared.INT, name = value.name}
-end
-
----
--- Narrows the answer of a call into the runtime where the program tests it: `if v then` and `v == nil`
--- compare it with the kfunc's -1.
--- @function luaebpf.emit.runtime.test
--- @tparam table frame the frame of the function being lowered
--- @tparam integer pc the instruction, whose line a refusal names
--- @tparam table ins the instruction, as `luaebpf.proto` decodes it
--- @tparam table state the abstract state, a value per Lua register
--- @tparam boolean taken whether the opcode's jump is the arm that found a number
--- @treturn boolean `false`, the state carried
--- @raise `<chunk>:<line>: '<name>' joined another value here, whose nil is 0 and not -1; test it before
---   the paths join`, and what `luaebpf.emit.frame.stackframe:narrow` raises
-function runtime.test(frame, pc, ins, state, taken)
-	local value = state[ins.a]
-	frame:check(pc, value.t == ANSWER,
-		"%s joined another value here, whose nil is 0 and not -1; test it before the paths join",
-		value:named("a runtime answer"))
-	return frame:narrow(pc, ins, state, ABSENT, taken, number)
 end
 
 return runtime

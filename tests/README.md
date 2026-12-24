@@ -529,7 +529,9 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
 - **refuse**: every construct the phase 1 subset refuses, one program file per
   row, asserted on its exact message and Lua line, on the non-zero exit, and
   on no object being left behind; a global, a table of the body and a map's
-  field written through an upvalue, a verdict that may be nil, which a register
+  field written through an upvalue, a table of the body indexed by a value the
+  compiler does not hold, a field of a table the function builds given a
+  boolean from a register, a verdict that may be nil, which a register
   cannot tell from `0`, a join compared by `==` and by `<`, tested and in
   arithmetic and a string the body holds, alone and joined with another, each
   refusal naming the type the register holds first and what else it may be,
@@ -540,7 +542,9 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   returns, as a value, as a
   table's field and as the default verdict, a float literal `lunatic` refuses
   to parse, a C function handed to `xdp.program`, in a call the body returns
-  and at the line of one it does not, a function the CLI's Lua
+  and at the line of one it does not, a return of two values, a call whose
+  arguments are all another call returns, one with more arguments than the
+  function was compiled with, a `for` whose limit is nil, a function the CLI's Lua
   compiled from a string, a map key the compiler holds that its spec does not
   pack, in a register and as a `GETI` index, a value it does not pack, and
   `xdp.program` and `tc.program` called with no default verdict, with options

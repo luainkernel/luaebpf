@@ -12,13 +12,16 @@
 # a table of the body and to a field of a map, a runtime string operation, a closure, a
 # vararg function, pcall, a coroutine, a metatable, an unresolvable global and an unresolvable
 # field of a compile-time module, which are one opcode and read back as what the source says, a
-# call through an unresolvable value, the context and a string the body holds, alone and joined
-# with another, '..', '#', a method call, a tail call, an upvalue
-# assignment, a to-be-closed variable, a generic for, while, repeat, a goto backwards, with no
-# loop, back over a counted for and to the head of its body, a program declared with an
-# argument beyond the context, arithmetic on a boolean at each shape the emitter checks on its
-# own: the two opcodes the VM follows with no metamethod, a binary opcode with both operands
-# live, one whose result is written over the operand it read, and a shift whose constant is on
+# call through an unresolvable value, a table of the body indexed by a value the compiler does not
+# hold, a field of a table the function builds given a boolean from a register, the context and a
+# string the body holds, alone and joined with another, '..', '#', a method call, a return of two
+# values, a call whose arguments are all another call returns, one with more arguments than the
+# function was compiled with, a tail call, an upvalue assignment, a to-be-closed variable, a generic
+# for, a for whose limit is nil, while, repeat,
+# a goto backwards, with no loop, back over a counted for and to the head of its body, a
+# program declared with an argument beyond the context, arithmetic on a boolean at each shape the
+# emitter checks on its own: the two opcodes the VM follows with no metamethod, a binary opcode with both
+# operands live, one whose result is written over the operand it read, and a shift whose constant is on
 # the left; arithmetic on a nil, which is a local declared without a value; the two comparisons a
 # join leaves undecidable, where a register carries one of several types and its bits say which
 # for none of them, and for that reason a verdict that may be nil; arithmetic on such a join, a
@@ -58,7 +61,7 @@ source "$DIR/common.sh"
 
 trap cleanup EXIT
 
-ROWS=64
+ROWS=70
 
 luaebpf_start $ROWS
 
@@ -119,8 +122,18 @@ row held_string "held_string.bpf.lua:5: a string has no value in the kernel here
 	$'\treturn name' 'local name = "a"'
 row join_held "join_held.bpf.lua:7: a compile-time value has no value in the kernel here" \
 	$'\tlocal v = a\n\tif one < 2 then v = b end\n\treturn v' 'local one, a, b = 1, "a", "b"'
+row unknown_index "unknown_index.bpf.lua:6: 'ports' is indexed by a value the compiler cannot resolve" \
+	$'\tlocal queue = ctx:queue()\n\tlocal v = ports[queue]\n\treturn v' 'local ports = {1, 2}'
+row boolfield "boolfield.bpf.lua:6: a map key or value field is a number here" \
+	$'\tlocal yes = true\n\tlocal key = {a = yes}\n\treturn 0'
 row self_call "self_call.bpf.lua:5: a method call cannot be compiled" \
 	$'\tlocal v = ports:len()\n\treturn v' 'local ports = {}'
+row manyresults "manyresults.bpf.lua:5: a compiled function returns at most one value" \
+	$'\treturn 1, 2'
+row manyvalues "manyvalues.bpf.lua:5: a call with a variable number of values cannot be compiled" \
+	$'\tlocal v = double(double(1))\n\treturn v' 'local function double(x) return x + x end'
+row morearguments "morearguments.bpf.lua:5: 'double' is called with 2 arguments and compiled with 1" \
+	$'\tlocal v = double(1) + double(1, 2)\n\treturn v' 'local function double(x) return x + x end'
 row tailcall "tailcall.bpf.lua:5: a tail call cannot be compiled" \
 	$'\treturn double(1)' 'local function double(x) return x + x end'
 row setupvalue "setupvalue.bpf.lua:5: an upvalue cannot be assigned in a compiled function" \
@@ -129,6 +142,8 @@ row toclose "toclose.bpf.lua:5: a to-be-closed variable cannot be compiled" \
 	$'\tlocal h <close> = handle\n\treturn 0' 'local handle = setmetatable({}, {__close = function() end})'
 row generic_for "generic_for.bpf.lua:5: a generic 'for' cannot be compiled" \
 	$'\tfor k, v in next, ports do return v end\n\treturn 0' 'local ports = {1}'
+row nillimit "nillimit.bpf.lua:6: 'for' takes numbers, not a nil" \
+	$'\tlocal limit\n\tfor i = 1, limit do return i end\n\treturn 0'
 row while_ "while_.bpf.lua:7: 'while', 'repeat' and a 'goto' backwards are not compiled yet" \
 	$'\tlocal n = 0\n\twhile n < 4 do\n\t\tn = n + 1\n\tend\n\treturn n'
 row repeat_ "repeat_.bpf.lua:8: 'while', 'repeat' and a 'goto' backwards are not compiled yet" \

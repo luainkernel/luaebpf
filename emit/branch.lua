@@ -47,8 +47,8 @@ local function testjump(frame, pc, state, op, dst, src)
 	return false
 end
 
-local function undecidable(frame, pc, a, b)
-	frame:refuse(pc, "a %s cannot be compared with a %s here", shared.typename(a), shared.typename(b))
+local function decidable(frame, pc, cond, left, right)
+	frame:check(pc, cond, "a %s cannot be compared with a %s here", shared.typename(left), shared.typename(right))
 end
 
 local function ismethod(value)
@@ -60,9 +60,7 @@ end
 local function operands(frame, pc, a, b)
 	frame:tested(pc, a)
 	frame:tested(pc, b)
-	if ismethod(a) or ismethod(b) then
-		undecidable(frame, pc, a, b)
-	end
+	decidable(frame, pc, not ismethod(a) and not ismethod(b), a, b)
 end
 
 -- the answer Lua's '==' is pinned to, and nil where the registers carry it
@@ -77,10 +75,8 @@ local function equality(frame, pc, a, b)
 			return nil
 		end
 	end
-	if defined and a:held() and b:held() then
-		return a.k == b.k
-	end
-	undecidable(frame, pc, a, b)
+	decidable(frame, pc, defined and a:held() and b:held(), a, b)
+	return a.k == b.k
 end
 
 -- the answer the types pin a comparison to, nil where the registers carry it: an order compares
@@ -89,9 +85,8 @@ local function decided(frame, pc, relation, left, right)
 	if relation == "EQ" then
 		return equality(frame, pc, left, right)
 	end
-	if left == nil or right == nil or not left:isinteger() or not right:isinteger() then
-		frame:refuse(pc, "attempt to compare a %s with a %s", shared.typename(left), shared.typename(right))
-	end
+	frame:check(pc, shared.isinteger(left) and shared.isinteger(right), "attempt to compare a %s with a %s",
+		shared.typename(left), shared.typename(right))
 end
 
 local function compare(frame, pc, ins, state, relation, b)

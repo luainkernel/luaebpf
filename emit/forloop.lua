@@ -21,6 +21,8 @@ local INTSIZE <const> = 4 -- bpf_iter_num_new answers an int, and bpf_iter_num_n
 -- what a stop of the kernel's counting logs, where Lua makes every pass and raises nothing
 local BUDGET <const> = "'for' outruns the budget the kernel gives it"
 
+local ZEROSTEP <const> = "'for' step is zero"
+
 local forloop = {}
 
 -- a bound the compiler proved: the three control registers carry a value it knows, so the count
@@ -81,7 +83,7 @@ local function counting(frame, pc, ins, state, a)
 	frame:into(pc, state, a + 1, insn.reg.R2)
 	frame:into(pc, state, a + 2, insn.reg.R3)
 	if state[a + 2].k == nil then
-		code:branchi(insn.jump.JEQ, insn.reg.R3, 0, frame:stop(pc, "'for' step is zero"))
+		code:branchi(insn.jump.JEQ, insn.reg.R3, 0, frame:stop(pc, ZEROSTEP))
 	end
 	code:alu(insn.alu.MOV, insn.reg.R5, insn.reg.R3)
 	code:branchi(insn.jump.JSLT, insn.reg.R3, 0, descending)
@@ -123,18 +125,14 @@ end
 local function numeric(frame, pc, state, first)
 	for i = first, first + 2 do
 		local value = state[i]
-		if value == nil or not value:isinteger() then
-			frame:refusetype(pc, "for", "numbers", value)
-		end
+		frame:checktype(pc, shared.isinteger(value), "for", "numbers", value)
 	end
 end
 
 function forloop.FORPREP(frame, pc, ins, state)
 	local a = ins.a
 	numeric(frame, pc, state, a)
-	if state[a + 2].k == 0 then
-		frame:refuse(pc, "'for' step is zero")
-	end
+	frame:check(pc, state[a + 2].k ~= 0, ZEROSTEP)
 	local proven = bounded(state, a)
 	frame.bounded[pc + ins.bx + 1] = proven
 	local step = state[a + 2].k

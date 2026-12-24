@@ -31,9 +31,7 @@ end
 -- a record of a scalar spec is the one number string.pack packs, as a field at its start
 local function packnumber(frame, pc, state, register, spec)
 	local value = state[register]
-	if value == nil or not value:isinteger() then
-		frame:refuse(pc, "a map value is a number here")
-	end
+	frame:check(pc, shared.isinteger(value), mapkey.NUMBER, "map value")
 	local at = frame:zeroed(pc, spec.size)
 	frame:into(pc, state, register, insn.reg.R1)
 	frame:packfield(pc, at, {offset = 0, size = spec.size, signed = spec.signed}, value.k or true, "map value")
@@ -43,18 +41,14 @@ end
 -- refuses a codec with a field at an offset its width does not divide
 local function whole(frame, pc, spec)
 	for _, field in ipairs(spec.order) do
-		if field.offset % field.size ~= 0 then
-			frame:refuse(pc, "a push stores a field whole, and %d is not a multiple of its %d bytes", field.offset,
-				field.size)
-		end
+		frame:check(pc, field.offset % field.size == 0,
+			"a push stores a field whole, and %d is not a multiple of its %d bytes", field.offset, field.size)
 	end
 end
 
 local function packtable(frame, pc, state, register, target)
 	local built = state[register]
-	if not mapkey.is(built) then
-		frame:refuse(pc, "the queue '%s' holds a struct; its value is a table of its fields", target.name)
-	end
+	frame:check(pc, mapkey.is(built), "the queue '%s' holds a struct; its value is a table of its fields", target.name)
 	whole(frame, pc, target.value)
 	local source = built:passed(frame, pc, register)
 	return state[source]:pack(frame, pc, source, target.value, "map value")
@@ -63,9 +57,7 @@ end
 -- the offset from the frame pointer of the record the call's one argument makes, as bpf.map encodes it
 local function pack(frame, pc, ins, state, target)
 	local nargs = ins.b - 1 - method.RECEIVER
-	if nargs ~= 1 then
-		frame:refuse(pc, "a push to '%s' takes one value, not %d", target.name, nargs)
-	end
+	frame:check(pc, nargs == 1, "a push to '%s' takes one value, not %d", target.name, nargs)
 	local register = ins.a + method.RECEIVER + 1
 	if target.value.fields == nil then
 		return packnumber(frame, pc, state, register, target.value)
@@ -85,9 +77,8 @@ local function answer(frame, ins, state)
 end
 
 function queuereads.method(frame, pc, ins, state, callee)
-	if callee.name ~= "push" then
-		frame:refuse(pc, "a queue has no method '%s' in a compiled function, which only pushes to it", callee.name)
-	end
+	frame:check(pc, callee.name == "push", "a queue has no method '%s' in a compiled function, which only pushes to it",
+		callee.name)
 	local code, bpf, target = frame.code, proto.script("linux.bpf"), callee.recv.k
 	local at = pack(frame, pc, ins, state, target)
 	code:map(insn.reg.R1, target.name)

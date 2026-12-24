@@ -20,7 +20,10 @@ local keyreads = {}
 local KEYTABLE <const> = shared.type("map key or value", keyreads)
 
 local COPIED <const> = "a map key or value cannot be copied in a compiled function"
-local NUMBER <const> = "a map key or value field is a number here"
+local FIELD  <const> = "map key or value field"
+
+-- a map holds what its spec packs, and a compiled function has only numbers to pack
+local NUMBER <const> = "a %s is a number here"
 
 ---
 -- A map key, or a queue's record, in the abstract state: the `NEWTABLE` that built it, as `site`, the
@@ -31,6 +34,11 @@ local NUMBER <const> = "a map key or value field is a number here"
 local mapkey = shared.abstract:new{}
 
 local key = {}
+
+---
+-- What a refusal says of a value a map would pack that is no number, a format of what the value is.
+-- @field luaebpf.emit.key.NUMBER
+key.NUMBER = NUMBER
 
 local function new(site, given, copied)
 	return mapkey:new{t = KEYTABLE, site = site, given = given, copied = copied}
@@ -119,9 +127,7 @@ end
 
 -- refuses the key anywhere but where its constructor built it, at the line of the copy that moved it
 function mapkey:uncopied(frame, pc, register)
-	if not self:inplace(frame, register) then
-		frame:refuse(self.copied or pc, COPIED)
-	end
+	frame:check(self.copied or pc, self:inplace(frame, register), COPIED)
 end
 
 -- the word of the frame the field `name` of the tables its constructor builds waits in
@@ -144,9 +150,7 @@ function mapkey:known(frame, pc, spec, what)
 		end
 	end
 	table.sort(names)
-	if #names > 0 then
-		frame:refuse(pc, "a %s has no field '%s'", what, names[1])
-	end
+	frame:check(pc, #names == 0, "a %s has no field '%s'", what, names[1])
 end
 
 local function packfield(frame, pc, at, field, held, word, what)
@@ -185,9 +189,7 @@ function mapkey:pack(frame, pc, register, spec, what)
 	local at = frame:zeroed(pc, spec.size)
 	for _, field in ipairs(spec.order) do
 		local held = self.given[field.name]
-		if held == nil then
-			frame:refuse(pc, "the %s lacks field '%s'", what, field.name)
-		end
+		frame:check(pc, held, "the %s lacks field '%s'", what, field.name)
 		packfield(frame, pc, at, field, held, self:word(frame, pc, field.name), what)
 	end
 	return at
@@ -197,16 +199,12 @@ end
 local function fieldvalue(frame, pc, ins, state)
 	if ins.k then
 		local held = frame:constant(pc, ins.c)
-		if math.type(held) ~= "integer" then
-			frame:refuse(pc, NUMBER)
-		end
+		frame:check(pc, math.type(held) == "integer", NUMBER, FIELD)
 		frame.code:set(insn.reg.R1, held)
 		return insn.reg.R1, held
 	end
 	local value = state[ins.c]
-	if value == nil or not value:isinteger() then
-		frame:refuse(pc, NUMBER)
-	end
+	frame:check(pc, shared.isinteger(value), NUMBER, FIELD)
 	return frame:getreg(pc, state, ins.c, insn.reg.R1), value.k
 end
 
@@ -230,9 +228,8 @@ keyreads.GETFIELD, keyreads.GETI = unread, unread
 
 function keyreads.GETTABLE(frame, pc, ins, state)
 	local index = state[ins.c]
-	if index == nil or index.k == nil then
-		frame:refuse(pc, "'a map key or value' is indexed by a value the compiler cannot resolve")
-	end
+	frame:check(pc, index ~= nil and index.k ~= nil,
+		"'a map key or value' is indexed by a value the compiler cannot resolve")
 	unread(frame, pc)
 end
 

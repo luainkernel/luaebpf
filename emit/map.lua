@@ -37,18 +37,11 @@ local READONLY <const> = "a struct map value is read-only in a compiled function
 
 local map = {MAYBE = MAYBE}
 
--- a map holds what its spec packs, and a compiled function has only numbers to pack
-local function mapnumber(frame, pc, what)
-	frame:refuse(pc, "a %s is a number here", what)
-end
-
 -- the register a key or a value is in, held to its spec: at compile time when the compiler
 -- holds it, as the kernel's bpf.map packs it with string.pack
 local function packed(frame, pc, state, i, spec, what, scratch)
 	local value = state[i]
-	if value == nil or not value:isinteger() then
-		mapnumber(frame, pc, what)
-	end
+	frame:check(pc, shared.isinteger(value), mapkey.NUMBER, what)
 	local src = frame:getreg(pc, state, i, scratch)
 	if value.k ~= nil then
 		frame:packable(pc, spec.format, value.k, what)
@@ -73,8 +66,8 @@ local function maphelper(frame, map, at)
 end
 
 -- bpf.map packs a struct key from a table of the struct's fields, which no other value is
-local function untabled(frame, pc, map)
-	frame:refuse(pc, "the map '%s' is keyed by a struct; its key is a table of its fields", map.name)
+local function tabled(frame, pc, cond, map)
+	frame:check(pc, cond, "the map '%s' is keyed by a struct; its key is a table of its fields", map.name)
 end
 
 -- the address of the key in Lua register `register` a map's helper reads: a number held to the map's
@@ -86,17 +79,13 @@ local function keyed(frame, pc, state, register, map)
 		return KEY
 	end
 	local built = state[register]
-	if not mapkey.is(built) then
-		untabled(frame, pc, map)
-	end
+	tabled(frame, pc, mapkey.is(built), map)
 	return built:pack(frame, pc, register, spec, "map key")
 end
 
 -- the address of a key the instruction carries, an integer, held to the map's spec
 local function constkey(frame, pc, map, index)
-	if map.key.fields ~= nil then
-		untabled(frame, pc, map)
-	end
+	tabled(frame, pc, map.key.fields == nil, map)
 	frame:packable(pc, map.key.format, index, "map key")
 	frame.code:set(insn.reg.R3, index)
 	mapslot(frame, KEY, insn.reg.R3, map.key.size)
@@ -117,9 +106,7 @@ local function stored(frame, pc, ins, state, map)
 		if held == nil then
 			return nil
 		end
-		if math.type(held) ~= "integer" then
-			mapnumber(frame, pc, "map value")
-		end
+		frame:check(pc, math.type(held) == "integer", mapkey.NUMBER, "map value")
 		frame:packable(pc, map.value.format, held, "map value")
 		frame.code:set(insn.reg.R4, held)
 		return insn.reg.R4
@@ -133,9 +120,7 @@ end
 
 local function mapstore(frame, pc, ins, state, map, at)
 	local code = frame.code
-	if map.value.fields ~= nil then
-		frame:refuse(pc, READONLY)
-	end
+	frame:check(pc, map.value.fields == nil, READONLY)
 	local value = stored(frame, pc, ins, state, map)
 	if value == nil then
 		local absent = code:label()
@@ -159,9 +144,7 @@ end
 -- the map a lookup came from, or the refusal for a register two lookups merged into: a join
 -- drops what the paths disagree on, and which map a value is read with is one of those
 local function mapfrom(frame, pc, value)
-	if value.map == nil then
-		frame:refuse(pc, "a map value here comes from more than one map")
-	end
+	frame:check(pc, value.map, "a map value here comes from more than one map")
 	return value.map
 end
 
@@ -179,9 +162,7 @@ end
 local function mapfield(frame, pc, ins, state, value, key)
 	frame:tested(pc, value)
 	local field = mapfrom(frame, pc, value).value.fields[key]
-	if field == nil then
-		frame:refuse(pc, "a map value has no field '%s'", key)
-	end
+	frame:check(pc, field, "a map value has no field '%s'", key)
 	frame:aligned(pc, string.format("field '%s'", key), field.size)
 	local ptr, at = reachable(frame, frame:fetch(ins.b, insn.reg.R1), field.offset)
 	frame.code:load(insn.reg.R1, ptr, at, field.size)
@@ -209,10 +190,8 @@ shared.kind(MAYBE, isrecord, recordreads)
 
 -- a map holds what its spec packs, a number or a struct, so a name is no key of one
 local function keynumber(frame, pc, _, _, container)
-	if container.k.key.fields ~= nil then
-		untabled(frame, pc, container.k)
-	end
-	mapnumber(frame, pc, "map key")
+	tabled(frame, pc, container.k.key.fields == nil, container.k)
+	frame:refuse(pc, mapkey.NUMBER, "map key")
 end
 mapreads.GETTABUP, mapreads.SETTABUP, mapreads.GETFIELD, mapreads.SETFIELD = keynumber, keynumber, keynumber, keynumber
 

@@ -360,14 +360,15 @@ the places, and nothing for a program that has not stopped:</p>
 </code></pre>
 
 <p>The count takes every stop, those the rate limit keeps out of the trace ring among them, on every
-CPU, and lasts while the program runs: each run starts it at zero, and <code>luaebpf stop</code> or <code>lunatik
-stop</code> takes it down with the program. The trace ring says when a stop happened and on which CPU,
-and laps; the count says how many there were. The object keeps the counts in a map of its own,
-<code>luaebpf_errors</code>, an entry per place and CPU, which the run pins beside the maps the file declares,
-at <code>&lt;root&gt;/luaebpf_errors</code>, and the lines of the places beside it, at <code>luaebpf_errors-lines</code>, so a
-map of the file cannot take that name: &ldquo;&lsquo;luaebpf_errors&rsquo; is the map a program&rsquo;s errors are counted
-in&rdquo;. A program that may stop nowhere declares neither. A stop costs a lookup of its place&rsquo;s entry
-and an add before its line is logged; where the program does not stop, nothing changes.</p>
+CPU, and lasts while the program runs: each run starts it at zero, as a replacement of its object
+does, and <code>luaebpf stop</code> or <code>lunatik stop</code> takes it down with the program. The trace ring says when
+a stop happened and on which CPU, and laps; the count says how many there were. The object keeps
+the counts in a map of its own, <code>luaebpf_errors</code>, an entry per place and CPU, which the run pins
+beside the maps the file declares, at <code>&lt;root&gt;/luaebpf_errors</code>, and the lines of the places beside
+it, at <code>luaebpf_errors-lines</code>, so a map of the file cannot take that name: &ldquo;&lsquo;luaebpf_errors&rsquo; is the
+map a program&rsquo;s errors are counted in&rdquo;. A program that may stop nowhere declares neither. A stop
+costs a lookup of its place&rsquo;s entry and an add before its line is logged; where the program does
+not stop, nothing changes.</p>
 
 <p><a name="The_Lua_a_program_may_use"></a></p>
 
@@ -1736,7 +1737,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:56:46</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:57:33</span>
 </div>
 </footer>
 </body>

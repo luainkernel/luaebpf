@@ -107,6 +107,11 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 	<td class="summary">Declares a hash map in a program file, which <a href="../modules/luaebpf.html#">luaebpf</a> compiles.</td>
 	</tr>
 	<tr>
+	<td class="name"><a href="#bpf.map.lpm_trie">bpf.map.lpm_trie (name, spec)</a></td>
+	<td class="summary">Declares a longest-prefix-match map in a program file, which answers for an address the value of the
+ longest prefix that contains it.</td>
+	</tr>
+	<tr>
 	<td class="name"><a href="#bpf.map.lru_hash">bpf.map.lru_hash (name, spec)</a></td>
 	<td class="summary">Declares an LRU hash map in a program file.</td>
 	</tr>
@@ -138,13 +143,20 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
  it, which is what the verifier requires of the pointer underneath; any other use is refused,
  &ldquo;&lsquo;<name>&rsquo; may be nil here; test it first&rdquo;. A lookup in an array within its entries always finds
  a value, 0 where nothing was written. A key or a value its spec cannot pack, and an update or a
- delete the map refuses, a full hash map, an index past an array, a delete from an array, stop
- the program, which returns its error verdict, <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code> where it names none.
+ delete the map refuses, a full hash map or <a href="../modules/bpf.map.html#bpf.map.lpm_trie">lpm_trie</a>, a prefix longer than its address, an index past
+ an array, a delete from an array, stop the program, which returns its error verdict, <code>XDP_ABORTED</code> or
+ <code>TC_ACT_SHOT</code> where it names none.
  A <code>struct</code> value spec gives a read-only
  value read by field name, <code>v.ttl</code>, as the kernel module decodes such a value into a table keyed by
  the layout&rsquo;s names, and a bitfield, <code>v.ihl</code>, as the codec&rsquo;s view reads it; an index into it is
  refused, and so is a field wider than a byte on a kernel without efficient unaligned access, as a
  packet read is.</p>
+
+<p> An <a href="../modules/bpf.map.html#bpf.map.lpm_trie">lpm_trie</a> is keyed by a prefix, a <code>struct</code> codec whose first four bytes hold its length in bits, in
+ the kernel&rsquo;s byte order, and the rest the address, most significant byte first. <code>m[k]</code> gives the value
+ of the longest prefix the map holds that contains the key&rsquo;s address, within the key&rsquo;s own length, so a
+ program looks up a whole address, <code>m[{len = 32, addr = addr}]</code> for IPv4 and 128 bits for IPv6;
+ <code>m[k] = v</code> and <code>m[k] = nil</code> write and delete the prefix <code>k</code> itself.</p>
 
 <p> A per-CPU map, <a href="../modules/bpf.map.html#bpf.map.percpu_hash">percpu_hash</a> or <a href="../modules/bpf.map.html#bpf.map.percpu_array">percpu_array</a>, holds a value for each CPU under one key. In a
  compiled function <code>m[k]</code> gives the running CPU&rsquo;s own value and <code>m[k] = v</code> writes it alone; a key a
@@ -227,6 +239,44 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
    compiled function</code>, or <code>&apos;a map key&apos; is read from a value the compiler cannot resolve</code>
 
 
+
+</dd>
+    <dt id="bpf.map.lpm_trie"><a name="bpf.map.lpm_trie"></a><strong>bpf.map.lpm_trie (name, spec)</strong></dt>
+    <dd>
+    Declares a longest-prefix-match map in a program file, which answers for an address the value of the
+ longest prefix that contains it.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what the object calls it, and what the loader pins it under
+        </li>
+        <li><span class="parameter">spec</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         <code>{key, value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes, the key a <code>struct</code> codec of 5 to 260 bytes,
+   the prefix&rsquo;s length in its first four and the address after them, and <code>entries</code> the prefixes it holds
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+        the declared map
+    </ol>
+
+    <h3>Raises</h3>
+    as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> raises, plus <code>a longest-prefix-match map is keyed by a struct codec of 5 to 260 bytes</code>
+
+
+    <h3>Usage</h3>
+        <pre class="example"><span class="keyword">local</span> prefix = <span class="function-name">struct</span>{size = <span class="number">8</span>, fields = {
+	{name = <span class="string">"len"</span>, offset = <span class="number">0</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>},
+	{name = <span class="string">"addr"</span>, offset = <span class="number">4</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>, bigendian = <span class="keyword">true</span>},
+}}
+<span class="keyword">local</span> networks = map.<span class="function-name">lpm_trie</span>(<span class="string">"networks"</span>, {key = prefix, value = <span class="string">"I4"</span>, entries = <span class="number">100000</span>})</pre>
 
 </dd>
     <dt id="bpf.map.lru_hash"><a name="bpf.map.lru_hash"></a><strong>bpf.map.lru_hash (name, spec)</strong></dt>
@@ -335,7 +385,7 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 <span>luaebpf master ·
 <a href="../../modules/bpf.map.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:32:01</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:45:25</span>
 </div>
 </footer>
 </body>

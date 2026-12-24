@@ -532,6 +532,12 @@ where it names none; &ldquo;refused&rdquo; means
 <td> a known <code>k</code> or <code>v</code> does not fit it </td>
 </tr>
 <tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#a-struct-key"><code>m[{len = 32, addr = addr}]</code>, <code>m</code> an <code>lpm_trie</code></a> </td>
+<td> the value of the longest prefix the map holds that contains the address, no longer than <code>len</code>, or nil </td>
+<td> a field does not fit its width and sign </td>
+<td> as <code>m[k]</code> keyed by a <code>struct</code> is </td>
+</tr>
+<tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#a-struct-key"><code>m[{saddr = saddr, dport = dport}]</code>, <code>m</code> keyed by a <code>struct</code></a> </td>
 <td> the key <code>codec:pack</code> writes for the same fields, as <code>m[k]</code> takes it </td>
 <td> a field does not fit its width and sign </td>
@@ -684,15 +690,16 @@ unaligned access&rdquo;; a TC read is not, since it copies its bytes before it r
 <h2 id="maps">Maps</h2>
 
 <p>The body declares a map with <a href="../modules/bpf.map.html#">bpf.map</a>: <code>map.hash(name, spec)</code>, <code>map.array(name, spec)</code>,
-<code>map.lru_hash(name, spec)</code>, <code>map.percpu_hash(name, spec)</code> or <code>map.percpu_array(name, spec)</code>. The
-spec is <code>{key = ..., value = ..., entries = ...}</code>: the key is a <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of one integer,
-four bytes wide in an array, or, in a hash, an LRU hash or a per-CPU hash, a <code>struct</code> codec, the
-value one of those or a <code>struct</code> codec, each in the kernel&rsquo;s byte order but for a field the codec&rsquo;s
-layout marks <code>bigendian</code>, and <code>entries</code> the map&rsquo;s capacity. <code>lunatik run</code> creates the map and pins
-it at <code>/sys/fs/bpf/lunatik/&lt;script&gt;/&lt;name&gt;</code>, where a kernel script opens
-it with the constructor of the same name of the kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a>, which takes the path and the
-two specs: <code>map.hash(path, &quot;I4&quot;, &quot;I8&quot;)</code>, or <code>map.hash(path, tuple, &quot;I8&quot;)</code> for a map keyed by the
-codec <code>tuple</code>, which that script keys by a table of the codec&rsquo;s fields, as a compiled function does.
+<code>map.lru_hash(name, spec)</code>, <code>map.percpu_hash(name, spec)</code>, <code>map.percpu_array(name, spec)</code> or
+<code>map.lpm_trie(name, spec)</code>. The spec is <code>{key = ..., value = ..., entries = ...}</code>: the key is a
+<a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of one integer, four bytes wide in an array, or, in a hash, an LRU hash or a
+per-CPU hash, a <code>struct</code> codec, the only key an <code>lpm_trie</code> takes, the value one of those or a
+<code>struct</code> codec, each in the kernel&rsquo;s byte order but for a field the codec&rsquo;s layout marks
+<code>bigendian</code>, and <code>entries</code> the map&rsquo;s capacity. <code>lunatik run</code> creates the map and pins it at
+<code>/sys/fs/bpf/lunatik/&lt;script&gt;/&lt;name&gt;</code>, where a kernel script opens it with the constructor of the
+same name of the kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a>, which takes the path and the two specs:
+<code>map.hash(path, &quot;I4&quot;, &quot;I8&quot;)</code>, or <code>map.hash(path, tuple, &quot;I8&quot;)</code> for a map keyed by the codec <code>tuple</code>,
+which that script keys by a table of the codec&rsquo;s fields, as a compiled function does.
 A map takes any name but <code>luaebpf_errors</code>, which the compiler gives the map it counts the errors in
 (<a href="#when-a-program-cannot-be-compiled-or-computed">When a program cannot be compiled or computed</a>).</p>
 
@@ -705,8 +712,9 @@ array within its entries always finds a value, 0 where nothing was written.</li>
 <li><code>m[k] = v</code> inserts or replaces the entry, and <code>m[k] = nil</code> deletes it; deleting a key the map
 does not hold is not an error.</li>
 <li>A key or a value its spec cannot pack stops the program, and so does an update or a delete the
-map refuses: an update of a full hash map, an index past an array&rsquo;s entries, a delete from an
-array. One the compiler knows is refused: &ldquo;the map key -1 does not fit &lsquo;I4&rsquo;&rdquo;.</li>
+map refuses: an update of a full hash map or <code>lpm_trie</code>, a prefix longer than its address, an
+index past an array&rsquo;s entries, a delete from an array. One the compiler knows is refused: &ldquo;the map
+key -1 does not fit &lsquo;I4&rsquo;&rdquo;.</li>
 <li>A map keyed by a <code>struct</code> codec takes as its key a table the function builds, giving each field
 of the codec&rsquo;s layout by name, in the constructor or by assignment, a number each. Its bytes are
 those <code>codec:pack</code> writes for the same values: each field at its offset, which need not be aligned
@@ -769,6 +777,71 @@ the layout on every path to its use, by name, it is used where its constructor b
 through a copy, and any other use is refused, each at its line with a message of
 <a href="#messages">Messages</a>. Each field it is given takes a word of the function&rsquo;s stack, and the key&rsquo;s
 bytes take its size below them while the map&rsquo;s helper reads them.</p>
+
+<p>A longest-prefix-match map, <code>lpm_trie</code>, holds a value per network, and a program looks an address up
+in it. Its key is a <code>struct</code> codec of the kernel&rsquo;s layout: four bytes that hold the prefix&rsquo;s length in
+bits, in the kernel&rsquo;s byte order, then the address, most significant byte first. This program,
+<code>blocklist.bpf.lua</code>, returns the verdict its map holds for the network an IPv4 packet comes from:</p>
+
+<pre>
+<span class="keyword">local</span> map     = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
+<span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
+<span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
+<span class="keyword">local</span> eth     = <span class="global">require</span>(<span class="string">"linux.eth"</span>)
+
+<span class="keyword">local</span> SADDR &lt;const&gt; = eth.HLEN + <span class="number">12</span> <span class="comment">-- the source address of an IPv4 header
+</span>
+<span class="keyword">local</span> ethhdr = <span class="function-name">struct</span>(vmlinux.<span class="function-name">layout</span>(<span class="string">"ethhdr"</span>))
+<span class="keyword">local</span> address = <span class="function-name">struct</span>{size = <span class="number">4</span>, fields = {
+    {name = <span class="string">"addr"</span>, offset = <span class="number">0</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>, bigendian = <span class="keyword">true</span>},
+}}
+<span class="keyword">local</span> prefix = <span class="function-name">struct</span>{size = <span class="number">8</span>, fields = {
+    {name = <span class="string">"len"</span>, offset = <span class="number">0</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>},
+    {name = <span class="string">"addr"</span>, offset = <span class="number">4</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>, bigendian = <span class="keyword">true</span>},
+}}
+
+<span class="keyword">local</span> networks = map.<span class="function-name">lpm_trie</span>(<span class="string">"networks"</span>, {key = prefix, value = <span class="string">"I4"</span>, entries = <span class="number">100000</span>})
+
+<span class="keyword">return</span> xdp.<span class="function-name">program</span>(<span class="keyword">function</span>(ctx)
+    <span class="keyword">local</span> packet = ctx:<span class="function-name">packet</span>()
+    <span class="keyword">if</span> ethhdr:<span class="function-name">view</span>(packet, <span class="number">0</span>).h_proto == eth.proto.IP <span class="keyword">then</span>
+        <span class="keyword">local</span> source = address:<span class="function-name">view</span>(packet, SADDR)
+        <span class="keyword">return</span> networks[{len = <span class="number">32</span>, addr = source.addr}] <span class="keyword">or</span> action.PASS
+    <span class="keyword">end</span>
+    <span class="keyword">return</span> action.PASS
+<span class="keyword">end</span>, {default = action.PASS})
+</pre>
+
+
+<p>A kernel script, with the same codec <code>prefix</code>, fills it, and changes it while the program runs:</p>
+
+<pre>
+<span class="keyword">local</span> networks &lt;close&gt; = map.<span class="function-name">lpm_trie</span>(<span class="string">"/sys/fs/bpf/lunatik/blocklist/networks"</span>, prefix, <span class="string">"I4"</span>)
+networks[{len = <span class="number">16</span>, addr = <span class="number">0xc0000000</span>}] = action.DROP <span class="comment">-- 192.0.0.0/16
+</span>networks[{len = <span class="number">24</span>, addr = <span class="number">0xc0000200</span>}] = action.PASS <span class="comment">-- 192.0.2.0/24, let through
+</span>networks[{len = <span class="number">24</span>, addr = <span class="number">0xc0000200</span>}] = <span class="keyword">nil</span>         <span class="comment">-- and removed</span>
+</pre>
+
+
+<ul>
+<li><code>m[k]</code> is the value of the longest prefix that contains the key&rsquo;s address: with both networks above,
+<code>PASS</code> for 192.0.2.1 and <code>DROP</code> for 192.0.3.1, and nil for 198.51.100.1, which neither contains.
+The key&rsquo;s own length bounds the answer, so a program gives the whole address, 32 bits for IPv4 and
+128 for IPv6.</li>
+<li><code>m[k] = v</code> adds or replaces the prefix <code>k</code> itself, and <code>m[k] = nil</code> deletes it and no other.</li>
+<li><code>entries</code> counts prefixes. The kernel takes memory for each as it is added, so an update stops the
+program too where it has none to give. A lookup visits at most 33 entries for IPv4 and 129 for IPv6,
+one per length, however many the map holds.</li>
+<li>An IPv6 key is 20 bytes, its address in two fields of eight, <code>hi</code> at offset 4 and <code>lo</code> at offset 12,
+each <code>signed</code> and <code>bigendian</code>, and a program reads both from the packet through a view of a codec
+that lays them out at 0 and 8: <code>networks[{len = 128, hi = source.hi, lo = source.lo}]</code>.</li>
+<li>A key of one integer is refused, since the kernel&rsquo;s byte order would decide which half of it is the
+length, and so is a codec outside the bytes the kernel takes: &ldquo;a longest-prefix-match map is keyed by a
+struct codec of 5 to 260 bytes&rdquo;.</li>
+</ul>
+
 
 <p>A per-CPU map, <code>percpu_hash</code> or <code>percpu_array</code>, holds a value for each CPU under one key, and a
 compiled function reaches the value of the CPU it runs on alone:</p>
@@ -1127,6 +1200,11 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> an array map is keyed by an integer, not a struct codec </td>
 <td> <code>map.array(&quot;hits&quot;, {key = tuple, ...})</code> </td>
 <td> <code>map.hash</code> </td>
+</tr>
+<tr>
+<td> a longest-prefix-match map is keyed by a struct codec of 5 to 260 bytes </td>
+<td> <code>map.lpm_trie(&quot;networks&quot;, {key = &quot;I8&quot;, ...})</code>, or a codec of the length alone </td>
+<td> a <code>struct</code> codec, the length then the address </td>
 </tr>
 <tr>
 <td> a map key has no field &lsquo;sprot&rsquo; </td>
@@ -1554,7 +1632,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:32:01</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:45:25</span>
 </div>
 </footer>
 </body>

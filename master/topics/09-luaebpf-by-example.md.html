@@ -1451,6 +1451,13 @@ bytes of <code>2001:db8::</code> read in the kernel&rsquo;s order, which a kerne
 </table>
 
 
+<p>Declared with <code>map.lpm_trie</code> in place of <code>map.hash</code>, <code>blocked</code> compiles to the same instructions, and
+the kernel&rsquo;s map answers otherwise: <code>bpf_map_lookup_elem</code> gives the value of the longest prefix that
+contains the key&rsquo;s address. Holding 1 under <code>{len = 32, net = net}</code> alone, it finds that value for
+the first frame and for no other, though no key it holds is the one the program packs. What the object
+says of the map differs: its type, and <code>BPF_F_NO_PREALLOC</code> in its <code>map_flags</code>, 0 for every other map,
+since the kernel creates no such map without it.</p>
+
 <p><a name="Loops"></a></p>
 
 <h2 id="loops">Loops</h2>
@@ -1965,7 +1972,7 @@ and <code>r3</code> holds the <code>__sk_buff</code>.</p>
 <span>luaebpf master ·
 <a href="../../topics/09-luaebpf-by-example.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:32:01</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 16:45:25</span>
 </div>
 </footer>
 </body>

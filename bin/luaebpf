@@ -28,7 +28,7 @@ local function misuse(message)
 end
 
 -- the value a call answers, or the end of the command with the message it answers after nil
-local function check(value, message)
+local function must(value, message)
 	if value == nil then fail(message) end
 	return value
 end
@@ -71,7 +71,7 @@ end
 local function errors(parsed, ...)
 	if parsed.output or parsed.btf or parsed.scripts then misuse("--errors takes no -o, --btf or --scripts") end
 	local root = operand("--errors takes", "root", ...)
-	local places = check(luaebpf.errors(root))
+	local places = must(luaebpf.errors(root))
 	-- no places: a program that stops nowhere, or no program
 	if #places == 0 and not attached(root) then fail(root .. " has no compiled program running") end
 	for _, place in ipairs(places) do
@@ -84,9 +84,9 @@ end
 local function compile(parsed, ...)
 	local program = operand("takes", "program file", ...)
 	local object, calls = luaebpf.compile(program, parsed.btf, parsed.scripts)
-	local file = check(io.open(parsed.output or program:gsub("%.lua$", "") .. ".o", "wb"))
-	check(file:write(object))
-	check(file:close())
+	local file = must(io.open(parsed.output or program:gsub("%.lua$", "") .. ".o", "wb"))
+	must(file:write(object))
+	must(file:close())
 	for _, call in ipairs(calls) do
 		print(call)
 	end
@@ -96,7 +96,7 @@ local function run(parsed, object, root, ...)
 	if parsed.dev == nil then misuse("run needs --dev") end
 	if root == nil then misuse("run takes an object and a root") end
 	if select("#", ...) > 0 then misuse("run takes nothing after the root") end
-	check(luaebpf.run(object, root, parsed.dev))
+	must(luaebpf.run(object, root, parsed.dev))
 end
 
 local function stop(_, ...)

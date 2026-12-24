@@ -1,7 +1,7 @@
 window.LUNATIK_SEARCH = [
 ["bpf.map","modules/bpf.map.html","Module · Declares a map in a program file."],
 ["bpf.map.array (name, spec)","modules/bpf.map.html#bpf.map.array","bpf.map · Declares an array map in a program file, whose keys are its u32 indices."],
-["bpf.map.hash (name, spec)","modules/bpf.map.html#bpf.map.hash","bpf.map · Declares a hash map in a program file, which lunatik bpf compiles."],
+["bpf.map.hash (name, spec)","modules/bpf.map.html#bpf.map.hash","bpf.map · Declares a hash map in a program file, which luaebpf compiles."],
 ["bpf.map.lru_hash (name, spec)","modules/bpf.map.html#bpf.map.lru_hash","bpf.map · Declares an LRU hash map in a program file."],
 ["bpf.map.percpu_array (name, spec)","modules/bpf.map.html#bpf.map.percpu_array","bpf.map · Declares a per-CPU array map in a program file, a value for each CPU under each u32 index."],
 ["bpf.map.percpu_hash (name, spec)","modules/bpf.map.html#bpf.map.percpu_hash","bpf.map · Declares a per-CPU hash map in a program file, a value for each CPU under one key."],
@@ -111,6 +111,7 @@ window.LUNATIK_SEARCH = [
 ["The license","topics/08-luaebpf.md.html#the-license","Guide · Compiling Lua to eBPF"],
 ["Where a compiled function and Lua differ","topics/08-luaebpf.md.html#where-a-compiled-function-and-lua-differ","Guide · Compiling Lua to eBPF"],
 ["Messages","topics/08-luaebpf.md.html#messages","Guide · Compiling Lua to eBPF"],
+["The command","topics/08-luaebpf.md.html#the-command","Guide · Compiling Lua to eBPF"],
 ["How a program file becomes a program","topics/08-luaebpf.md.html#how-a-program-file-becomes-a-program","Guide · Compiling Lua to eBPF"],
 ["Lua to eBPF by example","topics/09-luaebpf-by-example.md.html","Guide"],
 ["What the compiler emits","topics/09-luaebpf-by-example.md.html#what-the-compiler-emits","Guide · Lua to eBPF by example"],

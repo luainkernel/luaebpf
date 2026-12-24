@@ -104,7 +104,7 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 	</tr>
 	<tr>
 	<td class="name"><a href="#bpf.map.hash">bpf.map.hash (name, spec)</a></td>
-	<td class="summary">Declares a hash map in a program file, which <code>lunatik bpf</code> compiles.</td>
+	<td class="summary">Declares a hash map in a program file, which <a href="../modules/luaebpf.html#">luaebpf</a> compiles.</td>
 	</tr>
 	<tr>
 	<td class="name"><a href="#bpf.map.lru_hash">bpf.map.lru_hash (name, spec)</a></td>
@@ -123,7 +123,7 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
     <h2 class="section-header" id="Declaring_a_map_in_a_program_file-details"><a name="Declaring_a_map_in_a_program_file"></a>Declaring a map in a program file  in detail</h2>
 
           <div class="section-description">
-           These constructors run in the body of a program file, under <code>lunatik bpf</code>, and declare a map
+           These constructors run in the body of a program file, under <a href="../modules/luaebpf.html#">luaebpf</a>, and declare a map
  the object carries. A map needs a name whether or not a compiled function references it:
  <code>lunatik run</code> creates the map and pins it at <code>/sys/fs/bpf/lunatik/&lt;script&gt;/&lt;name&gt;</code>, where a
  kernel script opens it with the kernel&rsquo;s constructor of the same name, which takes the path and
@@ -191,7 +191,7 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 </dd>
     <dt id="bpf.map.hash"><a name="bpf.map.hash"></a><strong>bpf.map.hash (name, spec)</strong></dt>
     <dd>
-    Declares a hash map in a program file, which <code>lunatik bpf</code> compiles.
+    Declares a hash map in a program file, which <a href="../modules/luaebpf.html#">luaebpf</a> compiles.
 
 
     <h3>Parameters</h3>
@@ -335,7 +335,7 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 <span>luaebpf master ·
 <a href="../../modules/bpf.map.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 18:11:51</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 13:21:27</span>
 </div>
 </footer>
 </body>

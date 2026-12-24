@@ -86,12 +86,12 @@
 
     <h1 id="compiling-lua-to-ebpf">Compiling Lua to eBPF</h1>
 
-<p><strong>Experimental.</strong> The compiler and what a program file reaches through it, <code>lunatik bpf</code>,
+<p><strong>Experimental.</strong> The compiler and what a program file reaches through it, <a href="../modules/luaebpf.html#">luaebpf</a>,
 <code>lunatik run --dev</code>, the modules a program file&rsquo;s body requires and the part of Lua it compiles,
 may change in a minor release.</p>
 
 <p>A program file is a Lua file whose functions become eBPF programs, which the kernel runs natively
-on each packet a device receives or sends. <code>lunatik bpf</code> compiles it on the host,
+on each packet a device receives or sends. <a href="../modules/luaebpf.html#">luaebpf</a> compiles it on the host,
 <code>lunatik run --dev</code> attaches it, and a map it declares is shared with the kernel scripts. This page
 is for the author of a program file, who knows Lua: what a program computes, when it stops and when
 it is refused. <a href="../topics/09-luaebpf-by-example.md.html">Lua to eBPF by example</a> lists what each construct
@@ -145,7 +145,7 @@ so every packet it can read goes on to the network stack.</p>
 <p>Compile it into place and attach it to a device:</p>
 
 <pre>
-sudo lunatik bpf -o /usr/<span class="keyword">local</span>/lib/bpf/luaebpf/protocols.bpf.o protocols.bpf.lua
+sudo luaebpf -o /usr/<span class="keyword">local</span>/lib/bpf/luaebpf/protocols.bpf.o protocols.bpf.lua
 sudo lunatik run <span class="comment">--dev=eth0 protocols</span>
 </pre>
 
@@ -166,7 +166,7 @@ return counts[ipproto.TCP], counts[ipproto.UDP]'</span>
 read of <code>ip.protocol</code>, which returns <code>XDP_ABORTED</code>, so the frame is dropped and nothing is counted,
 logs <code>protocols.bpf.lua:18: out of bounds</code> to the kernel&rsquo;s trace ring, which
 <code>sudo bpftool prog tracelog</code> prints, and counts the stop at that line, which
-<code>sudo lunatik bpf --errors protocols</code> reports
+<code>sudo luaebpf --errors /sys/fs/bpf/lunatik/protocols</code> reports
 (<a href="#when-a-program-cannot-be-compiled-or-computed">When a program cannot be compiled or computed</a>).
 The lookup and the update are two steps, so two CPUs that count the same protocol at once can lose
 one of the increments; a <code>percpu_array</code> or a <code>percpu_hash</code> counts with none lost (<a href="#maps">Maps</a>).</p>
@@ -252,7 +252,7 @@ undoes nothing: what the program wrote before it, a map entry or <code>skb:prior
 the packet goes on with it under a verdict that lets it. The kernel fires the tracepoint for the
 verdict <code>XDP_ABORTED</code>, and for an <code>XDP_TX</code> or an <code>XDP_REDIRECT</code> it fails to carry out, so the stops
 of an XDP program whose error verdict is another action are not read there, but in the trace ring
-and with <code>lunatik bpf --errors</code>. A default or an error verdict that is not an action
+and with <code>luaebpf --errors</code>. A default or an error verdict that is not an action
 is refused: &ldquo;xdp.program&rsquo;s default verdict is not an XDP action&rdquo;, &ldquo;tc.program&rsquo;s error verdict is
 not a TC action&rdquo;. A value the program computes reaches a kernel script through a map, or as the
 argument of a <a href="#calls-into-a-kernel-lua-runtime">call into a runtime</a>, not through the verdict.</p>
@@ -263,10 +263,10 @@ argument of a <a href="#calls-into-a-kernel-lua-runtime">call into a runtime</a>
 
 <pre><code>   filter.bpf.lua           filter.bpf.o             a packet
          |                        |                        |
-         | lunatik bpf            | lunatik run --dev      | on the device
+         | luaebpf                | lunatik run --dev      | on the device
          v                        v                        v
    REFUSED                  REFUSED AT LOAD          STOPS
-   lunatik: file:line:      the verifier log,        its error verdict,
+   luaebpf: file:line:      the verifier log,        its error verdict,
    reason; exit 1, no       which quotes the Lua     XDP_ABORTED or
    object written           line; exit 1, nothing    TC_ACT_SHOT where it
                             attached                 names none, which drop
@@ -288,7 +288,7 @@ argument of a <a href="#calls-into-a-kernel-lua-runtime">call into a runtime</a>
 fails in one of three places.</p>
 
 <ul>
-<li><strong>Refused.</strong> <code>lunatik bpf</code> prints <code>lunatik: &lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, exits 1 and writes no
+<li><strong>Refused.</strong> <a href="../modules/luaebpf.html#">luaebpf</a> prints <code>luaebpf: &lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, exits 1 and writes no
 object. What the subset does not compile is refused, and so is an operation the compiler can see
 is wrong because it knows the value: a <code>for</code> step of 0, a map key or value its spec cannot pack,
 a <code>skb:mark</code> or <code>skb:priority</code> outside 0 to <code>U32_MAX</code>, the largest value of the fields' <code>__u32</code>, a
@@ -335,7 +335,7 @@ program calls is logged at the callee&rsquo;s line, and its callers log nothing.
 
 <p>The line goes to the kernel&rsquo;s trace ring through <code>bpf_trace_printk</code>, not to the kernel log a kernel
 script&rsquo;s callback writes its error to: <code>bpftool prog tracelog</code> prints the ring as it fills, as
-<code>/sys/kernel/tracing/trace_pipe</code> does, and the file is named as <code>lunatik bpf</code> was given it. The
+<code>/sys/kernel/tracing/trace_pipe</code> does, and the file is named as <a href="../modules/luaebpf.html#">luaebpf</a> was given it. The
 helper limits nothing, so the program does, as the kernel&rsquo;s own log does: ten lines every five
 seconds at most, <code>DEFAULT_RATELIMIT_BURST</code> lines every <code>DEFAULT_RATELIMIT_INTERVAL</code> jiffies, counted
 for all the programs of an object together, so a program that stops on every packet logs the first
@@ -344,12 +344,13 @@ of them may each pass it.</p>
 
 <p>A stop is also counted as an error of the program, at its place, the line it logs,
 <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>: two checks of one line that stop for one reason are one place, and a
-function two programs of the file call is one place for both. <code>lunatik bpf --errors &lt;script&gt;</code>, the
-script as <code>lunatik run</code> takes it, prints a line for each place its program stopped at, the count, a
+function two programs of the file call is one place for both. <code>luaebpf --errors &lt;root&gt;</code>, the
+directory the program&rsquo;s pins live in, <code>/sys/fs/bpf/lunatik/&lt;script&gt;</code> for one <code>lunatik run</code> attached,
+prints a line for each place the program stopped at, the count, a
 space and the line, as <code>uniq -c</code> counts the lines of the trace ring, in the order the compiler met
 the places, and nothing for a program that has not stopped:</p>
 
-<pre><code> $ sudo lunatik bpf --errors protocols
+<pre><code> $ sudo luaebpf --errors /sys/fs/bpf/lunatik/protocols
  3 protocols.bpf.lua:18: out of bounds
 </code></pre>
 
@@ -371,7 +372,7 @@ add before its line is logged; where the program does not stop, nothing changes.
 <p>A compiled function computes what the kernel&rsquo;s Lua computes, or stops, or is refused. &ldquo;Stops&rdquo;
 means the program returns its error verdict, <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code>, which drop the packet,
 where it names none; &ldquo;refused&rdquo; means
-<code>lunatik bpf</code> refuses the file at that line. Each construct links to its listing.</p>
+<a href="../modules/luaebpf.html#">luaebpf</a> refuses the file at that line. Each construct links to its listing.</p>
 
 <table>
 <thead>
@@ -888,7 +889,7 @@ xdp.<span class="function-name">attach</span>(callback)
 
 <pre>
 sudo install -m <span class="number">0644</span> limits.lua /lib/modules/lua/limits.lua
-sudo lunatik bpf -o /usr/<span class="keyword">local</span>/lib/bpf/luaebpf/ports.bpf.o ports.bpf.lua
+sudo luaebpf -o /usr/<span class="keyword">local</span>/lib/bpf/luaebpf/ports.bpf.o ports.bpf.lua
 sudo lunatik run <span class="comment">--context=softirq limits
 </span>sudo lunatik run <span class="comment">--dev=eth0 ports</span>
 </pre>
@@ -929,7 +930,7 @@ shares with the function&rsquo;s own values; a call they do not fit is refused, 
 bytes of stack, over the 512 eBPF allows&rdquo;, one with a name of 480 bytes among them.</li>
 <li>Each call runs the kernel&rsquo;s Lua interpreter on the packet path, the cost of a Lua call on every
 packet that reaches it: a program decides what it can by itself, a map in front, and calls Lua
-for the rest. <code>lunatik bpf</code> prints on stdout a line for each call it compiled,
+for the rest. <a href="../modules/luaebpf.html#">luaebpf</a> prints on stdout a line for each call it compiled,
 <code>&lt;file&gt;:&lt;line&gt;: calls the runtime &apos;&lt;name&gt;&apos;</code>, in the order it met them, and nothing for a file
 with none; for the file above, <code>ports.bpf.lua:19: calls the runtime &apos;limits&apos;</code>.</li>
 <li>The object loads where the module of its call, <code>luaxdp</code> or <code>luatc</code>, carries BTF, which a module
@@ -1078,7 +1079,7 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 
 <h2 id="messages">Messages</h2>
 
-<p>Each refusal reads <code>lunatik: &lt;file&gt;:&lt;line&gt;: &lt;message&gt;</code>.</p>
+<p>Each refusal reads <code>luaebpf: &lt;file&gt;:&lt;line&gt;: &lt;message&gt;</code>.</p>
 
 <table>
 <thead>
@@ -1384,23 +1385,41 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 
 
 <p>The body requires a kernel script from <code>/lib/modules/lua/</code>, where Lunatik installs them, and one
-missing there from the ones luaebpf installs, the <code>linux.*</code> tables, <code>class</code> and <code>struct</code>: on a host with
-no Lunatik, where there is no <code>lunatik bpf</code>, <a href="../modules/luaebpf.html#compile">luaebpf.compile</a> compiles with those. The directory
-<code>--scripts</code> names is read alone.</p>
+missing there from the ones luaebpf installs, the <code>linux.*</code> tables, <code>class</code> and <code>struct</code>, which a host
+with no Lunatik compiles with. The directory <code>--scripts</code> names is read alone.</p>
 
 <p>Kernel scripts older than the compiler, under <code>/lib/modules/lua/</code> or the directory <code>--scripts</code> names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of
-the program file: <code>lunatik: /lib/modules/lua/linux/bpf.lua carries no 'max': the kernel scripts under
+the program file: <code>luaebpf: /lib/modules/lua/linux/bpf.lua carries no 'max': the kernel scripts under
 /lib/modules/lua predate the compiler</code>. The directory takes the kernel scripts of the Lunatik the
 compiler&rsquo;s release names, or of a later one, with the action tables of <code>linux/xdp.lua</code> and <code>linux/tc.lua</code>
 whole. The verdicts of a program type run from the lowest action of its table to the highest: where the
 table lacks one of the two, the compile refuses that verdict, or the program stops where it computes it.</p>
 
+<p><a name="The_command"></a></p>
+
+<h2 id="the-command">The command</h2>
+
+<pre><code> luaebpf [--btf=&lt;file&gt;] [--scripts=&lt;dir&gt;] [-o &lt;object&gt;] &lt;program&gt;
+ luaebpf --errors &lt;root&gt;
+</code></pre>
+
+<p><a href="../modules/luaebpf.html#">luaebpf</a> runs on a host with no Lunatik. The first form compiles <code>&lt;program&gt;</code> into <code>&lt;object&gt;</code>, or, with
+no <a href="../topics/08-luaebpf.md.html#dumbo">-o</a>, into the file&rsquo;s own name with <code>.o</code> in place of <code>.lua</code>, and needs no <code>sudo</code> where the user may
+write the object. <code>--btf</code> and <code>--scripts</code> name what it reads of a kernel other than the running one, its
+BTF and its kernel scripts. The second reports the errors of the program whose pins live in the
+directory <code>&lt;root&gt;</code>, and needs <code>sudo</code>, since the pins are root&rsquo;s
+(<a href="#when-a-program-cannot-be-compiled-or-computed">When a program cannot be compiled or computed</a>).</p>
+
+<p>It exits 0 when done, 1 with <code>luaebpf: &lt;message&gt;</code> on stderr for a program file it refuses, an object it
+cannot write, errors it cannot read or a directory with no program running, and 2 with the message and
+the usage for a wrong command line.</p>
+
 <p><a name="How_a_program_file_becomes_a_program"></a></p>
 
 <h2 id="how-a-program-file-becomes-a-program">How a program file becomes a program</h2>
 
-<pre><code>   lunatik bpf -o filter.bpf.o filter.bpf.lua               on the host
+<pre><code>   luaebpf -o filter.bpf.o filter.bpf.lua                   on the host
 
    filter.bpf.lua
    +----------------------------------------------------+
@@ -1424,7 +1443,7 @@ table lacks one of the two, the compile refuses that verdict, or the program sto
           |
           | 3. the translator turns each program function, and each Lua
           |    function it calls, into eBPF instructions; outside the
-          |    subset, lunatik: file:line: reason, exit 1, no object
+          |    subset, luaebpf: file:line: reason, exit 1, no object
           v
    eBPF instructions, each one tagged with its Lua line
           |
@@ -1439,7 +1458,7 @@ constructor takes, or after the file, and <code>lunatik run --dev</code> attache
 programs of a hook one after the other on its tcx chain in the order the file declares them, as
 <a href="https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#compiled-programs">Compiled programs</a> describes.</p>
 
-<p><code>lunatik bpf</code> compiles for the kernel <code>lunatik.config</code> names, the one whose tree <code>make</code> was handed, the
+<p><a href="../modules/luaebpf.html#">luaebpf</a> compiles for the kernel <code>lunatik.config</code> names, the one whose tree <code>make</code> was handed, the
 running kernel&rsquo;s by default, and not the one a compile runs on: a host that changes its kernel builds
 and installs again. It is an installed Lunatik&rsquo;s, or luaebpf&rsquo;s copy where there is none. Three facts of
 that kernel change what compiles:</p>
@@ -1476,7 +1495,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 18:11:51</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 13:21:27</span>
 </div>
 </footer>
 </body>

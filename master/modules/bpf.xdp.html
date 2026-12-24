@@ -87,7 +87,7 @@
 <div class="crumbs"><a href="../index.html#api-reference">Lua API</a> · <a href="../index.html#api-declarations">Program file</a></div>
 <h1>bpf.xdp<span class="kind">Module</span></h1>
 <p class="lead">Declares an XDP program in a program file.</p>
- The body of a program file runs on the host under <code>lunatik bpf</code>; the function it hands to
+ The body of a program file runs on the host under <a href="../modules/luaebpf.html#">luaebpf</a>; the function it hands to
  <a href="../modules/bpf.xdp.html#bpf.xdp.program">program</a> is compiled to eBPF and runs in the kernel on each packet the device receives. It takes
  one argument, the context, and returns a verdict, a value of <code>linux.xdp.action</code>, as a kernel
  script&rsquo;s xdp callback does. Where it computes a verdict that is no action, and where Lua would
@@ -96,7 +96,7 @@
  the kernel&rsquo;s verdict for a program error, which drops the packet, and logs the error Lua raises
  there, <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, to the kernel&rsquo;s trace ring through <code>bpf_trace_printk</code>, ten
  lines every five seconds at most, and counts every stop at that line, which
- <code>lunatik bpf --errors</code> reports; where it returns no value, it returns the default verdict its
+ <code>luaebpf --errors</code> reports; where it returns no value, it returns the default verdict its
  constructor names. A verdict the compiler holds that is no action, and a boolean, are refused,
  &ldquo;the verdict 11 is not an XDP action&rdquo; and &ldquo;the verdict may be a boolean here; return an action&rdquo;.</p>
 
@@ -195,7 +195,7 @@ end, {default = action.PASS})
 <span>luaebpf master ·
 <a href="../../modules/bpf.xdp.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 18:11:51</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 13:21:27</span>
 </div>
 </footer>
 </body>

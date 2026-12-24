@@ -87,7 +87,7 @@
 <div class="crumbs"><a href="../index.html#api-reference">Lua API</a> · <a href="../index.html#api-declarations">Program file</a></div>
 <h1>bpf.tc<span class="kind">Module</span></h1>
 <p class="lead">Declares a TC program in a program file.</p>
- The body of a program file runs on the host under <code>lunatik bpf</code>; the function it hands to
+ The body of a program file runs on the host under <a href="../modules/luaebpf.html#">luaebpf</a>; the function it hands to
  <a href="../modules/bpf.tc.html#bpf.tc.program">program</a> is compiled to eBPF and runs in the kernel on each packet the device receives, or
  sends. It takes one argument, the context, and returns a verdict, a value of <code>linux.tc.action</code>,
  as a kernel script&rsquo;s tc callback does: <code>OK</code>, <code>SHOT</code> and <code>REDIRECT</code> act, and the rest decides
@@ -96,7 +96,7 @@
  names, where it names none <code>TC_ACT_SHOT</code>, which drops the
  packet, since TC has no verdict for a program error, and logs the error Lua raises there,
  <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, to the kernel&rsquo;s trace ring through <code>bpf_trace_printk</code>, ten lines every
- five seconds at most, and counts every stop at that line, which <code>lunatik bpf --errors</code> reports;
+ five seconds at most, and counts every stop at that line, which <code>luaebpf --errors</code> reports;
  where it returns no value, it returns the default verdict its constructor names. A verdict the
  compiler holds that is no action, and a boolean, are refused, &ldquo;the verdict 9 is not a TC action&rdquo;
  and &ldquo;the verdict may be a boolean here; return an action&rdquo;.</p>
@@ -192,7 +192,7 @@ end, {egress = true, default = action.OK})
 <span>luaebpf master ·
 <a href="../../modules/bpf.tc.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-23 18:11:51</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 13:21:27</span>
 </div>
 </footer>
 </body>

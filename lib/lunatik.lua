@@ -34,6 +34,7 @@
 --     return action.PASS
 -- end, {default = action.PASS})
 
+local check    = require("luaebpf.check")
 local lowering = require("luaebpf.emit.runtime")
 
 local lunatik = {}
@@ -69,9 +70,7 @@ local lunatik = {}
 -- @treturn table the runtime, whose `run` a program calls
 -- @raise `<file>:<line>: lunatik.runtime takes a script`, the line that called it
 function lunatik.runtime(script)
-	if type(script) ~= "string" then
-		error("lunatik.runtime takes a script", 2)
-	end
+	check(type(script) == "string", "lunatik.runtime takes a script")
 	return setmetatable({key = script}, lowering.proxy)
 end
 

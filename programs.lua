@@ -11,6 +11,8 @@
 -- section its entry belongs in, which is how libbpf reads the program type back.
 -- @module luaebpf.programs
 
+local check = require("luaebpf.check")
+
 -- a program that names no license carries one license_is_gpl_compatible counts, so its kfunc calls load
 local LICENSE <const> = "Dual MIT/GPL"
 
@@ -84,9 +86,8 @@ end
 --   not a string` or `'<license>' is not '<before>', the license of the programs before it`, the
 --   line where `fn` is defined
 function programs.declare(constructor, fn, program)
-	if type(fn) ~= "function" or debug.getinfo(fn, "S").what == "C" then
-		error(string.format("%s takes a Lua function", constructor), 2) -- each constructor tail-calls declare
-	end
+	-- each constructor tail-calls declare, so the line is its caller's
+	check(type(fn) == "function" and debug.getinfo(fn, "S").what ~= "C", "%s takes a Lua function", constructor)
 	checkverdicts(constructor, fn, program)
 	if program.license == nil then
 		program.license = LICENSE

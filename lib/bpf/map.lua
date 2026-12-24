@@ -16,6 +16,7 @@
 -- local hits  = map.array("hits", {key = "I4", value = "I8", entries = 1})
 -- local seen  = map.queue("seen", {value = "I4", entries = 1024})
 
+local check    = require("luaebpf.check")
 local insn     = require("luaebpf.insn")
 local maps     = require("luaebpf.maps")
 local emit     = require("luaebpf.emit")
@@ -28,9 +29,6 @@ local INDEX      <const> = 4          -- array_map_alloc_check refuses any other
 local PREFIXLEN  <const> = 4          -- the __u32 a longest-prefix-match key opens with
 local SHORTEST   <const> = PREFIXLEN + 1   -- trie_alloc takes 1 to 256 bytes of address past it,
 local LONGEST    <const> = PREFIXLEN + 256 -- bounds that no kernel header carries
-local CALLER     <const> = 2          -- each constructor tail-calls declare, so this is its caller
-local CHECK      <const> = CALLER + 1 -- a check declare calls is one frame below it
-local SPEC       <const> = CHECK + 1  -- and codecof, which no reader tail-calls, one below its reader
 
 -- BTF names a map's attributes through a struct of that name, and btf_name_valid_identifier
 -- refuses anything else, so the object either fails to load or loses the BTF its lines live in
@@ -92,69 +90,57 @@ local function record(spec, bitfields)
 	return {size = spec.size, fields = fields, order = spec.fields, native = true}
 end
 
+local function isdeclaration(name, spec)
+	return type(name) == "string" and type(spec) == "table" and math.type(spec.entries) == "integer"
+end
+
 local function named(kind, name, spec)
-	if type(name) ~= "string" or type(spec) ~= "table" or math.type(spec.entries) ~= "integer" then
-		error(("map.%s takes a name and a spec"):format(kind), CHECK)
-	end
-	if not name:match(IDENTIFIER) then
-		error(("a map name is a C identifier, not '%s'"):format(name), CHECK)
-	end
-	if name == emit.ERRORS then
-		error(("'%s' is the map a program's errors are counted in"):format(name), CHECK)
-	end
+	check(isdeclaration(name, spec), "map.%s takes a name and a spec", kind)
+	check(name:match(IDENTIFIER), "a map name is a C identifier, not '%s'", name)
+	check(name ~= emit.ERRORS, "'%s' is the map a program's errors are counted in", name)
 end
 
 -- the codec of a map's key or value, `what` it is in a refusal
 local function codecof(format, what, bitfields)
 	local codec = scalar(format) or record(format, bitfields)
-	if codec == nil then
-		error(("a map %s spec packs one value or is a struct codec"):format(what), SPEC)
-	end
-	if not codec.native then
-		error(("a map is read in the kernel's byte order, not '%s'"):format(format), SPEC)
-	end
+	check(codec, "a map %s spec packs one value or is a struct codec", what)
+	check(codec.native, "a map is read in the kernel's byte order, not '%s'", format)
 	local width = unreadable(codec)
-	if width ~= nil then
-		error(("a map reads 1, 2, 4 or 8 bytes at a time, not %d"):format(width), SPEC)
-	end
+	check(width == nil, "a map reads 1, 2, 4 or 8 bytes at a time, not %d", width)
 	return codec
 end
 
 local function valueof(spec)
-	return (codecof(spec.value, "value", true))
+	return codecof(spec.value, "value", true)
 end
 
 local function anykey(spec)
-	return (codecof(spec.key, "key", false))
+	return codecof(spec.key, "key", false)
 end
 
 -- array_map_alloc_check creates an array keyed by INDEX bytes alone
 local function indexkey(spec)
 	local key = codecof(spec.key, "key", false)
-	if key.fields ~= nil then
-		error("an array map is keyed by an integer, not a struct codec", CHECK)
-	end
-	if key.size ~= INDEX then
-		error(("an array map is keyed by %d bytes, not %d"):format(INDEX, key.size), CHECK)
-	end
+	check(key.fields == nil, "an array map is keyed by an integer, not a struct codec")
+	check(key.size == INDEX, "an array map is keyed by %d bytes, not %d", INDEX, key.size)
 	return key
 end
 
 -- trie_alloc takes a key of SHORTEST to LONGEST bytes, and an integer is no prefix: the kernel's byte
 -- order would decide which half of it is the length
+local function isprefix(key)
+	return key.fields ~= nil and key.size >= SHORTEST and key.size <= LONGEST
+end
+
 local function prefixkey(spec)
 	local key = codecof(spec.key, "key", false)
-	if key.fields == nil or key.size < SHORTEST or key.size > LONGEST then
-		error(("a longest-prefix-match map is keyed by a struct codec of %d to %d bytes"):format(SHORTEST, LONGEST), CHECK)
-	end
+	check(isprefix(key), "a longest-prefix-match map is keyed by a struct codec of %d to %d bytes", SHORTEST, LONGEST)
 	return key
 end
 
 -- queue_stack_map_alloc_check refuses any key_size but 0
 local function nokey(spec)
-	if spec.key ~= nil then
-		error("a queue map has no key", CHECK)
-	end
+	check(spec.key == nil, "a queue map has no key")
 end
 
 -- the maps a program file may declare, under the name of the constructor that declares them: the type,
@@ -170,9 +156,7 @@ local kinds = {
 }
 
 local function sized(entries)
-	if entries < 1 or entries > MAXENTRIES then
-		error(("a map holds between 1 and %d entries, not %d"):format(MAXENTRIES, entries), CHECK)
-	end
+	check(entries >= 1 and entries <= MAXENTRIES, "a map holds between 1 and %d entries, not %d", MAXENTRIES, entries)
 end
 
 local function declare(kind, name, spec)
@@ -182,9 +166,7 @@ local function declare(kind, name, spec)
 	sized(spec.entries)
 	local declared = maps.declare{name = name, type = row.type, flags = row.flags,
 		entries = spec.entries, key = key, value = value}
-	if declared == nil then
-		error(("'%s' is declared twice"):format(name), CALLER)
-	end
+	check(declared, "'%s' is declared twice", name)
 	return declared
 end
 

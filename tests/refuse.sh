@@ -28,7 +28,8 @@
 # compiler declares after nil and names before it; and what the host adds, since
 # the body runs in the CLI's Lua: a float its libraries return, as a value, as a field of a table
 # and as the default verdict, a float literal, which lunatic refuses to parse, a C function, which
-# has no bytecode, and a function the CLI's Lua compiled from a string, which lunatic never saw;
+# has no bytecode, in a call the body returns, which leaves no line to name, and in one of a line of
+# its own, and a function the CLI's Lua compiled from a string, which lunatic never saw;
 # a map key or value the compiler holds that its spec does not pack, where the kernel's bpf.map
 # raises in string.pack: a key in a register and as the small index a GETI carries, and a value;
 # and xdp.program and tc.program called with no default verdict, with options and with none, at
@@ -57,7 +58,7 @@ source "$DIR/common.sh"
 
 trap cleanup EXIT
 
-ROWS=63
+ROWS=64
 
 luaebpf_start $ROWS
 
@@ -262,6 +263,8 @@ defaultless tcnoopts "tcnoopts.bpf.lua:3: tc.program's default verdict is not a 
 
 cp "$LUAEBPF_SRC/cfunction.bpf.lua" "$LUAEBPF_WORK/"
 luaebpf_refused cfunction "xdp.program takes a Lua function"
+luaebpf_declared cprogram "xdp.program takes a Lua function" \
+	'local program = xdp.program(string.len, {default = action.PASS})'
 
 cp "$LUAEBPF_SRC/loaded.bpf.lua" "$LUAEBPF_WORK/"
 luaebpf_refused loaded '[string "return function(ctx) return 2 end"]:1: a compiled function is defined in the program file'

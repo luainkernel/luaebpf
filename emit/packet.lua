@@ -6,7 +6,8 @@
 ---
 -- The context proxy and the packet proxy read through it: a method of the context reads the field of
 -- the context struct its program's constructor maps it to, at the offset the kernel's BTF lays that
--- field out at, and a setter stores there first; the packet's reads are those the kernel's data object
+-- field out at, a setter stores there first, and a number the context may lack is nil where the field
+-- that says whether the context has it is 0; the packet's reads are those the kernel's data object
 -- publishes, each held to the packet's bounds or copied out of the packet by the call the context
 -- names, its length, the view of a struct a codec lays out over it, read a field at a time by the same
 -- reads, and what a method called on either proxy or on a codec lowers to.
@@ -20,6 +21,7 @@ local shared  = require("luaebpf.emit.frame")
 -- codec the body holds, declared in place below
 local contextreads, packetreads, viewreads, codecreads = {}, {}, {}, {}
 
+local ANSWER <const> = shared.type("context answer", "word", "untested", "optional")
 local BYTE   <const> = shared.BYTE
 local CTX    <const> = shared.type("context", "proxy", contextreads)
 local INT    <const> = shared.INT
@@ -116,12 +118,31 @@ local function contextstore(frame, pc, ins, state, field)
 	frame.code:store(frame:fetch(ins.a + 1, insn.reg.R1), field.offset, src, field.size)
 end
 
+-- a number the context may lack: 0 is a value of its field, so `present`, a field of its own, says
+-- whether the context has it
+local function contextoptional(frame, ins, state, name, optional)
+	local code, fields, absent = frame.code, layout(frame), frame.code:label()
+	local present, field = fields[optional.present], fields[optional.member]
+	local ctx = frame:fetch(ins.a + 1, insn.reg.R1)
+	code:load(insn.reg.R3, ctx, present.offset, present.size)
+	code:set(insn.reg.R2, shared.ABSENT)
+	code:branchi(insn.jump.JEQ, insn.reg.R3, 0, absent)
+	code:load(insn.reg.R2, ctx, field.offset, field.size)
+	code:alui(insn.alu.AND, insn.reg.R2, optional.mask)
+	code:place(absent)
+	frame:setreg(ins.a, insn.reg.R2)
+	state[ins.a] = shared.value{t = ANSWER, name = name}
+end
+
 -- a method reads the field its context maps it to, after storing there the value a setter is
--- called with
+-- called with, or the number the context may lack
 local function contextcall(frame, pc, ins, state, name)
 	local context = frame.unit.context
 	local member = context.methods[name]
 	frame:check(pc, member, "the context has no method '%s'", name)
+	if type(member) == "table" then
+		return contextoptional(frame, ins, state, name, member)
+	end
 	local field = layout(frame)[member]
 	if context.writable[name] and ins.b > VALUEARGS then
 		contextstore(frame, pc, ins, state, field)

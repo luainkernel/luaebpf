@@ -34,6 +34,9 @@
 #     skb:priority and skb:mark take a number, and one the compiler holds from 0 up to U32_MAX; a
 #     method the kernel's skb object has and the context does not, skb:connmark(), is refused by
 #     name
+#   - what skb:vlan() answers, a number or nil, is refused read before a test, in arithmetic, by '==',
+#     by '<' and as a setter's value, and tested where a join met it with another value; vlan.sh is
+#     the case of a frame with a tag
 #   - each context opens its packet under its kernel object's name, so ctx:data() on XDP and
 #     skb:packet() on TC are refused as methods the context has not, and skb:data("net") as a
 #     layer no compiled read reaches yet
@@ -49,7 +52,7 @@ source "$DIR/common.sh"
 
 trap cleanup EXIT
 
-luaebpf_start 30
+luaebpf_start 35
 
 BOUNDS="out of bounds" # lunatik_checkbounds, lunatik.h
 
@@ -152,6 +155,13 @@ for field in priority mark; do
 	row "skb${field}negative" tc "'$field' takes 0 to 4294967295, not -1" $'\tctx:'"$field"$'(-1)\n\treturn 0'
 done
 row skbconnmark tc "the context has no method 'connmark'" $'\tlocal m = ctx:connmark()\n\treturn m'
+row skbvlanadded tc "'vlan' may be nil here; test it first" $'\tlocal v = ctx:vlan() + 1\n\treturn v'
+row skbvlanequal tc "'vlan' may be nil here; test it first" $'\tif ctx:vlan() == 1 then\n\t\treturn 1\n\tend\n\treturn 0'
+row skbvlanordered tc "attempt to compare a context answer with a number" \
+	$'\tif ctx:vlan() < 1 then\n\t\treturn 1\n\tend\n\treturn 0'
+row skbvlangiven tc "'mark' takes a number, not a context answer" $'\tctx:mark((ctx:vlan()))\n\treturn 0'
+row skbvlanjoined tc "a context answer joined another value here, whose nil is 0 and not -1; test it before" \
+	$'\tlocal v if #ctx > 60 then v = ctx:vlan() end if v then return 1 end\n\treturn 0'
 row ctxdatamethod xdp "the context has no method 'data'" $'\tlocal p = ctx:data()\n\treturn #p'
 row skbpacket tc "the context has no method 'packet'" $'\tlocal p = ctx:packet()\n\treturn #p'
 row skblayer tc "'data' with a layer is not compiled yet" $'\tlocal p = ctx:data("net")\n\treturn #p'

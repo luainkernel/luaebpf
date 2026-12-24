@@ -300,6 +300,8 @@ where it names none; "refused" means
 | [`skb:data()`](09-luaebpf-by-example.md#the-context) | the whole packet, linear or not | never | a layer is given |
 | [`skb:mark(v)`](09-luaebpf-by-example.md#the-context) | `v`, stored as the packet's mark | `v` is outside 0 to `U32_MAX` | a known `v` is outside it |
 | [`skb:priority(v)`](09-luaebpf-by-example.md#the-context) | `v`, stored as the packet's priority | `v` is outside 0 to `U32_MAX` | a known `v` is outside it |
+| [`skb:vlan()`](09-luaebpf-by-example.md#the-context) | the ID of the VLAN tag the skb carries, 0 to 4095, or nil where it carries none | never | never |
+| [`if v then`, `v == nil`, `v` what `skb:vlan()` answered](09-luaebpf-by-example.md#the-context) | the branch Lua takes: `v` is the ID on one, an ID of 0 among them, nil on the other | never | `v` is used before one of these tests reads it; `v` is the answer on one path and another value on another |
 | [`m[k]`](09-luaebpf-by-example.md#maps) | the value, or nil | `k` does not fit the key's spec | a known `k` does not fit it; the value is used before `if v then` tests it |
 | [`m[k] = v`, `m[k] = nil`](09-luaebpf-by-example.md#maps) | the entry inserted or replaced, or deleted | the map refuses; `k` or `v` does not fit its spec | a known `k` or `v` does not fit it |
 | [`m[{len = 32, addr = addr}]`, `m` an `lpm_trie`](09-luaebpf-by-example.md#a-struct-key) | the value of the longest prefix the map holds that contains the address, no longer than `len`, or nil | a field does not fit its width and sign | as `m[k]` keyed by a `struct` is |
@@ -330,7 +332,7 @@ hook, and opens the packet:
 | Program | The context offers |
 |---------|--------------------|
 | XDP | `ctx:packet()`, the packet; `ctx:ingress()`, the index of the device it arrived on; `ctx:queue()`, the receive queue it arrived in |
-| TC | `skb:data()`, the packet; `#skb`, its length; `skb:ifindex()`, the index of its device; `skb:hash()`, its flow hash; `skb:mark()`, its mark, which `skb:mark(v)` sets and returns; `skb:priority()`, its priority, which `skb:priority(v)` sets and returns |
+| TC | `skb:data()`, the packet; `#skb`, its length; `skb:ifindex()`, the index of its device; `skb:hash()`, its flow hash; `skb:mark()`, its mark, which `skb:mark(v)` sets and returns; `skb:priority()`, its priority, which `skb:priority(v)` sets and returns; `skb:vlan()`, the ID of the VLAN tag it carries, or nil |
 
 Any other method is refused: `skb:connmark()` gives "the context has no method 'connmark'". The packet
 is a read-only view of its bytes, with the reads of the kernel's `data` object. An offset counts
@@ -383,6 +385,21 @@ packet is its length". On a kernel without efficient unaligned access, an XDP re
 byte is refused (#2047): "'getuint16' reads more than a byte, and this kernel lacks efficient
 unaligned access"; a TC read is not, since it copies its bytes before it reads them.
 `skb:data(layer)` is refused: "'data' with a layer is not compiled yet".
+
+The kernel keeps a frame's VLAN tag in the skb and not in the packet's bytes, so `skb:vlan()` is what
+tells a tagged frame from the same frame without its tag. The program tests what it answers before it
+uses it, with `if v then`, `if not v then`, `v == nil` or `v ~= nil`, and a tag of ID 0, which gives a
+frame a priority and no VLAN, is a tag:
+
+```Lua
+local id = skb:vlan()
+if id and id == 10 then return action.SHOT end
+```
+
+* At the ingress of a device, the tag is the frame's first, which the kernel or the device took out
+  before the program runs. A second tag stays in the bytes, where `skb:data()` reads it.
+* At the egress, with `{egress = true}`, it is the tag a VLAN device such as `eth0.10` left in the skb
+  for the device under it, where the program runs, to insert.
 
 ## Maps
 
@@ -821,6 +838,7 @@ Give the variable one type on every path: `local v = 0`. These are refused too:
   0 and not -1; test it before the paths join". The kernel holds the answer's nil as -1 and every
   other nil as 0, and the word does not say which path it came from. Tested on the path of the
   call, the answer is a verdict or the nil every other path holds, and the paths join as any two do.
+  What `skb:vlan()` answers is held and refused alike, as "a context answer".
 * A variable that holds a view of one struct on one path and of another struct on the other: "a
   view here is of more than one struct". Which struct it views decides where a field is read.
 * A view read in a function that has assigned the parameter its context or its packet came in: "a
@@ -895,9 +913,11 @@ Each refusal reads `luaebpf: <file>:<line>: <message>`.
 | the packet has no method 'getuint64' | `getuint64`, `setbyte` | the reads of [The packet](#the-packet) |
 | the context has no method 'connmark' | `skb:connmark()`, `ctx:argument()` | the methods of [The packet](#the-packet) |
 | 'data_end' is a packet bound, not a number; '#' on the packet is its length | `ctx.data_end - ctx.data` | `#p` |
-| 'flows' may be nil here; test it first | a lookup, or the answer of a call into a runtime, used untested | `if v then` |
+| 'flows' may be nil here; test it first | a lookup, the answer of a call into a runtime, or `skb:vlan()`, used untested | `if v then` |
 | attempt to compare a runtime answer with a number | `limits:run(1) < 5` | `if v then`, then `v < 5` |
 | a runtime answer joined another value here, whose nil is 0 and not -1; test it before the paths join | `if v then`, `v` the answer on one path and nil on another | `if v then` on the path of the call |
+| attempt to compare a context answer with a number | `skb:vlan() < 5` | `if v then`, then `v < 5` |
+| a context answer joined another value here, whose nil is 0 and not -1; test it before the paths join | `if v then`, `v` what `skb:vlan()` answered on one path and nil on another | `if v then` on the path of `skb:vlan()` |
 | 'limits' can only be called from the program's own function | a call into a runtime in a function the program calls | the call in the program's function |
 | a call into the runtime passes the context, which the program's parameter does not hold | `xdp.program(function() ... end, opts)` calling `limits:run(1)` | `function(ctx)` |
 | argument #1 is a boolean, and a call into the runtime passes numbers | `limits:run(true)`, `limits:run(p)` | a number |

@@ -91,9 +91,10 @@
  on the host, from that bytecode in the CLI&rsquo;s Lua, and hands the functions it declares to a
  program constructor. Those functions are the program: <a href="../modules/luaebpf.html#compile">compile</a> reads their bytecode, lowers it,
  and returns an object <code>bpftool prog load</code> accepts. Anything the subset refuses is an error
- naming the Lua file and line. The command <a href="../modules/luaebpf.html#">luaebpf</a> calls <a href="../modules/luaebpf.html#compile">compile</a> and writes the object, which
- <code>lunatik run --dev</code> loads and attaches; the guide page <em>Compiling Lua to eBPF</em> says what a
- program file may hold, what a program returns and when it stops.</p>
+ naming the Lua file and line. <a href="../modules/luaebpf.html#run">run</a> loads the object and attaches it, and <a href="../modules/luaebpf.html#stop">stop</a> takes it down; a
+ program that calls a kernel Lua runtime is run by <code>lunatik run --dev</code>. The command <a href="../modules/luaebpf.html#">luaebpf</a> is these
+ calls from a shell; the guide page <em>Compiling Lua to eBPF</em> says what a program file may hold, what a
+ program returns and when it stops.</p>
 
 <p> The compiler compiles for the kernel <code>lunatik.config</code> describes, which <code>make</code> writes from the
  kernel tree it is handed: that kernel&rsquo;s version and byte order. It reads that kernel&rsquo;s types
@@ -120,8 +121,18 @@ local image = luaebpf.compile(&quot;filter.bpf.lua&quot;, &quot;build/vmlinux.bt
 	</tr>
 	<tr>
 	<td class="name"><a href="#errors">errors (root)</a></td>
-	<td class="summary">Reads back the errors of a compiled program <code>lunatik run</code> attached, from the maps it pinned under
- the script&rsquo;s root: how many times the program stopped at each place, a line a stop logs.</td>
+	<td class="summary">Reads back the errors of a compiled program <a href="../modules/luaebpf.html#run">luaebpf.run</a> or <code>lunatik run</code> attached, from the maps
+ it pinned under its root: how many times the program stopped at each place, a line a stop logs.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#run">run (object, root, device)</a></td>
+	<td class="summary">Loads an object <a href="../modules/luaebpf.html#compile">compile</a> wrote, pins its maps under <code>root</code> and attaches every program of it to the
+ device, a TC program after those already on its hook, each link pinned as <code>&lt;program&gt;-&lt;device&gt;-link</code>.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#stop">stop (root)</a></td>
+	<td class="summary">Takes down what <a href="../modules/luaebpf.html#run">luaebpf.run</a> started: detaches its programs, and then removes the pins and the root,
+ which stays where another run&rsquo;s root is under it.</td>
 	</tr>
 </table></div>
 
@@ -181,15 +192,15 @@ local image = luaebpf.compile(&quot;filter.bpf.lua&quot;, &quot;build/vmlinux.bt
 </dd>
     <dt id="errors"><a name="errors"></a><strong>errors (root)</strong></dt>
     <dd>
-    Reads back the errors of a compiled program <code>lunatik run</code> attached, from the maps it pinned under
- the script&rsquo;s root: how many times the program stopped at each place, a line a stop logs.
+    Reads back the errors of a compiled program <a href="../modules/luaebpf.html#run">luaebpf.run</a> or <code>lunatik run</code> attached, from the maps
+ it pinned under its root: how many times the program stopped at each place, a line a stop logs.
 
 
     <h3>Parameters</h3>
     <ul>
         <li><span class="parameter">root</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
-         the script&rsquo;s root, <code>/sys/fs/bpf/lunatik/&lt;script&gt;</code>
+         the directory of the pins, <code>/sys/fs/bpf/lunatik/&lt;script&gt;</code> for <code>lunatik run</code>
         </li>
     </ul>
 
@@ -214,6 +225,78 @@ local image = luaebpf.compile(&quot;filter.bpf.lua&quot;, &quot;build/vmlinux.bt
 </span><span class="keyword">end</span></pre>
 
 </dd>
+    <dt id="run"><a name="run"></a><strong>run (object, root, device)</strong></dt>
+    <dd>
+    Loads an object <a href="../modules/luaebpf.html#compile">compile</a> wrote, pins its maps under <code>root</code> and attaches every program of it to the
+ device, a TC program after those already on its hook, each link pinned as <code>&lt;program&gt;-&lt;device&gt;-link</code>.  The
+ program runs until <a href="../modules/luaebpf.html#stop">luaebpf.stop</a>, whatever becomes of the process that called this. A run that fails
+ detaches and removes what it had attached and pinned. One call at a time takes a root.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">object</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         the path of the object
+        </li>
+        <li><span class="parameter">root</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         the directory of the pins, on a BPF filesystem, which refuses a name with a dot,
+   made where it is missing in a directory that exists
+        </li>
+        <li><span class="parameter">device</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         the device&rsquo;s name
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+        <li>
+           <span class="types"><span class="type">boolean</span> or <span class="type">nil</span></span>
+        true</li>
+        <li>
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+        the message, where the run failed: <code>&lt;root&gt; already holds pins</code> among them</li>
+    </ol>
+
+
+
+    <h3>Usage</h3>
+        <pre class="example"><span class="global">assert</span>(luaebpf.<span class="function-name">run</span>(<span class="string">"noudp.bpf.o"</span>, <span class="string">"/sys/fs/bpf/noudp"</span>, <span class="string">"eth0"</span>))
+<span class="global">assert</span>(luaebpf.<span class="function-name">stop</span>(<span class="string">"/sys/fs/bpf/noudp"</span>))</pre>
+
+</dd>
+    <dt id="stop"><a name="stop"></a><strong>stop (root)</strong></dt>
+    <dd>
+    Takes down what <a href="../modules/luaebpf.html#run">luaebpf.run</a> started: detaches its programs, and then removes the pins and the root,
+ which stays where another run&rsquo;s root is under it.
+ The programs are off the device once it returns.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">root</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         the directory of the pins, as <a href="../modules/luaebpf.html#run">luaebpf.run</a> took it
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+        <li>
+           <span class="types"><span class="type">boolean</span> or <span class="type">nil</span></span>
+        true</li>
+        <li>
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+        the message, where the stop failed: <code>&lt;root&gt; has no compiled program running</code> for a
+   directory with no pins, and one naming the file for a directory of other files, which it keeps</li>
+    </ol>
+
+
+
+
+</dd>
 </dl>
 
 
@@ -230,7 +313,7 @@ local image = luaebpf.compile(&quot;filter.bpf.lua&quot;, &quot;build/vmlinux.bt
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 13:21:27</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 13:25:13</span>
 </div>
 </footer>
 </body>

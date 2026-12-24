@@ -91,11 +91,12 @@
 may change in a minor release.</p>
 
 <p>A program file is a Lua file whose functions become eBPF programs, which the kernel runs natively
-on each packet a device receives or sends. <a href="../modules/luaebpf.html#">luaebpf</a> compiles it on the host,
-<code>lunatik run --dev</code> attaches it, and a map it declares is shared with the kernel scripts. This page
-is for the author of a program file, who knows Lua: what a program computes, when it stops and when
-it is refused. <a href="../topics/09-luaebpf-by-example.md.html">Lua to eBPF by example</a> lists what each construct
-compiles to, and how the compiler is built is in its <a href="https://github.com/luainkernel/luaebpf/blob/master/doc/design/luaebpf/compiler.md">design notes</a>.</p>
+on each packet a device receives or sends. <a href="../modules/luaebpf.html#">luaebpf</a> compiles it on the host, <code>luaebpf run</code>
+attaches it, or <code>lunatik run --dev</code> where Lunatik&rsquo;s kernel scripts take part, and a map it declares
+is shared with them. This page is for the author of a program file, who knows Lua: what a program
+computes, when it stops and when it is refused. <a href="../topics/09-luaebpf-by-example.md.html">Lua to eBPF by example</a>
+lists what each construct compiles to, and how the compiler is built is in its <a href="https://github.com/luainkernel/luaebpf/blob/master/doc/design/luaebpf/compiler.md">design
+notes</a>.</p>
 
 <p><a name="A_first_program"></a></p>
 
@@ -175,6 +176,9 @@ one of the increments; a <code>percpu_array</code> or a <code>percpu_hash</code>
 sudo lunatik stop protocols
 </pre>
 
+
+<p>On a host with no Lunatik, <code>luaebpf run</code> attaches the same object and <code>luaebpf stop</code> takes it down
+(<a href="#running-a-program-without-lunatik">Running a program without Lunatik</a>).</p>
 
 <p><a name="What_a_program_returns"></a></p>
 
@@ -294,10 +298,10 @@ is wrong because it knows the value: a <code>for</code> step of 0, a map key or 
 a <code>skb:mark</code> or <code>skb:priority</code> outside 0 to <code>U32_MAX</code>, the largest value of the fields' <code>__u32</code>, a
 verdict that is no action of its program type, the default and the error verdict a constructor
 names among them.</li>
-<li><strong>Refused at load.</strong> The kernel&rsquo;s verifier checks the object again when <code>lunatik run</code> loads it.
-A program past the verifier&rsquo;s limits, most often a loop of many passes, is refused there:
-<code>lunatik run</code> prints the verifier&rsquo;s log, which quotes the Lua lines, exits 1 and leaves nothing
-attached. A call into a runtime whose module carries no BTF is refused there too, by libbpf,
+<li><strong>Refused at load.</strong> The kernel&rsquo;s verifier checks the object again when <code>luaebpf run</code> or
+<code>lunatik run</code> loads it. A program past the verifier&rsquo;s limits, most often a loop of many passes,
+is refused there: the command prints the verifier&rsquo;s log, which quotes the Lua lines, exits 1 and
+leaves nothing attached. A call into a runtime whose module carries no BTF is refused there too, by libbpf,
 whose warning names the kfunc
 (<a href="#calls-into-a-kernel-lua-runtime">Calls into a kernel Lua runtime</a>), and so are a program that
 may stop and one that calls into a runtime under a license the kernel does not count as
@@ -342,11 +346,11 @@ for all the programs of an object together, so a program that stops on every pac
 ten of each five seconds. The CPUs share the count without a lock, and stops that race on several
 of them may each pass it.</p>
 
-<p>A stop is also counted as an error of the program, at its place, the line it logs,
-<code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>: two checks of one line that stop for one reason are one place, and a
-function two programs of the file call is one place for both. <code>luaebpf --errors &lt;root&gt;</code>, the
-directory the program&rsquo;s pins live in, <code>/sys/fs/bpf/lunatik/&lt;script&gt;</code> for one <code>lunatik run</code> attached,
-prints a line for each place the program stopped at, the count, a
+<p>A stop is also counted as an error of the program, at its place, the line it logs, <code>&lt;file&gt;:&lt;line&gt;:
+&lt;reason&gt;</code>: two checks of one line that stop for one reason are one place, and a function two
+programs of the file call is one place for both. <code>luaebpf --errors &lt;root&gt;</code>, the directory the
+program&rsquo;s pins live in, the one <code>luaebpf run</code> was given or, for a program <code>lunatik run</code> attached,
+<code>/sys/fs/bpf/lunatik/&lt;script&gt;</code>, prints a line for each place the program stopped at, the count, a
 space and the line, as <code>uniq -c</code> counts the lines of the trace ring, in the order the compiler met
 the places, and nothing for a program that has not stopped:</p>
 
@@ -355,15 +359,14 @@ the places, and nothing for a program that has not stopped:</p>
 </code></pre>
 
 <p>The count takes every stop, those the rate limit keeps out of the trace ring among them, on every
-CPU, and lasts while the script runs: each run starts it at zero, and <code>lunatik stop</code> takes it down
-with the program. The trace ring says when a stop happened and on which CPU, and laps; the count
-says how many there were. The object keeps the counts in a map of its own, <code>luaebpf_errors</code>, an
-entry per place and CPU, which <code>lunatik run</code> pins beside the maps the file declares, at
-<code>/sys/fs/bpf/lunatik/&lt;script&gt;/luaebpf_errors</code>, and the lines of the places beside it, at
-<code>luaebpf_errors-lines</code>, so a map of the file cannot take that name: &ldquo;&lsquo;luaebpf_errors&rsquo; is the map a
-program&rsquo;s errors are counted in&rdquo;. A
-program that may stop nowhere declares neither. A stop costs a lookup of its place&rsquo;s entry and an
-add before its line is logged; where the program does not stop, nothing changes.</p>
+CPU, and lasts while the program runs: each run starts it at zero, and <code>luaebpf stop</code> or <code>lunatik
+stop</code> takes it down with the program. The trace ring says when a stop happened and on which CPU,
+and laps; the count says how many there were. The object keeps the counts in a map of its own,
+<code>luaebpf_errors</code>, an entry per place and CPU, which the run pins beside the maps the file declares,
+at <code>&lt;root&gt;/luaebpf_errors</code>, and the lines of the places beside it, at <code>luaebpf_errors-lines</code>, so a
+map of the file cannot take that name: &ldquo;&lsquo;luaebpf_errors&rsquo; is the map a program&rsquo;s errors are counted
+in&rdquo;. A program that may stop nowhere declares neither. A stop costs a lookup of its place&rsquo;s entry
+and an add before its line is logged; where the program does not stop, nothing changes.</p>
 
 <p><a name="The_Lua_a_program_may_use"></a></p>
 
@@ -1402,6 +1405,8 @@ table lacks one of the two, the compile refuses that verdict, or the program sto
 
 <pre><code> luaebpf [--btf=&lt;file&gt;] [--scripts=&lt;dir&gt;] [-o &lt;object&gt;] &lt;program&gt;
  luaebpf --errors &lt;root&gt;
+ luaebpf run --dev=&lt;ifname&gt; &lt;object&gt; &lt;root&gt;
+ luaebpf stop &lt;root&gt;...
 </code></pre>
 
 <p><a href="../modules/luaebpf.html#">luaebpf</a> runs on a host with no Lunatik. The first form compiles <code>&lt;program&gt;</code> into <code>&lt;object&gt;</code>, or, with
@@ -1409,11 +1414,65 @@ no <a href="../topics/08-luaebpf.md.html#dumbo">-o</a>, into the file&rsquo;s ow
 write the object. <code>--btf</code> and <code>--scripts</code> name what it reads of a kernel other than the running one, its
 BTF and its kernel scripts. The second reports the errors of the program whose pins live in the
 directory <code>&lt;root&gt;</code>, and needs <code>sudo</code>, since the pins are root&rsquo;s
-(<a href="#when-a-program-cannot-be-compiled-or-computed">When a program cannot be compiled or computed</a>).</p>
+(<a href="#when-a-program-cannot-be-compiled-or-computed">When a program cannot be compiled or computed</a>).
+<code>run</code> and <code>stop</code> attach a program and take it down
+(<a href="#running-a-program-without-lunatik">Running a program without Lunatik</a>). Each is a verb as the first
+word alone: a program file of that name compiles as <code>luaebpf ./run</code>.</p>
 
 <p>It exits 0 when done, 1 with <code>luaebpf: &lt;message&gt;</code> on stderr for a program file it refuses, an object it
-cannot write, errors it cannot read or a directory with no program running, and 2 with the message and
-the usage for a wrong command line.</p>
+cannot write, errors it cannot read, a run or a stop that fails or a directory with no program running,
+and 2 with the message and the usage for a wrong command line.</p>
+
+<p><a name="Running_a_program_without_Lunatik"></a></p>
+
+<h2 id="running-a-program-without-lunatik">Running a program without Lunatik</h2>
+
+<p><code>luaebpf run</code> attaches every program of an object to a device, and <code>luaebpf stop</code> takes them down:</p>
+
+<pre>
+luaebpf -o runt.bpf.o runt.bpf.lua
+sudo luaebpf run <span class="comment">--dev=eth0 runt.bpf.o /sys/fs/bpf/runt
+</span>sudo luaebpf <span class="comment">--errors /sys/fs/bpf/runt
+</span>sudo luaebpf stop /sys/fs/bpf/runt
+</pre>
+
+
+<p>The last word is the run&rsquo;s root, the directory its maps and its links are pinned in, on the BPF
+filesystem at <code>/sys/fs/bpf</code>, which refuses a name with a dot. There is no default. <code>run</code> makes the
+directory where it is missing, in one that exists, and <code>stop</code> removes it.</p>
+
+<ul>
+<li>The program runs until its stop, though the command has exited. Until then the run holds the device&rsquo;s
+XDP hook, or a place on its tcx chain after the programs already there, its maps and what they count,
+and the kernel module of a runtime the program calls.</li>
+<li>A root is one run&rsquo;s. A run over a directory that holds pins is refused, &ldquo;/sys/fs/bpf/runt already
+holds pins&rdquo;, and what runs there goes on. A second device takes a second root, whose maps are its own.
+Two commands at once over one root are not told apart.</li>
+<li>A run that fails exits 1, with the verifier&rsquo;s log where the kernel refused the program, and leaves
+nothing attached and nothing pinned.</li>
+<li><code>stop</code> has the program off the device when it returns. It takes several roots, and goes on past one it
+cannot stop. It opens every file of the directory first, and removes nothing where one is no pin. It
+also takes down the pins a run left that was killed halfway.</li>
+<li>A root belongs to the command that made it. Lunatik keeps its own, <code>/sys/fs/bpf/lunatik/&lt;script&gt;</code>,
+which <code>lunatik stop</code> takes down with the script, and <code>lunatik unload</code> takes down no run of
+<code>luaebpf run</code>.</li>
+</ul>
+
+
+<p>A program that <a href="#calls-into-a-kernel-lua-runtime">calls a runtime</a> is run by <code>lunatik run --dev</code>, on a
+host with Lunatik, whose runtime it calls. <code>luaebpf run</code> starts no runtime, and what it attaches keeps
+<code>luaxdp</code> or <code>luatc</code> loaded, past a <code>lunatik unload</code>, until <code>luaebpf stop</code>.</p>
+
+<p>From Lua, <code>luaebpf.run(object, root, device)</code> and <code>luaebpf.stop(root)</code> do the same, and answer <code>true</code>,
+or <code>nil</code> and the message:</p>
+
+<pre>
+<span class="keyword">local</span> luaebpf = <span class="global">require</span>(<span class="string">"luaebpf"</span>)
+
+<span class="global">assert</span>(luaebpf.<span class="function-name">run</span>(<span class="string">"runt.bpf.o"</span>, <span class="string">"/sys/fs/bpf/runt"</span>, <span class="string">"eth0"</span>))
+<span class="global">assert</span>(luaebpf.<span class="function-name">stop</span>(<span class="string">"/sys/fs/bpf/runt"</span>))
+</pre>
+
 
 <p><a name="How_a_program_file_becomes_a_program"></a></p>
 
@@ -1454,7 +1513,7 @@ the usage for a wrong command line.</p>
 </code></pre>
 
 <p>A program file, <code>&lt;name&gt;.bpf.lua</code>, may declare several programs. Each is named by the <code>name</code> its
-constructor takes, or after the file, and <code>lunatik run --dev</code> attaches every one of them, the TC
+constructor takes, or after the file, and a run attaches every one of them, the TC
 programs of a hook one after the other on its tcx chain in the order the file declares them, as
 <a href="https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#compiled-programs">Compiled programs</a> describes.</p>
 
@@ -1495,7 +1554,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 13:21:27</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-24 13:25:13</span>
 </div>
 </footer>
 </body>

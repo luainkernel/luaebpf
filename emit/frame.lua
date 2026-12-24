@@ -34,6 +34,8 @@ local VALUE    <const> = -SLOT * 4
 
 local PAST     <const> = math.maxinteger -- where an abort jumps to: past every loop
 
+local ABSENT   <const> = -1 -- an optional's nil, which a kfunc answers where Lua answers nil (luakfunc_action)
+
 -- the widths of a store, the widest first
 local widths = {8, 4, 2, 1}
 
@@ -62,6 +64,7 @@ local classes = {
 	word     = 0, -- a value the kernel holds as a word
 	proxy    = 0, -- a pointer the kernel holds, or an offset into one, read through a proxy
 	untested = 0, -- a word the program must test before the kernel reads it
+	optional = 0, -- an untested number, ABSENT where Lua has nil
 	method   = 0, -- a method read off its receiver, which only the call it is read for takes
 }
 
@@ -113,7 +116,8 @@ local OTHER <const> = newtype("compile-time value")
 local shared = {
 	NREGS = NREGS, SLOT = SLOT, NBITS = NBITS, BYTE = BYTE, RESERVED = RESERVED, ABORTED = ABORTED,
 	CALLER = CALLER, KEY = KEY, VALUE = VALUE, INT = INT, BOOL = BOOL, NIL = NIL, OTHER = OTHER,
-	ERRORS = ERRORS, classes = classes, type = newtype, typenames = typenames, iterator = iterator,
+	ABSENT = ABSENT, ERRORS = ERRORS, classes = classes, type = newtype, typenames = typenames,
+	iterator = iterator,
 }
 
 ---
@@ -1109,6 +1113,41 @@ function stackframe:narrow(pc, ins, state, word, taken, found)
 	state[ins.a] = shared.value{t = NIL, name = value.name}
 	self:jumpto(miss, state)
 	return false
+end
+
+---
+-- Whether a register holds an optional number the program has not tested, alone or joined with another
+-- type.
+-- @function luaebpf.emit.frame.isoptional
+-- @tparam[opt] luaebpf.emit.frame.abstract value what the register holds
+-- @treturn boolean
+function shared.isoptional(value)
+	return value ~= nil and (value.t & classes.optional) ~= 0
+end
+
+-- the optional the arm that found one holds, a number from here on
+local function number(_, _, state, register, value)
+	state[register] = shared.value{t = INT, name = value.name}
+end
+
+---
+-- Narrows an optional number where the program tests it: `if v then` and `v == nil` compare it with
+-- `ABSENT`, its nil.
+-- @function luaebpf.emit.frame.stackframe:testoptional
+-- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam table ins the instruction, as `luaebpf.proto` decodes it
+-- @tparam table state the abstract state, a value per Lua register
+-- @tparam boolean taken whether the opcode's jump is the arm that found a number
+-- @treturn boolean `false`, the state carried
+-- @raise `<chunk>:<line>: '<name>' joined another value here, whose nil is 0 and not -1; test it before
+--   the paths join`, `a <type>` for one with no name, and what `narrow` raises
+function stackframe:testoptional(pc, ins, state, taken)
+	local value = state[ins.a]
+	local optional = shared.value{t = value.t & classes.optional}
+	self:check(pc, value:exact(),
+		"%s joined another value here, whose nil is 0 and not -1; test it before the paths join",
+		value:named("a " .. optional:typename()))
+	return self:narrow(pc, ins, state, ABSENT, taken, number)
 end
 
 return shared

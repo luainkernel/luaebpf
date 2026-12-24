@@ -12,7 +12,6 @@ local insn    = require("luaebpf.insn")
 local shared  = require("luaebpf.emit.frame")
 local loads   = require("luaebpf.emit.loads")
 local map     = require("luaebpf.emit.map")
-local runtime = require("luaebpf.emit.runtime")
 
 local BOOL  <const> = shared.BOOL
 local INT   <const> = shared.INT
@@ -109,8 +108,8 @@ end
 
 local function compareconst(frame, pc, ins, state, relation, value)
 	local a, b = state[ins.a], shared.value{t = shared.typeof(value), k = value}
-	if relation == "EQ" and b.t == NIL and runtime.answers(a) then
-		return runtime.test(frame, pc, ins, state, not ins.k)
+	if relation == "EQ" and b.t == NIL and shared.isoptional(a) then
+		return frame:testoptional(pc, ins, state, not ins.k)
 	end
 	local answer = decided(frame, pc, relation, a, b)
 	if answer ~= nil then
@@ -138,8 +137,8 @@ function branch.TEST(frame, pc, ins, state)
 	if value ~= nil and value.t | NIL == MAYBE | NIL then
 		return map.testlookup(frame, pc, ins, state)
 	end
-	if runtime.answers(value) then
-		return runtime.test(frame, pc, ins, state, ins.k)
+	if shared.isoptional(value) then
+		return frame:testoptional(pc, ins, state, ins.k)
 	end
 	local known = frame:truth(pc, state, ins.a)
 	if known ~= nil then

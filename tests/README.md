@@ -140,12 +140,14 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   the file's own body called names the line of that call. **mapget** and
   **types** hold the line of a call from another file. Skips when `luaebpf` is
   not installed.
-- **types**: no program: the CLI's Lua loads `luaebpf.emit.abstract` alone and
-  declares types through `abstract.type`. One declared into `word` and
+- **types**: no program: the CLI's Lua loads `luaebpf.emit.abstract`, joins
+  values and declares types through `abstract.type`. One declared into `word` and
   `untested` takes a bit of its own, under its name, in those two classes and
   not in `proxy`, and one declared into no class sits in none; a class the frame
-  does not read is refused at the declaring line, naming the class. Skips when
-  `luaebpf` is not installed.
+  does not read is refused at the declaring line, naming the class; and what a
+  register no path set holds is named `undefined value`, has no handler, and
+  joins a named constant or a table built as a map key into that value
+  unchanged, in either order. Skips when `luaebpf` is not installed.
 - **order**: the program files of **call** and **mapget**, copied under a
   first line that sets `luaebpf.emit.bigendian`, once to the host's order and
   once to the other, compile in either, the other's against the kernel's BTF

@@ -65,8 +65,8 @@ local function arguments(frame, pc, ins, state)
 	local nargs = ins.b - 1 - method.RECEIVER
 	for i = 1, nargs do
 		local value = state[ins.a + method.RECEIVER + i]
-		frame:check(pc, abstract.isinteger(value), "argument #%d is a %s, and a call into the runtime passes numbers",
-			i, abstract.typename(value))
+		frame:check(pc, value:isinteger(), "argument #%d is a %s, and a call into the runtime passes numbers",
+			i, value:typename())
 	end
 	return nargs
 end
@@ -74,7 +74,7 @@ end
 local function placed(frame, pc, state, callee)
 	frame:check(pc, frame.isprogram, "%s can only be called from the program's own function", callee:named("a runtime"))
 	local ctx = state[CTXREG]
-	frame:check(pc, ctx ~= nil and ctx.t == packet.CTX,
+	frame:check(pc, ctx.t == packet.CTX,
 		"a call into the runtime passes the context, which the program's parameter does not hold")
 end
 

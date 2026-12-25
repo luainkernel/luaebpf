@@ -42,7 +42,7 @@ local map = {MAYBE = MAYBE}
 -- holds it, as the kernel's bpf.map packs it with string.pack
 local function packed(frame, pc, state, i, spec, what, scratch)
 	local value = state[i]
-	frame:check(pc, abstract.isinteger(value), mapkey.NUMBER, what)
+	frame:check(pc, value:isinteger(), mapkey.NUMBER, what)
 	local src = frame:getreg(pc, state, i, scratch)
 	if value.k ~= nil then
 		frame:packable(pc, spec.format, value.k, what)
@@ -113,7 +113,7 @@ local function stored(frame, pc, ins, state, map)
 		return insn.reg.R4
 	end
 	local held = state[ins.c]
-	if held ~= nil and held.t == NIL then
+	if held.t == NIL then
 		return nil
 	end
 	return packed(frame, pc, state, ins.c, map.value, "map value", insn.reg.R4)

@@ -23,7 +23,7 @@ local otherwise = {}
 -- hands the value an opcode reads to the handler its type declares for the opcode, or to the opcode's
 -- own, with the field or the method the opcode names, where it names one
 local function dispatch(op, frame, pc, ins, state, value, name)
-	local lower = value ~= nil and value:handler(op) or otherwise[op]
+	local lower = value:handler(op) or otherwise[op]
 	lower(frame, pc, ins, state, value, name)
 end
 
@@ -37,7 +37,7 @@ end
 -- @tparam integer b the Lua register read
 function loads.moveslot(frame, state, a, b)
 	local value = state[b]
-	if value ~= nil and (value.t & (abstract.classes.word | abstract.classes.proxy)) ~= 0 then
+	if (value.t & (abstract.classes.word | abstract.classes.proxy)) ~= 0 then
 		frame:setreg(a, frame:fetch(b, insn.reg.R1))
 	end
 	state[a] = value
@@ -95,14 +95,14 @@ function loads.GETUPVAL(frame, pc, ins, state)
 end
 
 local function lookup(frame, pc, container, key, name)
-	frame:check(pc, container ~= nil and type(container.k) == "table",
+	frame:check(pc, type(container.k) == "table",
 		"'%s' is read from a value the compiler cannot resolve", name)
 	return container.k[key]
 end
 
 -- the name a refusal gives a container that carries none
 local function nameof(container)
-	return container ~= nil and container.name or "a table"
+	return container.name or "a table"
 end
 
 -- a table the body holds is read when the function is compiled, and its field becomes a constant
@@ -158,7 +158,7 @@ end
 function loads.SETTABLE(frame, pc, ins, state)
 	local key = state[ins.b]
 	local container = state[ins.a]
-	if key ~= nil and type(key.k) == "string" then
+	if type(key.k) == "string" then
 		return dispatch("SETFIELD", frame, pc, ins, state, container, key.k)
 	end
 	dispatch("SETTABLE", frame, pc, ins, state, container)
@@ -171,14 +171,14 @@ end
 function otherwise.GETTABLE(frame, pc, ins, state, container)
 	local key = state[ins.c]
 	local name = nameof(container)
-	frame:check(pc, key ~= nil and key.k ~= nil, "'%s' is indexed by a value the compiler cannot resolve", name)
+	frame:check(pc, key.k ~= nil, "'%s' is indexed by a value the compiler cannot resolve", name)
 	frame:resolve(pc, state, ins.a, lookup(frame, pc, container, key.k, name))
 end
 
 -- a runtime, a proxy, or a value whose type lowers a method called on it
 local function hasmethods(value)
-	return value ~= nil and ((value.t & abstract.classes.proxy) ~= 0 or value:handler("SELF") ~= nil
-		or value:handler("method") ~= nil)
+	return (value.t & abstract.classes.proxy) ~= 0 or value:handler("SELF") ~= nil
+		or value:handler("method") ~= nil
 end
 
 -- the receiver is past A already, where SELF or the MOVE before GETTABLE copied it for the call
@@ -204,7 +204,7 @@ end
 function loads.GETTABLE(frame, pc, ins, state)
 	local key = state[ins.c]
 	local container = state[ins.b]
-	if key ~= nil and type(key.k) == "string" then
+	if type(key.k) == "string" then
 		return byname(frame, pc, ins, state, container, key.k)
 	end
 	dispatch("GETTABLE", frame, pc, ins, state, container)

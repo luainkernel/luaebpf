@@ -95,8 +95,7 @@ end
 -- compile-time value it holds, `name` what the source calls it, `map` the map a lookup came from,
 -- `codec` the codec a view reads with, and `recv` and `register` the receiver a method was read off and
 -- the register it was read into. A type whose values hold more than these, and join by it, derives its
--- own class, with a `join` and a `same`. A register no path set holds nil, which has no methods, and
--- `luaebpf.emit.abstract.typename` names what a register holds for a refusal.
+-- own class, with a `join` and a `same`. A register no path set holds `luaebpf.emit.abstract.unset`.
 -- @type luaebpf.emit.abstract.base
 local base = class{}
 abstract.base = base
@@ -173,13 +172,17 @@ end
 ---
 -- The join of the value with the one another path carries: the types of both, the compile-time value
 -- only where every path agrees on it, the map a lookup came from where the other path agrees on it or
--- is nil, and the codec a view reads with where every path agrees on it.
+-- is nil, and the codec a view reads with where every path agrees on it. A join with
+-- `luaebpf.emit.abstract.unset` is the other value.
 -- @function luaebpf.emit.abstract.base:join
 -- @tparam luaebpf.emit.abstract.base other
--- @treturn luaebpf.emit.abstract.base the value itself where the two are the same
+-- @treturn luaebpf.emit.abstract.base one of the two where the join leaves it as it is
 function base:join(other)
-	if self:same(other) then
+	if other == abstract.unset or self:same(other) then
 		return self
+	end
+	if self == abstract.unset then
+		return other
 	end
 	local map = self.map == other.map and self.map or self.t == NIL and other.map
 		or other.t == NIL and self.map or nil
@@ -215,6 +218,14 @@ function base:isinteger()
 	return self.t == INT
 end
 
+---
+-- Whether a value may be an optional number the program has not tested.
+-- @function luaebpf.emit.abstract.base:isoptional
+-- @treturn boolean
+function base:isoptional()
+	return (self.t & classes.optional) ~= 0
+end
+
 --- What a register holds.
 -- @section registers
 
@@ -228,33 +239,11 @@ function abstract.value(fields)
 end
 
 ---
--- The name a refusal gives what a register holds: the value's own, or `undefined value` for a register
--- no path set.
--- @function luaebpf.emit.abstract.typename
--- @tparam[opt] luaebpf.emit.abstract.base value what the register holds
--- @treturn string
-function abstract.typename(value)
-	return value ~= nil and value:typename() or "undefined value"
-end
-
----
--- Whether a register holds a number and nothing else: `false` for a register no path set.
--- @function luaebpf.emit.abstract.isinteger
--- @tparam[opt] luaebpf.emit.abstract.base value what the register holds
--- @treturn boolean
-function abstract.isinteger(value)
-	return value ~= nil and value:isinteger()
-end
-
----
--- Whether a register holds an optional number the program has not tested, alone or joined with another
--- type.
--- @function luaebpf.emit.abstract.isoptional
--- @tparam[opt] luaebpf.emit.abstract.base value what the register holds
--- @treturn boolean
-function abstract.isoptional(value)
-	return value ~= nil and (value.t & classes.optional) ~= 0
-end
+-- What a register no path set holds: a value of no type, which declares no handler and which a refusal
+-- calls `undefined value`.
+-- @field luaebpf.emit.abstract.unset
+abstract.unset = abstract.value{t = 0}
+typenames[abstract.unset.t] = "undefined value"
 
 -- the type a register takes of a value the body computed, by its Lua type: none of a float, which
 -- the kernel's Lua has not

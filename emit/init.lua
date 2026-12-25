@@ -28,7 +28,7 @@ local insn       = require("luaebpf.insn")
 local proto      = require("luaebpf.proto")
 local abstract   = require("luaebpf.emit.abstract")
 local frames     = require("luaebpf.emit.frame")
-local packet     = require("luaebpf.emit.packet")
+local context    = require("luaebpf.emit.context")
 local loads      = require("luaebpf.emit.loads")
 local arithmetic = require("luaebpf.emit.arithmetic")
 local branch     = require("luaebpf.emit.branch")
@@ -42,7 +42,7 @@ local NAMELEN  <const> = 15  -- BPF_OBJ_NAME_LEN - 1
 local MAYGOTO  <const> = 6 << 16 | 9 << 8 -- KERNEL_VERSION(6, 9, 0): v6.9 and later take may_goto
 
 local CALLER   <const> = frames.CALLER
-local CTX      <const> = packet.CTX
+local CTX      <const> = context.CTX
 
 local opnames = {}
 for name, op in pairs(proto.opcodes) do

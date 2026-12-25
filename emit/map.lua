@@ -9,22 +9,23 @@
 -- value or the struct fields the lookup found.
 -- @module luaebpf.emit.map
 
-local insn   = require("luaebpf.insn")
-local maps   = require("luaebpf.maps")
-local shared = require("luaebpf.emit.frame")
-local mapkey = require("luaebpf.emit.key")
-local queue  = require("luaebpf.emit.queue")
+local insn     = require("luaebpf.insn")
+local maps     = require("luaebpf.maps")
+local abstract = require("luaebpf.emit.abstract")
+local frames   = require("luaebpf.emit.frame")
+local mapkey   = require("luaebpf.emit.key")
+local queue    = require("luaebpf.emit.queue")
 
 -- what each opcode that reads a value does, of a map the body declared and of a struct map value,
 -- declared in place below
 local mapreads, recordreads = {}, {}
 
-local KEY    <const> = shared.KEY
-local MAYBE  <const> = shared.type("map value", "proxy", "untested") -- a map value the program has not tested yet
-local NIL    <const> = shared.NIL
+local KEY    <const> = frames.KEY
+local MAYBE  <const> = abstract.type("map value", "proxy", "untested") -- a map value the program has not tested yet
+local NIL    <const> = abstract.NIL
 -- a struct map value, read a field at a time
-local RECORD <const> = shared.type("struct map value", "proxy", recordreads)
-local VALUE  <const> = shared.VALUE
+local RECORD <const> = abstract.type("struct map value", "proxy", recordreads)
+local VALUE  <const> = frames.VALUE
 
 local LOOKUP <const> = 1 -- BPF_FUNC_map_lookup_elem
 local UPDATE <const> = 2 -- BPF_FUNC_map_update_elem
@@ -41,7 +42,7 @@ local map = {MAYBE = MAYBE}
 -- holds it, as the kernel's bpf.map packs it with string.pack
 local function packed(frame, pc, state, i, spec, what, scratch)
 	local value = state[i]
-	frame:check(pc, shared.isinteger(value), mapkey.NUMBER, what)
+	frame:check(pc, abstract.isinteger(value), mapkey.NUMBER, what)
 	local src = frame:getreg(pc, state, i, scratch)
 	if value.k ~= nil then
 		frame:packable(pc, spec.format, value.k, what)
@@ -96,7 +97,7 @@ local function maplookup(frame, ins, state, map, at)
 	maphelper(frame, map, at)
 	frame.code:helper(LOOKUP)
 	frame:setreg(ins.a, insn.reg.R0)
-	state[ins.a] = shared.value{t = MAYBE, map = map, name = map.name}
+	state[ins.a] = abstract.value{t = MAYBE, map = map, name = map.name}
 end
 
 -- the value a store writes, held to the map's spec, or nil for the assignment that deletes the entry
@@ -186,7 +187,7 @@ recordreads.GETTABLE = recordreads.GETI
 local function isrecord(value)
 	return value.map ~= nil and value.map.value.fields ~= nil
 end
-shared.kind(MAYBE, isrecord, recordreads)
+abstract.kind(MAYBE, isrecord, recordreads)
 
 -- a map holds what its spec packs, a number or a struct, so a name is no key of one
 local function keynumber(frame, pc, _, _, container)
@@ -219,7 +220,7 @@ end
 local function ismap(value)
 	return maps.declares(value.k) and not queue.is(value)
 end
-shared.kind(shared.OTHER, ismap, mapreads)
+abstract.kind(abstract.OTHER, ismap, mapreads)
 
 -- the value behind a pointer the program has just found non-null, which is the only place the
 -- verifier lets it be read. A struct stays the pointer it is, and its fields are read one at a
@@ -228,7 +229,7 @@ local function mapvalue(frame, pc, state, i, value)
 	local map = mapfrom(frame, pc, value)
 	local spec = map.value
 	if spec.fields ~= nil then
-		state[i] = shared.value{t = RECORD, map = map, name = value.name}
+		state[i] = abstract.value{t = RECORD, map = map, name = value.name}
 		return
 	end
 	frame.code:load(insn.reg.R1, frame:fetch(i, insn.reg.R1), 0, spec.size)

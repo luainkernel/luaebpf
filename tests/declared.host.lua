@@ -6,10 +6,10 @@
 
 require("luaebpf.standalone") -- ahead of the modules that require lunatik.class and lunatik.config
 
-local frame = require("luaebpf.emit.frame")
-local classes, typenames = frame.classes, frame.typenames
-local A = frame.type("a", "word", "untested")
-local B = frame.type("b")
+local abstract = require("luaebpf.emit.abstract")
+local classes, typenames = abstract.classes, abstract.typenames
+local A = abstract.type("a", "word", "untested")
+local B = abstract.type("b")
 assert(A ~= B and A & B == 0, "two types share a bit")
 assert(typenames[A] == "a" and typenames[B] == "b", "a type is not recorded under its name")
 assert(classes.word & A ~= 0 and classes.untested & A ~= 0, "a type is missing from a class it declared")

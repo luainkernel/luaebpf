@@ -9,14 +9,15 @@
 -- through a flag in the caller's frame.
 -- @module luaebpf.emit.call
 
-local insn   = require("luaebpf.insn")
-local shared = require("luaebpf.emit.frame")
-local packet = require("luaebpf.emit.packet")
+local insn     = require("luaebpf.insn")
+local abstract = require("luaebpf.emit.abstract")
+local frames   = require("luaebpf.emit.frame")
+local packet   = require("luaebpf.emit.packet")
 
-local ABORTED <const> = shared.ABORTED
-local BOOL    <const> = shared.BOOL
-local INT     <const> = shared.INT
-local NIL     <const> = shared.NIL
+local ABORTED <const> = frames.ABORTED
+local BOOL    <const> = abstract.BOOL
+local INT     <const> = abstract.INT
+local NIL     <const> = abstract.NIL
 local PACKET  <const> = packet.PACKET
 
 local MAXARGS <const> = 4 -- MAX_BPF_FUNC_REG_ARGS, less the register the abort pointer takes
@@ -112,7 +113,7 @@ local function parameters(frame, pc, ins, state)
 		local value = state[ins.a + i]
 		local kind = value ~= nil and value.t or 0
 		frame:check(pc, kind == INT or kind == PACKET,
-			"argument #%d is a %s, and a compiled call passes numbers and packets", i, shared.typename(value))
+			"argument #%d is a %s, and a compiled call passes numbers and packets", i, abstract.typename(value))
 		params[i] = kind
 	end
 	return params
@@ -136,7 +137,7 @@ local function subprogram(frame, pc, ins, state, callee)
 	invoke(frame, target, #params)
 	if ins.c > 1 then
 		frame:setreg(ins.a, insn.reg.R0)
-		state[ins.a] = shared.value{t = target.rettype}
+		state[ins.a] = abstract.value{t = target.rettype}
 	end
 end
 

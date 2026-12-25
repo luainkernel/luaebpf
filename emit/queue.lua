@@ -9,12 +9,12 @@
 -- through the kernel's helper; every other use of a queue is refused.
 -- @module luaebpf.emit.queue
 
-local insn   = require("luaebpf.insn")
-local maps   = require("luaebpf.maps")
-local proto  = require("luaebpf.proto")
-local shared = require("luaebpf.emit.frame")
-local mapkey = require("luaebpf.emit.key")
-local method = require("luaebpf.emit.method")
+local insn     = require("luaebpf.insn")
+local maps     = require("luaebpf.maps")
+local proto    = require("luaebpf.proto")
+local abstract = require("luaebpf.emit.abstract")
+local mapkey   = require("luaebpf.emit.key")
+local method   = require("luaebpf.emit.method")
 
 -- what each opcode that reads a value does, of a queue the body declared, declared in place below
 local queuereads = {}
@@ -31,7 +31,7 @@ end
 -- a record of a scalar spec is the one number string.pack packs, as a field at its start
 local function packnumber(frame, pc, state, register, spec)
 	local value = state[register]
-	frame:check(pc, shared.isinteger(value), mapkey.NUMBER, "map value")
+	frame:check(pc, abstract.isinteger(value), mapkey.NUMBER, "map value")
 	local at = frame:zeroed(pc, spec.size)
 	frame:into(pc, state, register, insn.reg.R1)
 	frame:packfield(pc, at, {offset = 0, size = spec.size, signed = spec.signed}, value.k or true, "map value")
@@ -73,7 +73,7 @@ local function answer(frame, ins, state)
 	code:set(insn.reg.R1, 0)
 	code:place(queued)
 	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = shared.value{t = shared.BOOL}
+	state[ins.a] = abstract.value{t = abstract.BOOL}
 end
 
 function queuereads.method(frame, pc, ins, state, callee)
@@ -98,7 +98,7 @@ end
 function queue.is(value)
 	return maps.declares(value.k) and value.k.key == nil
 end
-shared.kind(shared.OTHER, queue.is, queuereads)
+abstract.kind(abstract.OTHER, queue.is, queuereads)
 
 return queue
 

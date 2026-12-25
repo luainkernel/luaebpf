@@ -16,9 +16,9 @@
 -- numeric `for` jumps backwards; the code of the last walk is what is kept.
 --
 -- Each instruction is lowered by the module beside this one whose member carries its opcode's
--- name, over what `luaebpf.emit.frame` holds. An opcode that reads a value, a field of it, a method off
--- it, a call or the length of it, runs the handler the value's type declares for it
--- (`luaebpf.emit.frame.abstract:handler`), and does its own only with a value whose type declares none.
+-- name, over what `luaebpf.emit.frame` and `luaebpf.emit.abstract` hold. An opcode that reads a value, a
+-- field of it, a method off it, a call or the length of it, runs the handler the value's type declares for it
+-- (`luaebpf.emit.abstract.base:handler`), and does its own only with a value whose type declares none.
 -- A lowering is called as `lower(frame, pc, ins, state)`, and answers `false` where it carried the state to
 -- the instructions that follow itself; its refusals are those `luaebpf.emit.frame.stackframe:refuse` raises.
 -- @module luaebpf.emit
@@ -26,7 +26,8 @@
 local config     = require("lunatik.config")
 local insn       = require("luaebpf.insn")
 local proto      = require("luaebpf.proto")
-local shared     = require("luaebpf.emit.frame")
+local abstract   = require("luaebpf.emit.abstract")
+local frames     = require("luaebpf.emit.frame")
 local packet     = require("luaebpf.emit.packet")
 local loads      = require("luaebpf.emit.loads")
 local arithmetic = require("luaebpf.emit.arithmetic")
@@ -39,7 +40,7 @@ local ROUNDS   <const> = 16
 local NAMELEN  <const> = 15  -- BPF_OBJ_NAME_LEN - 1
 local MAYGOTO  <const> = 6 << 16 | 9 << 8 -- KERNEL_VERSION(6, 9, 0): v6.9 and later take may_goto
 
-local CALLER   <const> = shared.CALLER
+local CALLER   <const> = frames.CALLER
 local CTX      <const> = packet.CTX
 
 local opnames = {}
@@ -74,20 +75,20 @@ emit.bigendian = config.cpu_big_endian
 -- The kfuncs of the kernel's iterator, by role, `new`, `next` and `destroy`, which count the passes
 -- of a loop whose bound the program computes: the object declares each one a function calls.
 -- @field luaebpf.emit.iterator
-emit.iterator = shared.iterator
+emit.iterator = frames.iterator
 
 ---
 -- The name of the map an object counts the errors of its programs in, `luaebpf_errors`, which no
 -- map, function or program of a program file takes, whether or not the object declares the map.
 -- @field luaebpf.emit.ERRORS
-emit.ERRORS = shared.ERRORS
+emit.ERRORS = frames.ERRORS
 
 ---
 -- The map an object counts the errors of its programs in, an entry per place a stop logs.
 -- @function luaebpf.emit.counts
 -- @tparam table places the line of each place, in the order of its entry
 -- @treturn table the map, `{name, type, entries, key, value}`, as `luaebpf.maps` holds one
-emit.counts = shared.counts
+emit.counts = frames.counts
 
 --- The walk.
 -- @section walk
@@ -143,13 +144,13 @@ local function prologue(frame)
 	end
 	for i = 0, frame.proto.numparams - 1 do
 		frame:setreg(i, insn.reg.R1 + i)
-		start[i] = shared.value{t = frame.params[i + 1]}
+		start[i] = abstract.value{t = frame.params[i + 1]}
 	end
 end
 
 -- one instruction an edge has reached, lowered by the handler of its opcode
 local function instruction(frame, pc, entry)
-	local state, ins = shared.copy(entry), frame.proto.code[pc]
+	local state, ins = frames.copy(entry), frame.proto.code[pc]
 	local handler = handlers[ins.op]
 	frame.code:place(frame.labels[pc])
 	frame.code:source(frame.proto.lines[pc])
@@ -254,7 +255,7 @@ local function identifier(unit, name)
 end
 
 local function compile(unit, fn, read, name, params, isprogram)
-	local frame = shared.new{
+	local frame = frames.new{
 		fn = fn, proto = read, unit = unit, params = params, drop = unit.drop,
 		default = unit.default, isprogram = isprogram, name = identifier(unit, name), loops = {},
 	}
@@ -292,7 +293,7 @@ local function subprogram(frame, pc, fn, name, params)
 			compiled.name, #params, #compiled.params)
 		for i = 1, #params do
 			frame:check(pc, compiled.params[i] == params[i], "'%s' is called with a %s and compiled with a %s",
-				compiled.name, shared.typenames[params[i]], shared.typenames[compiled.params[i]])
+				compiled.name, abstract.typenames[params[i]], abstract.typenames[compiled.params[i]])
 		end
 		return compiled
 	end

@@ -9,10 +9,11 @@
 -- has it.
 -- @module luaebpf.emit.forloop
 
-local insn   = require("luaebpf.insn")
-local shared = require("luaebpf.emit.frame")
+local insn     = require("luaebpf.insn")
+local abstract = require("luaebpf.emit.abstract")
+local frames   = require("luaebpf.emit.frame")
 
-local INT <const> = shared.INT
+local INT <const> = abstract.INT
 
 local MININT <const> = 1 << 63
 
@@ -116,7 +117,7 @@ local function iterated(frame, pc, ins, state, a)
 	code:alu(insn.alu.MOV, insn.reg.R3, insn.reg.R2)
 	code:alui(insn.alu.ADD, insn.reg.R3, 1)
 	code:set(insn.reg.R2, 1)
-	frame:iterate(shared.iterator.new, loop)
+	frame:iterate(frames.iterator.new, loop)
 	frame:extend(insn.reg.R0, INTSIZE)
 	code:branchi(insn.jump.JNE, insn.reg.R0, 0, frame:stop(pc, BUDGET))
 end
@@ -125,7 +126,7 @@ end
 local function numeric(frame, pc, state, first)
 	for i = first, first + 2 do
 		local value = state[i]
-		frame:checktype(pc, shared.isinteger(value), "for", "numbers", value)
+		frame:checktype(pc, abstract.isinteger(value), "for", "numbers", value)
 	end
 end
 
@@ -141,9 +142,9 @@ function forloop.FORPREP(frame, pc, ins, state)
 		if not proven then
 			iterated(frame, pc, ins, state, a)
 		end
-		state[a] = shared.value{t = INT}
-		state[a + 1] = shared.value{t = INT, k = step}
-		state[a + 2] = shared.value{t = INT}
+		state[a] = abstract.value{t = INT}
+		state[a + 1] = abstract.value{t = INT, k = step}
+		state[a + 2] = abstract.value{t = INT}
 		frame:reach(pc + ins.bx + 2, state)
 		frame:reach(pc + 1, state)
 	end
@@ -170,7 +171,7 @@ end
 -- differs from every pass the verifier walked, which then walks them all
 local function iterating(frame, pc, ins, state, loop)
 	local a, code, done = ins.a, frame.code, frame.code:label()
-	frame:iterate(shared.iterator.next, loop)
+	frame:iterate(frames.iterator.next, loop)
 	code:branchi(insn.jump.JEQ, insn.reg.R0, 0, done)
 	if frame.unit.maygoto then
 		code:maygoto(frame:stop(pc, BUDGET)) -- the time the kernel gives a call's loops, where it times them
@@ -181,7 +182,7 @@ local function iterating(frame, pc, ins, state, loop)
 	frame:setreg(a + 2, insn.reg.R1)
 	code:jump(frame:labelof(pc + 1 - ins.bx))
 	code:place(done)
-	frame:iterate(shared.iterator.destroy, loop)
+	frame:iterate(frames.iterator.destroy, loop)
 end
 
 function forloop.FORLOOP(frame, pc, ins, state)
@@ -191,8 +192,8 @@ function forloop.FORLOOP(frame, pc, ins, state)
 	else
 		iterating(frame, pc, ins, state, frame.loops[#frame.loops])
 	end
-	state[a] = shared.value{t = INT}
-	state[a + 2] = shared.value{t = INT}
+	state[a] = abstract.value{t = INT}
+	state[a + 2] = abstract.value{t = INT}
 	frame:reach(pc + 1 - ins.bx, state)
 	frame:reach(pc + 1, state)
 	return false

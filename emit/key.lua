@@ -10,14 +10,15 @@
 -- same fields.
 -- @module luaebpf.emit.key
 
-local insn   = require("luaebpf.insn")
-local shared = require("luaebpf.emit.frame")
+local insn     = require("luaebpf.insn")
+local abstract = require("luaebpf.emit.abstract")
+local frames   = require("luaebpf.emit.frame")
 
 -- what each opcode that reads such a table does, declared in place below: which of the two it is shows
 -- only where it is packed
 local keyreads = {}
 
-local KEYTABLE <const> = shared.type("map key or value", keyreads)
+local KEYTABLE <const> = abstract.type("map key or value", keyreads)
 
 local COPIED <const> = "a map key or value cannot be copied in a compiled function"
 local FIELD  <const> = "map key or value field"
@@ -31,7 +32,7 @@ local NUMBER <const> = "a %s is a number here"
 -- instruction that copied it out of its constructor's register, as `copied`. Its register holds no word:
 -- each field waits in a word of the frame until a handler packs the table.
 -- @type luaebpf.emit.key.mapkey
-local mapkey = shared.abstract:new{}
+local mapkey = abstract.base:new{}
 
 local key = {}
 
@@ -60,7 +61,7 @@ end
 -- @tparam[opt] integer held the number the compiler holds for it
 -- @treturn luaebpf.emit.key.mapkey
 function mapkey:give(name, held)
-	local given = shared.copy(self.given)
+	local given = frames.copy(self.given)
 	given[name] = held or true
 	return new(self.site, given)
 end
@@ -96,13 +97,13 @@ end
 ---
 -- The key two paths carry: the constructor where both agree on it, the fields both gave, and a copy
 -- either made. The key itself where the join leaves it as it is, so the walk settles. A value of
--- another type joins as `luaebpf.emit.frame.abstract:join` does.
+-- another type joins as `luaebpf.emit.abstract.base:join` does.
 -- @function luaebpf.emit.key.mapkey:join
--- @tparam luaebpf.emit.frame.abstract other the value of the other path
--- @treturn luaebpf.emit.frame.abstract
+-- @tparam luaebpf.emit.abstract.base other the value of the other path
+-- @treturn luaebpf.emit.abstract.base
 function mapkey:join(other)
 	if not key.is(other) then
-		return shared.abstract.join(self, other)
+		return abstract.base.join(self, other)
 	end
 	local site = self.site == other.site and self.site or nil
 	local given, widened = meet(self.given, site ~= nil and other.given or {})
@@ -113,7 +114,7 @@ end
 ---
 -- Whether the other value is this very key, which a join that widens nothing answers.
 -- @function luaebpf.emit.key.mapkey:same
--- @tparam luaebpf.emit.frame.abstract other
+-- @tparam luaebpf.emit.abstract.base other
 -- @treturn boolean
 function mapkey:same(other)
 	return self == other
@@ -204,7 +205,7 @@ local function fieldvalue(frame, pc, ins, state)
 		return insn.reg.R1, held
 	end
 	local value = state[ins.c]
-	frame:check(pc, shared.isinteger(value), NUMBER, FIELD)
+	frame:check(pc, abstract.isinteger(value), NUMBER, FIELD)
 	return frame:getreg(pc, state, ins.c, insn.reg.R1), value.k
 end
 

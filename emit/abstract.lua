@@ -12,13 +12,15 @@
 local class = require("lunatik.class")
 local check = require("luaebpf.check")
 
-local ABSENT <const> = -1 -- an optional's nil, which a kfunc answers where Lua answers nil (luakfunc_action)
+local abstract = {}
 
-local typenames = {}
+abstract.ABSENT = -1 -- an optional's nil, which a kfunc answers where Lua answers nil (luakfunc_action)
+
+abstract.typenames = {}
 
 -- the masks the frame's checks read, widened by each lowering that declares a type into one, so a
 -- reader takes the field where it uses it and never copies it into a local
-local classes = {
+abstract.classes = {
 	word     = 0, -- a value the kernel holds as a word
 	proxy    = 0, -- a pointer the kernel holds, or an offset into one, read through a proxy
 	untested = 0, -- a word the program must test before the kernel reads it
@@ -50,31 +52,26 @@ local nextbit = 1
 -- the type declares any, its handlers, a table by opcode
 -- @treturn integer the type's bit
 -- @raise `'<class>' is not a class the frame reads`, at the caller's line
-local function newtype(name, ...)
+function abstract.type(name, ...)
 	local among = {...}
 	local reads = type(among[#among]) == "table" and table.remove(among) or {}
 	local bit = nextbit
 	nextbit = bit << 1
-	typenames[bit] = name
+	abstract.typenames[bit] = name
 	for _, class in ipairs(among) do
-		check(classes[class], "'%s' is not a class the frame reads", class)
-		classes[class] = classes[class] | bit
+		check(abstract.classes[class], "'%s' is not a class the frame reads", class)
+		abstract.classes[class] = abstract.classes[class] | bit
 	end
 	declared[bit] = {reads = reads, kinds = {}}
 	return bit
 end
 
-local INT  <const> = newtype("number", "word")
-local BOOL <const> = newtype("boolean", "word")
-local NIL  <const> = newtype("nil", "word")
+abstract.INT  = abstract.type("number", "word")
+abstract.BOOL = abstract.type("boolean", "word")
+abstract.NIL  = abstract.type("nil", "word")
 
 -- a value the compiler knows and the kernel never sees
-local OTHER <const> = newtype("compile-time value")
-
-local abstract = {
-	INT = INT, BOOL = BOOL, NIL = NIL, OTHER = OTHER, ABSENT = ABSENT, classes = classes, type = newtype,
-	typenames = typenames,
-}
+abstract.OTHER = abstract.type("compile-time value")
 
 ---
 -- Tells apart, among the values of a type, those a lowering reads in a way of its own: a value of the
@@ -97,8 +94,7 @@ end
 -- the register it was read into. A type whose values hold more than these, and join by it, derives its
 -- own class, with a `join` and a `same`. A register no path set holds `luaebpf.emit.abstract.unset`.
 -- @type luaebpf.emit.abstract.base
-local base = class{}
-abstract.base = base
+abstract.base = class{}
 
 ---
 -- The handler the value's type, or its kind, declares for an opcode that reads the value: `nil` for a
@@ -107,7 +103,7 @@ abstract.base = base
 -- @function luaebpf.emit.abstract.base:handler
 -- @tparam string op the opcode's name, `GETFIELD`, or `method` for the call of a method read off it
 -- @treturn function|nil the handler
-function base:handler(op)
+function abstract.base:handler(op)
 	local of = declared[self.t]
 	if of == nil then
 		return nil
@@ -123,19 +119,19 @@ end
 -- a join reads as the type it holds first and what else it may be, nil last, so that a refusal never
 -- names it as one type, e.g. "number that may be nil"
 local function joinname(t)
-	local mask = t & ~NIL
+	local mask = t & ~abstract.NIL
 	local first = mask & -mask
 	local others = {}
 	mask = mask ~ first
 	while mask ~= 0 do
 		local bit = mask & -mask
-		table.insert(others, "a " .. typenames[bit])
+		table.insert(others, "a " .. abstract.typenames[bit])
 		mask = mask ~ bit
 	end
-	if t & NIL ~= 0 then
-		table.insert(others, typenames[NIL])
+	if t & abstract.NIL ~= 0 then
+		table.insert(others, abstract.typenames[abstract.NIL])
 	end
-	return string.format("%s that may be %s", typenames[first], table.concat(others, " or "))
+	return string.format("%s that may be %s", abstract.typenames[first], table.concat(others, " or "))
 end
 
 ---
@@ -144,11 +140,11 @@ end
 -- it as one type.
 -- @function luaebpf.emit.abstract.base:typename
 -- @treturn string
-function base:typename()
-	if self.t == OTHER and self.k ~= nil then
+function abstract.base:typename()
+	if self.t == abstract.OTHER and self.k ~= nil then
 		return type(self.k)
 	end
-	return typenames[self.t] or joinname(self.t)
+	return abstract.typenames[self.t] or joinname(self.t)
 end
 
 ---
@@ -156,7 +152,7 @@ end
 -- which for none of them: false, nil and the integer zero are one word.
 -- @function luaebpf.emit.abstract.base:exact
 -- @treturn boolean
-function base:exact()
+function abstract.base:exact()
 	local mask = self.t
 	return mask ~= 0 and (mask & (mask - 1)) == 0
 end
@@ -165,8 +161,8 @@ end
 -- Whether the compiler holds the value itself, rather than the register.
 -- @function luaebpf.emit.abstract.base:held
 -- @treturn boolean
-function base:held()
-	return self.k ~= nil or self.t == NIL
+function abstract.base:held()
+	return self.k ~= nil or self.t == abstract.NIL
 end
 
 ---
@@ -177,15 +173,15 @@ end
 -- @function luaebpf.emit.abstract.base:join
 -- @tparam luaebpf.emit.abstract.base other
 -- @treturn luaebpf.emit.abstract.base one of the two where the join leaves it as it is
-function base:join(other)
+function abstract.base:join(other)
 	if other == abstract.unset or self:same(other) then
 		return self
 	end
 	if self == abstract.unset then
 		return other
 	end
-	local map = self.map == other.map and self.map or self.t == NIL and other.map
-		or other.t == NIL and self.map or nil
+	local map = self.map == other.map and self.map or self.t == abstract.NIL and other.map
+		or other.t == abstract.NIL and self.map or nil
 	return abstract.value{t = self.t | other.t, k = self.k == other.k and self.k or nil,
 		name = self.name == other.name and self.name or nil, map = map,
 		codec = self.codec == other.codec and self.codec or nil}
@@ -197,7 +193,7 @@ end
 -- @function luaebpf.emit.abstract.base:same
 -- @tparam luaebpf.emit.abstract.base other
 -- @treturn boolean
-function base:same(other)
+function abstract.base:same(other)
 	return self.t == other.t and self.k == other.k and self.map == other.map and self.codec == other.codec
 end
 
@@ -206,7 +202,7 @@ end
 -- @function luaebpf.emit.abstract.base:named
 -- @tparam string otherwise what a value with no name reads as
 -- @treturn string
-function base:named(otherwise)
+function abstract.base:named(otherwise)
 	return self.name and string.format("'%s'", self.name) or otherwise
 end
 
@@ -214,24 +210,24 @@ end
 -- Whether a value is a number and nothing else.
 -- @function luaebpf.emit.abstract.base:isinteger
 -- @treturn boolean
-function base:isinteger()
-	return self.t == INT
+function abstract.base:isinteger()
+	return self.t == abstract.INT
 end
 
 ---
 -- Whether a value may be an optional number the program has not tested.
 -- @function luaebpf.emit.abstract.base:isoptional
 -- @treturn boolean
-function base:isoptional()
-	return (self.t & classes.optional) ~= 0
+function abstract.base:isoptional()
+	return (self.t & abstract.classes.optional) ~= 0
 end
 
 ---
 -- Whether a value is a method read off its receiver.
 -- @function luaebpf.emit.abstract.base:ismethod
 -- @treturn boolean
-function base:ismethod()
-	return (self.t & classes.method) ~= 0
+function abstract.base:ismethod()
+	return (self.t & abstract.classes.method) ~= 0
 end
 
 ---
@@ -239,8 +235,8 @@ end
 -- called on it.
 -- @function luaebpf.emit.abstract.base:hasmethods
 -- @treturn boolean
-function base:hasmethods()
-	return (self.t & classes.proxy) ~= 0 or self:handler("SELF") ~= nil or self:handler("method") ~= nil
+function abstract.base:hasmethods()
+	return (self.t & abstract.classes.proxy) ~= 0 or self:handler("SELF") ~= nil or self:handler("method") ~= nil
 end
 
 --- What a register holds.
@@ -252,7 +248,7 @@ end
 -- @tparam table fields `t`, and the others the type holds
 -- @treturn luaebpf.emit.abstract.base
 function abstract.value(fields)
-	return base:new(fields)
+	return abstract.base:new(fields)
 end
 
 ---
@@ -260,12 +256,18 @@ end
 -- calls `undefined value`.
 -- @field luaebpf.emit.abstract.unset
 abstract.unset = abstract.value{t = 0}
-typenames[abstract.unset.t] = "undefined value"
+abstract.typenames[abstract.unset.t] = "undefined value"
 
 -- the type a register takes of a value the body computed, by its Lua type: none of a float, which
 -- the kernel's Lua has not
-local holds = {integer = INT, boolean = BOOL, ["nil"] = NIL, table = OTHER, ["function"] = OTHER,
-	string = OTHER}
+local holds = {
+	integer = abstract.INT,
+	boolean = abstract.BOOL,
+	["nil"] = abstract.NIL,
+	table = abstract.OTHER,
+	["function"] = abstract.OTHER,
+	string = abstract.OTHER,
+}
 
 ---
 -- The type a register takes of a value the body computed or a constant of the function: a number,

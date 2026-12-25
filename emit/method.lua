@@ -12,8 +12,6 @@
 local abstract = require("luaebpf.emit.abstract")
 local packet   = require("luaebpf.emit.packet")
 
-local RECEIVER <const> = 1
-
 -- what a method SELF read off its receiver does, called
 local reads = {}
 
@@ -25,7 +23,7 @@ local method = {}
 -- Where a method call passes its receiver: the register past the method's, `R[A+1]` of `OP_SELF` and
 -- of the `OP_CALL` after it (lua/lopcodes.h), the call's first argument.
 -- @field luaebpf.emit.method.RECEIVER
-method.RECEIVER = RECEIVER
+method.RECEIVER = 1
 
 ---
 -- The method `name` read off `recv` into `register`.
@@ -41,7 +39,7 @@ end
 -- what a call passes where a method call passes its receiver, `abstract.unset` for a call of no argument:
 -- OP_CALL's B counts the arguments plus one
 local function receiverof(ins, state)
-	return ins.b - 1 >= RECEIVER and state[ins.a + RECEIVER] or abstract.unset
+	return ins.b - 1 >= method.RECEIVER and state[ins.a + method.RECEIVER] or abstract.unset
 end
 
 ---

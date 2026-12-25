@@ -57,7 +57,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <a class="btn" href="https://github.com/luainkernel/luaebpf">GitHub</a>
     </div>
     <ul class="facts">
-        <li><strong>19</strong> Lua modules</li>
+        <li><strong>20</strong> Lua modules</li>
     </ul>
 </div>
 </div>
@@ -95,6 +95,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
 <h3>Program file</h3>
 <ul class="mono">
   <li><a href="modules/bpf.map.html">bpf.map</a></li>
+  <li><a href="modules/bpf.scx.html">bpf.scx</a></li>
   <li><a href="modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="modules/bpf.xdp.html">bpf.xdp</a></li>
@@ -132,10 +133,11 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <p>The modules a program file's body requires to declare what the object carries.</p>
         <div class="mods">
             <span>bpf.map</span>
+            <span>bpf.scx</span>
             <span>bpf.tc</span>
             <span>bpf.vmlinux</span>
             <span>bpf.xdp</span>
-            <span>lunatik</span>
+            <span class="more">+1</span>
         </div>
     </a>
 </div>
@@ -292,6 +294,10 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 		<td class="summary">Declares a map in a program file.</td>
 	</tr>
 	<tr>
+		<td class="name"><a href="modules/bpf.scx.html">bpf.scx</a></td>
+		<td class="summary">Declares a sched_ext scheduler in a program file.</td>
+	</tr>
+	<tr>
 		<td class="name"><a href="modules/bpf.tc.html">bpf.tc</a></td>
 		<td class="summary">Declares a TC program in a program file.</td>
 	</tr>
@@ -323,7 +329,7 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 <span>luaebpf master ·
 <a href="../index.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:33:30</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:15:16</span>
 </div>
 </footer>
 </body>

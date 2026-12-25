@@ -76,6 +76,7 @@
 <h3>Program file</h3>
 <ul class="mono">
   <li><a href="../modules/bpf.map.html">bpf.map</a></li>
+  <li><a href="../modules/bpf.scx.html">bpf.scx</a></li>
   <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
@@ -1699,6 +1700,69 @@ or <code>nil</code> and the message:</p>
 </pre>
 
 
+<p><a name="Schedulers"></a></p>
+
+<h2 id="schedulers">Schedulers</h2>
+
+<p>A program file may declare a <strong>scheduler</strong> instead of a device program. A scheduler is a
+<code>struct sched_ext_ops</code>, the kernel&rsquo;s <code>sched_ext</code> (<code>CONFIG_SCHED_CLASS_EXT</code>, Linux 6.12 and later)
+registers as a unit: the functions it carries are its callbacks, each compiled to eBPF and run by
+the kernel at a scheduling event, and its scalar fields configure it. <a href="../modules/bpf.scx.html#bpf.scx.scheduler">bpf.scx.scheduler</a> declares
+one, and the object <code>lunatik bpf</code> writes carries a <code>.struct_ops.link</code> section rather than a program
+per device hook, which needs libbpf 1.2.0 or later on the machine that loads it: below it <code>lunatik run</code>
+refuses with <code>sched_ext needs libbpf 1.2.0</code>.</p>
+
+<p>This first slice is the minimal scheduler, a <code>name</code> and an <code>init</code> callback that takes no argument
+and returns <code>0</code> to let it load:</p>
+
+<pre>
+<span class="keyword">local</span> scx = <span class="global">require</span>(<span class="string">"bpf.scx"</span>)
+
+<span class="keyword">return</span> scx.<span class="function-name">scheduler</span>{
+    name = <span class="string">"minimal"</span>,
+    init = <span class="keyword">function</span>() <span class="keyword">return</span> <span class="number">0</span> <span class="keyword">end</span>,
+}
+</pre>
+
+
+
+
+<pre>
+sudo lunatik bpf -o /usr/<span class="keyword">local</span>/lib/bpf/luaebpf/minimal.bpf.o minimal.bpf.lua
+sudo lunatik run minimal
+</pre>
+
+
+<p>A scheduler takes <strong>no device</strong>: the kernel attaches it to no interface, it registers its
+<code>struct_ops</code> with <code>sched_ext</code> as a whole, and from then on it schedules every task. So <code>lunatik run</code>
+takes no <code>--dev</code>, and one given a scheduler is refused, <code>minimal is a scheduler and takes no device</code>,
+as a device program given no <code>--dev</code> is refused the missing one. The run registers the scheduler and
+pins the link that holds it at <code>/sys/fs/bpf/lunatik/minimal/&lt;name&gt;-link</code>, the way it pins a device
+program&rsquo;s link, so the scheduler stays registered once the command has exited; <code>lunatik stop minimal</code>
+unregisters it and the kernel&rsquo;s default scheduler takes over again.</p>
+
+<p><code>init</code> returns an <code>s32</code>, and one that returns no value returns <code>0</code>. A boolean is refused, <code>the verdict
+may be a boolean here; return an action&lt;code&gt;, and so is a value the compiler holds that no &lt;/code&gt;s32&lt;code&gt; does, &lt;/code&gt;the
+verdict 4294967296 is not an s32</code>. It <a href="#when-a-program-cannot-be-compiled-or-computed">stops</a> where a
+device program does, and where it computes such a value, and returns <code>-1</code> there. <code>sched_ext</code> then disables the scheduler as it enables it and logs
+<code>ops.init() failed (-1)</code>, and the run reports no failure, since <code>sched_ext</code> reports a failed <code>init</code>
+in the kernel&rsquo;s log rather than to the registration. A program file declares one scheduler, since
+<code>sched_ext</code> enables one at a time, and no device program beside it, which <code>lunatik run</code> would not
+attach.</p>
+
+<p>A scheduler names a kernel Lua script beside it as a device program does, <code>minimal.lua</code>, whose
+runtime <code>lunatik run</code> starts before it registers the scheduler. No callback
+<a href="#calls-into-a-kernel-lua-runtime">calls into it</a> yet: the call passes the context, which a
+scheduler&rsquo;s callback does not take, and is refused, <code>a call into the runtime passes the context,
+which the program's parameter does not hold</code>. The minimal scheduler names none, so no runtime starts
+and <code>lunatik list</code> does not name it.</p>
+
+<p><code>lunatik bpf</code> reads the kernel&rsquo;s <code>sched_ext_ops</code> from its BTF, so it compiles a scheduler only where
+that BTF carries the struct, a kernel built with <code>CONFIG_SCHED_CLASS_EXT</code>: elsewhere the file is
+refused, <code>the kernel BTF has no struct &apos;sched_ext_ops&apos;</code>. The members the object sets, <code>init</code> and
+<code>name</code> here, libbpf matches to the kernel&rsquo;s struct by name, at the kernel&rsquo;s own byte offsets and
+whole size, so the object carries only those and loads on any kernel of that layout.</p>
+
 <p><a name="How_a_program_file_becomes_a_program"></a></p>
 
 <h2 id="how-a-program-file-becomes-a-program">How a program file becomes a program</h2>
@@ -1779,7 +1843,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:33:30</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:15:16</span>
 </div>
 </footer>
 </body>

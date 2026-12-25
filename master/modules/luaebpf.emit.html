@@ -76,6 +76,7 @@
 <h3>Program file</h3>
 <ul class="mono">
   <li><a href="../modules/bpf.map.html">bpf.map</a></li>
+  <li><a href="../modules/bpf.scx.html">bpf.scx</a></li>
   <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
@@ -254,7 +255,8 @@
     <ul>
         <li><span class="parameter">program</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
-         <code>{name, fn, default, error, drop, names, places, context, kfunc, actions}</code>
+         <code>{name, fn, default, error, drop, names, places, context, kfunc, actions}</code>,
+   <code>context</code> nil for a program that takes no argument
         </li>
     </ul>
 
@@ -266,8 +268,8 @@
     </ol>
 
     <h3>Raises</h3>
-    <code>a program takes one argument, the context</code>, and <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code> for every
-   construct the subset refuses
+    <code>a program takes one argument, the context</code>, or <code>a program takes no argument</code> where
+   <code>context</code> is nil, and <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code> for every construct the subset refuses
 
 
 
@@ -288,7 +290,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:33:30</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:15:16</span>
 </div>
 </footer>
 </body>

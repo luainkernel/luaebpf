@@ -76,6 +76,7 @@
 <h3>Program file</h3>
 <ul class="mono">
   <li><a href="../modules/bpf.map.html">bpf.map</a></li>
+  <li><a href="../modules/bpf.scx.html">bpf.scx</a></li>
   <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html" aria-current="page">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
@@ -111,6 +112,11 @@ local skb = struct(vmlinux.layout(&quot;__sk_buff&quot;))
 	<tr>
 	<td class="name"><a href="#bpf.vmlinux.layout">bpf.vmlinux.layout (what)</a></td>
 	<td class="summary">The layout of a kernel struct.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#bpf.vmlinux.members">bpf.vmlinux.members (what)</a></td>
+	<td class="summary">The byte offset and size of every member of a kernel struct, by name, and the struct&rsquo;s whole
+ size.</td>
 	</tr>
 	<tr>
 	<td class="name"><a href="#bpf.vmlinux.open">bpf.vmlinux.open ([path])</a></td>
@@ -183,6 +189,37 @@ local skb = struct(vmlinux.layout(&quot;__sk_buff&quot;))
 
 
 </dd>
+    <dt id="bpf.vmlinux.members"><a name="bpf.vmlinux.members"></a><strong>bpf.vmlinux.members (what)</strong></dt>
+    <dd>
+    The byte offset and size of every member of a kernel struct, by name, and the struct&rsquo;s whole
+ size.  Where <a href="../modules/bpf.vmlinux.html#bpf.vmlinux.layout">layout</a> reports only the integer members a <code>struct</code> codec reads, this reports every
+ member &ndash; a function pointer and an array among them &ndash; for a <code>.struct_ops</code> the compiler lays out
+ at the kernel&rsquo;s own offsets, which shift between releases. A bitfield is reported at the byte its
+ first bit is in, with the size of its type, since libbpf refuses one in a <code>.struct_ops</code>.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">what</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         the struct&rsquo;s name, as <code>bpftool btf dump</code> prints it
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+        <code>{size = bytes, members = {&lt;name&gt; = {offset = bytes, size = bytes}, ...}}</code>
+    </ol>
+
+    <h3>Raises</h3>
+    <code>&lt;path&gt;: &lt;reason&gt;</code>, when the BTF file cannot be read, and <code>the kernel BTF has no struct
+   &apos;&lt;what&gt;&apos;</code>
+
+
+
+</dd>
     <dt id="bpf.vmlinux.open"><a name="bpf.vmlinux.open"></a><strong>bpf.vmlinux.open ([path])</strong></dt>
     <dd>
     Reads the layouts from the raw BTF file at <code>path</code> from then on, the bytes
@@ -220,7 +257,7 @@ local skb = struct(vmlinux.layout(&quot;__sk_buff&quot;))
 <span>luaebpf master ·
 <a href="../../modules/bpf.vmlinux.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:33:30</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:15:16</span>
 </div>
 </footer>
 </body>

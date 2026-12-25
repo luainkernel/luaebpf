@@ -76,6 +76,7 @@
 <h3>Program file</h3>
 <ul class="mono">
   <li><a href="../modules/bpf.map.html">bpf.map</a></li>
+  <li><a href="../modules/bpf.scx.html">bpf.scx</a></li>
   <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
@@ -183,10 +184,11 @@ local image = luaebpf.compile(&quot;filter.bpf.lua&quot;, &quot;build/vmlinux.bt
    <code>&lt;path&gt;: no program declared</code> when the body hands nothing to a constructor,
    <code>&lt;btffile&gt;: &lt;reason&gt;</code>, <code>&lt;btffile&gt; carries no BTF header</code> and <code>&lt;btffile&gt; is shorter than its
    BTF header says</code> when a layout is asked of a file that cannot be read, holds no BTF or is cut
-   short, <code>&lt;btffile&gt; is a &lt;order&gt;-endian BTF, for a &lt;order&gt;-endian object</code> when the BTF a
-   layout was read from is not in the object&rsquo;s byte order, and <code>&lt;script&gt; carries no &apos;&lt;name&gt;&apos;: the
-   kernel scripts under &lt;scripts&gt; predate the compiler</code> when the kernel script at <code>&lt;script&gt;</code> does
-   not carry a table or an entry <code>&lt;name&gt;</code> the compiler reads, as <code>func.map_lookup_elem</code>
+   short, <code>&lt;btffile&gt; is a &lt;order&gt;-endian BTF, for a &lt;order&gt;-endian object</code> when the BTF a layout
+   was read from is not in the object&rsquo;s byte order, <code>&lt;script&gt; carries no &apos;&lt;name&gt;&apos;: the kernel
+   scripts under &lt;scripts&gt; predate the compiler</code> when the kernel script at <code>&lt;script&gt;</code> does not
+   carry a table or entry the compiler reads, as <code>func.map_lookup_elem</code>, and <code>&apos;&lt;name&gt;&apos; is declared
+   twice</code> when a scheduler takes the name of a map or of <code>luaebpf_errors</code>
 
 
 
@@ -314,7 +316,7 @@ local image = luaebpf.compile(&quot;filter.bpf.lua&quot;, &quot;build/vmlinux.bt
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:33:30</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:15:16</span>
 </div>
 </footer>
 </body>

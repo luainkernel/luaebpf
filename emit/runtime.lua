@@ -51,13 +51,13 @@ local function keywords(frame, key)
 end
 
 -- the call a refusal tells the program to write
-local function written(value)
-	return string.format("'%s:run(...)'", value.name or "runtime")
+local function written(name)
+	return string.format("'%s:run(...)'", name or "runtime")
 end
 
 -- 'r:run' reads the one method a runtime has, the kfunc's own verb
 function runtimereads.SELF(frame, pc, ins, state, recv, name)
-	frame:check(pc, name == "run", "a runtime has no method '%s'; write %s", name, written(recv))
+	frame:check(pc, name == "run", "a runtime has no method '%s'; write %s", name, written(recv.name))
 	state[ins.a] = abstract.value{t = RUN, name = recv.name, recv = recv, register = ins.a}
 end
 
@@ -108,12 +108,12 @@ local function pass(frame, key, at, args, nargs)
 end
 
 function runtimereads.CALL(frame, pc, _, _, callee)
-	frame:refuse(pc, UNBOUND, written(callee))
+	frame:refuse(pc, UNBOUND, written(callee.name))
 end
 
 -- read by GETTABLE, run may sit in a variable and be called from another register, or on another value
 function runreads.CALL(frame, pc, ins, state, callee)
-	frame:check(pc, method.isbound(ins, state, callee), UNBOUND, written(callee))
+	frame:check(pc, method.isbound(ins, state, callee), UNBOUND, written(callee.name))
 	placed(frame, pc, state, callee)
 	local code, key, nargs = frame.code, callee.recv.k.key, arguments(frame, pc, ins, state)
 	local at, args = stage(frame, pc, ins, state, key, nargs)

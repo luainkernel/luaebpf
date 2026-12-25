@@ -40,6 +40,17 @@ local function measure(spec)
 	return size, select("#", string.unpack(spec, ("\0"):rep(size))), string.unpack(spec, ("\xff"):rep(size))
 end
 
+-- padding packs as zeros, so all ones packs back whole only where the integer fills the spec
+local function isinteger(spec, size, values, value)
+	return values == 2 and math.type(value) == "integer" and string.pack(spec, value) == ("\xff"):rep(size)
+end
+
+-- an eBPF load and store take the kernel's byte order, and nothing here swaps; "=" or none names it there
+local function isnative(spec, size)
+	local order = emit.bigendian and ">" or "<"
+	return string.pack(order .. spec:gsub("=", order), 1) == string.pack(order .. "I" .. size, 1)
+end
+
 -- a spec the kernel reads as one fixed-size integer: the format itself says how wide it is, and
 -- all ones comes back negative exactly when it is signed. Protected, since a format Lua can
 -- size but not read back raises rather than answering.
@@ -48,19 +59,10 @@ local function scalar(spec)
 		return nil
 	end
 	local read, size, values, value = pcall(measure, spec)
-	if not read or values ~= 2 or math.type(value) ~= "integer" then
+	if not read or not isinteger(spec, size, values, value) then
 		return nil
 	end
-	-- padding packs as zeros, so all ones packs back whole only where the integer fills the spec
-	if string.pack(spec, value) ~= ("\xff"):rep(size) then
-		return nil
-	end
-	local signed = value < 0
-	-- an eBPF load and store take the kernel's byte order, and nothing here swaps; "=" or none names it there
-	local order = emit.bigendian and ">" or "<"
-	local native = string.pack(order .. spec:gsub("=", order), 1)
-		== string.pack(order .. (signed and "i" or "I") .. size, 1)
-	return {format = spec, size = size, signed = signed, native = native}
+	return {format = spec, size = size, signed = value < 0, native = isnative(spec, size)}
 end
 
 -- the width in a spec that no eBPF load covers, or nil where every one of them is covered
@@ -72,11 +74,15 @@ local function unreadable(spec)
 	end
 end
 
+local function isstruct(spec)
+	return type(spec) == "table" and spec.pack ~= nil and spec.layout ~= nil
+end
+
 -- a struct codec, whose layout says where every field sits and how wide it is, and its fields in the
 -- order codec:pack takes them; a value reads its bitfields too, which a key packs as padding, as
 -- codec:pack does
 local function record(spec, bitfields)
-	if type(spec) ~= "table" or spec.pack == nil or spec.layout == nil then
+	if not isstruct(spec) then
 		return nil
 	end
 	local fields = {}
@@ -117,22 +123,20 @@ local function anykey(spec)
 	return codecof(spec.key, "key", false)
 end
 
--- array_map_alloc_check creates an array keyed by INDEX bytes alone
 local function indexkey(spec)
-	local key = codecof(spec.key, "key", false)
+	local key = anykey(spec)
 	check(key.fields == nil, "an array map is keyed by an integer, not a struct codec")
 	check(key.size == INDEX, "an array map is keyed by %d bytes, not %d", INDEX, key.size)
 	return key
 end
 
--- trie_alloc takes a key of SHORTEST to LONGEST bytes, and an integer is no prefix: the kernel's byte
--- order would decide which half of it is the length
+-- an integer is no prefix: the kernel's byte order would decide which half of it is the length
 local function isprefix(key)
 	return key.fields ~= nil and key.size >= SHORTEST and key.size <= LONGEST
 end
 
 local function prefixkey(spec)
-	local key = codecof(spec.key, "key", false)
+	local key = anykey(spec)
 	check(isprefix(key), "a longest-prefix-match map is keyed by a struct codec of %d to %d bytes", SHORTEST, LONGEST)
 	return key
 end

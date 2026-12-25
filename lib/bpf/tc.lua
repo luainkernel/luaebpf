@@ -70,9 +70,10 @@ local VID <const> = 0x0fff
 local actions = programs.actions(action, "a TC action")
 
 -- what a program reaches on its context, spelled as the kernel's skb object spells it
--- (lib/luaskb.c): '#' reads len and each method the field of its name, but vlan, which reads the
--- ID out of the tag's TCI where the skb has a tag, as skb_vlan_tag_get_id does, and a method the kernel
--- lets a program write takes a value. tc_cls_act_is_valid_access allows a write only to mark,
+-- (lib/luaskb.c): '#' reads len and each method the field of its name, but data, which gives the
+-- packet, and vlan, which reads the ID out of the tag's TCI where the skb has a tag, as
+-- skb_vlan_tag_get_id does. A method is of the kind luaebpf.emit.packet lowers it by, and one the
+-- kernel lets a program write is a readwrite. tc_cls_act_is_valid_access allows a write only to mark,
 -- tc_index, priority, tc_classid, cb[0..4], tstamp and queue_mapping, and a write is four bytes
 -- wide (net/core/filter.c); that set is kernel policy rather than layout, so BTF cannot supply it.
 -- skb:data(layer) starts where the header its layer names does, which no compiled read reaches
@@ -83,10 +84,15 @@ local actions = programs.actions(action, "a TC action")
 local context = {
 	struct = "__sk_buff",
 	length = "len",
-	methods = {ifindex = "ifindex", hash = "hash", mark = "mark", priority = "priority",
-		vlan = {present = "vlan_present", member = "vlan_tci", mask = VID}},
-	writable = {mark = true, priority = true},
-	packet = {method = "data", layered = true, loadbytes = func.skb_load_bytes, copymax = limits.int.MAX,
+	methods = {
+		ifindex = {kind = "read", member = "ifindex"},
+		hash = {kind = "read", member = "hash"},
+		mark = {kind = "readwrite", member = "mark"},
+		priority = {kind = "readwrite", member = "priority"},
+		vlan = {kind = "optional", present = "vlan_present", member = "vlan_tci", mask = VID},
+		data = {kind = "packet", layered = true},
+	},
+	packet = {kind = "copied", loadbytes = func.skb_load_bytes, copymax = limits.int.MAX,
 		base = "data", limit = "data_end"},
 }
 

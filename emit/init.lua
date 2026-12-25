@@ -135,13 +135,17 @@ local function reset(frame)
 	end
 end
 
--- the entry state of the first instruction, and the registers the function takes its parameters in
+-- the entry state of the first instruction, where the parameters alone are set, and the registers the
+-- function takes them in
 local function prologue(frame)
-	local start = frame.entry[1] or {}
+	local start = {}
 	frame.entry[1] = start
 	frame.code:source(frame.proto.linedefined)
 	if not frame.isprogram then
 		frame.code:store(insn.reg.FP, CALLER, insn.reg.R1 + #frame.params)
+	end
+	for i = 0, frame.proto.maxstacksize - 1 do
+		start[i] = abstract.unset
 	end
 	for i = 0, frame.proto.numparams - 1 do
 		frame:setreg(i, insn.reg.R1 + i)

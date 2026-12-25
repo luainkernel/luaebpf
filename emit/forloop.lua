@@ -31,7 +31,7 @@ local forloop = {}
 local function bounded(state, a)
 	for i = a, a + 2 do
 		local value = state[i]
-		if value == nil or value.t ~= INT or value.k == nil then
+		if value.t ~= INT or value.k == nil then
 			return false
 		end
 	end
@@ -126,7 +126,7 @@ end
 local function numeric(frame, pc, state, first)
 	for i = first, first + 2 do
 		local value = state[i]
-		frame:checktype(pc, abstract.isinteger(value), "for", "numbers", value)
+		frame:checktype(pc, value:isinteger(), "for", "numbers", value)
 	end
 end
 

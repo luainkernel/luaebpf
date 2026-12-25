@@ -48,10 +48,10 @@ end
 ---
 -- Whether a value is such a table and nothing else.
 -- @function luaebpf.emit.key.is
--- @tparam[opt] table value the value in the abstract state
+-- @tparam table value the value in the abstract state
 -- @treturn boolean
 function key.is(value)
-	return value ~= nil and value.t == KEYTABLE
+	return value.t == KEYTABLE
 end
 
 ---
@@ -205,7 +205,7 @@ local function fieldvalue(frame, pc, ins, state)
 		return insn.reg.R1, held
 	end
 	local value = state[ins.c]
-	frame:check(pc, abstract.isinteger(value), NUMBER, FIELD)
+	frame:check(pc, value:isinteger(), NUMBER, FIELD)
 	return frame:getreg(pc, state, ins.c, insn.reg.R1), value.k
 end
 
@@ -229,7 +229,7 @@ keyreads.GETFIELD, keyreads.GETI = unread, unread
 
 function keyreads.GETTABLE(frame, pc, ins, state)
 	local index = state[ins.c]
-	frame:check(pc, index ~= nil and index.k ~= nil,
+	frame:check(pc, index.k ~= nil,
 		"'a map key or value' is indexed by a value the compiler cannot resolve")
 	unread(frame, pc)
 end

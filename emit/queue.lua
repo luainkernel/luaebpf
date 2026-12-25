@@ -31,7 +31,7 @@ end
 -- a record of a scalar spec is the one number string.pack packs, as a field at its start
 local function packnumber(frame, pc, state, register, spec)
 	local value = state[register]
-	frame:check(pc, abstract.isinteger(value), mapkey.NUMBER, "map value")
+	frame:check(pc, value:isinteger(), mapkey.NUMBER, "map value")
 	local at = frame:zeroed(pc, spec.size)
 	frame:into(pc, state, register, insn.reg.R1)
 	frame:packfield(pc, at, {offset = 0, size = spec.size, signed = spec.signed}, value.k or true, "map value")

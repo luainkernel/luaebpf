@@ -38,17 +38,10 @@ function method.new(recv, name, register)
 	return abstract.value{t = METHOD, name = name, recv = recv, register = register}
 end
 
--- what a call passes where a method call passes its receiver, nil for a call of no argument: OP_CALL's B
--- counts the arguments plus one
+-- what a call passes where a method call passes its receiver, `abstract.unset` for a call of no argument:
+-- OP_CALL's B counts the arguments plus one
 local function receiverof(ins, state)
-	if ins.b - 1 >= RECEIVER then
-		return state[ins.a + RECEIVER]
-	end
-end
-
--- whether `recv`, nil for a call of no argument, is the receiver the method was read off
-local function isreceiver(callee, recv)
-	return recv ~= nil and callee.recv:same(recv)
+	return ins.b - 1 >= RECEIVER and state[ins.a + RECEIVER] or abstract.unset
 end
 
 ---
@@ -60,13 +53,13 @@ end
 -- @tparam table callee the method, the value of the call's register
 -- @treturn boolean
 function method.isbound(ins, state, callee)
-	return callee.register == ins.a and isreceiver(callee, receiverof(ins, state))
+	return callee.register == ins.a and callee.recv:same(receiverof(ins, state))
 end
 
 -- a join keeps the method a loop's first pass read, while a later pass may pass another receiver
 local function checkreceiver(frame, pc, ins, state, callee)
 	local recv = receiverof(ins, state)
-	frame:checktype(pc, isreceiver(callee, recv), callee.name, "the " .. callee.recv:typename(), recv)
+	frame:checktype(pc, callee.recv:same(recv), callee.name, "the " .. callee.recv:typename(), recv)
 	-- a variable may hold either of two methods, of which a join keeps one
 	frame:check(pc, callee.register == ins.a, "'%s' is called through a variable, not where it was read", callee.name)
 end

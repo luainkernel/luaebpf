@@ -32,7 +32,6 @@ local END   <const> = 0xd0
 local TO_BE <const> = 0x08
 local PSEUDO_CALL <const> = 1
 local MAY_GOTO    <const> = 0
-local SIZE  <const> = 8
 local WORD  <const> = 8
 local BYTE  <const> = 8
 
@@ -76,7 +75,7 @@ insn.reg = {R0 = 0, R1 = 1, R2 = 2, R3 = 3, R4 = 4, R5 = 5, R6 = 6, R7 = 7, R8 =
 
 --- Bytes one instruction takes in the object.
 -- @field luaebpf.insn.SIZE
-insn.SIZE = SIZE
+insn.SIZE = 8
 
 ---
 -- Whether a load or a store takes `n` bytes: eBPF has one of 1, 2, 4 and 8, so whatever a compiled

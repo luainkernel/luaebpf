@@ -22,10 +22,11 @@ local WINDOW <const> = ("\0"):rep(frames.SLOT * 2)
 local OPENED <const> = 0           -- the jiffies it opened at
 local LOGGED <const> = frames.SLOT -- the lines it logged since
 
-local ERRORS <const> = "luaebpf_errors" -- the map a stop counts in, at the index of its place
-local INDEX <const> = 4                 -- the bytes of the index, the u32 an array map takes
+local INDEX <const> = 4 -- the bytes of the index, the u32 an array map takes
 
-local stops = {ERRORS = ERRORS}
+local stops = {}
+
+stops.ERRORS = "luaebpf_errors" -- the map a stop counts in, at the index of its place
 
 -- R1 := the window, opened again where more than DEFAULT_RATELIMIT_INTERVAL jiffies passed since it
 -- opened, as ___ratelimit opens its own, and the jump to `spent` where it logged its burst already
@@ -63,7 +64,7 @@ local function count(frame, func, index)
 	local code, counted = frame.code, frame.code:label()
 	code:set(insn.reg.R1, index)
 	code:store(insn.reg.FP, frames.KEY, insn.reg.R1, INDEX)
-	code:map(insn.reg.R1, ERRORS)
+	code:map(insn.reg.R1, stops.ERRORS)
 	frame:address(insn.reg.R2, frames.KEY)
 	code:helper(func.map_lookup_elem)
 	code:branchi(insn.jump.JEQ, insn.reg.R0, 0, counted)
@@ -109,7 +110,7 @@ end
 -- @raise what `luaebpf.proto.script` raises, where `linux.bpf` is not a kernel script the compiler
 --   reads
 function stops.counts(places)
-	return {name = ERRORS, type = proto.script("linux.bpf").map_type.PERCPU_ARRAY, entries = #places,
+	return {name = stops.ERRORS, type = proto.script("linux.bpf").map_type.PERCPU_ARRAY, entries = #places,
 		key = {size = INDEX}, value = {size = frames.SLOT}}
 end
 

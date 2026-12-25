@@ -31,9 +31,6 @@ local KIND_FUNC_PROTO <const> = 13
 local KIND_VAR        <const> = 14
 local KIND_DATASEC    <const> = 15
 local SIGNED          <const> = 1
-local STATIC          <const> = 0
-local GLOBAL          <const> = 1
-local EXTERN          <const> = 2
 local ALLOCATED       <const> = 1 -- BTF_VAR_GLOBAL_ALLOCATED
 local BYTE            <const> = 8
 
@@ -41,7 +38,7 @@ local btf = {}
 
 --- Function linkage, as `BTF_FUNC_*` names it.
 -- @table luaebpf.btf.linkage
-btf.linkage = {STATIC = STATIC, GLOBAL = GLOBAL, EXTERN = EXTERN}
+btf.linkage = {STATIC = 0, GLOBAL = 1, EXTERN = 2}
 
 ---
 -- A BTF section under construction.

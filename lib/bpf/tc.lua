@@ -72,7 +72,7 @@ local actions = programs.actions(action, "a TC action")
 -- what a program reaches on its context, spelled as the kernel's skb object spells it
 -- (lib/luaskb.c): '#' reads len and each method the field of its name, but data, which gives the
 -- packet, and vlan, which reads the ID out of the tag's TCI where the skb has a tag, as
--- skb_vlan_tag_get_id does. A method is of the kind luaebpf.emit.packet lowers it by, and one the
+-- skb_vlan_tag_get_id does. A method is of the kind luaebpf.emit.context lowers it by, and one the
 -- kernel lets a program write is a readwrite. tc_cls_act_is_valid_access allows a write only to mark,
 -- tc_index, priority, tc_classid, cb[0..4], tstamp and queue_mapping, and a write is four bytes
 -- wide (net/core/filter.c); that set is kernel policy rather than layout, so BTF cannot supply it.

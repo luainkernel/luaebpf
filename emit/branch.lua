@@ -48,11 +48,7 @@ local function testjump(frame, pc, state, op, dst, src)
 end
 
 local function decidable(frame, pc, cond, left, right)
-	frame:check(pc, cond, "a %s cannot be compared with a %s here", abstract.typename(left), abstract.typename(right))
-end
-
-local function ismethod(value)
-	return value ~= nil and (value.t & abstract.classes.method) ~= 0
+	frame:check(pc, cond, "a %s cannot be compared with a %s here", left:typename(), right:typename())
 end
 
 -- what '==' reads: two values the program tested, and no method, since x[name] after the MOVE of x is
@@ -60,14 +56,13 @@ end
 local function operands(frame, pc, a, b)
 	frame:tested(pc, a)
 	frame:tested(pc, b)
-	decidable(frame, pc, not ismethod(a) and not ismethod(b), a, b)
+	decidable(frame, pc, not a:ismethod() and not b:ismethod(), a, b)
 end
 
 -- the answer Lua's '==' is pinned to, and nil where the registers carry it
 local function equality(frame, pc, a, b)
 	operands(frame, pc, a, b)
-	local defined = a ~= nil and b ~= nil
-	if defined and a:exact() and b:exact() then
+	if a:exact() and b:exact() then
 		if a.t ~= b.t then
 			return false -- Lua's '==' is false across types
 		end
@@ -75,7 +70,7 @@ local function equality(frame, pc, a, b)
 			return nil
 		end
 	end
-	decidable(frame, pc, defined and a:held() and b:held(), a, b)
+	decidable(frame, pc, a:held() and b:held(), a, b)
 	return a.k == b.k
 end
 
@@ -85,8 +80,8 @@ local function decided(frame, pc, relation, left, right)
 	if relation == "EQ" then
 		return equality(frame, pc, left, right)
 	end
-	frame:check(pc, abstract.isinteger(left) and abstract.isinteger(right), "attempt to compare a %s with a %s",
-		abstract.typename(left), abstract.typename(right))
+	frame:check(pc, left:isinteger() and right:isinteger(), "attempt to compare a %s with a %s",
+		left:typename(), right:typename())
 end
 
 local function compare(frame, pc, ins, state, relation, b)
@@ -109,7 +104,7 @@ end
 
 local function compareconst(frame, pc, ins, state, relation, value)
 	local a, b = state[ins.a], abstract.value{t = abstract.typeof(value), k = value}
-	if relation == "EQ" and b.t == NIL and abstract.isoptional(a) then
+	if relation == "EQ" and b.t == NIL and a:isoptional() then
 		return frame:testoptional(pc, ins, state, not ins.k)
 	end
 	local answer = decided(frame, pc, relation, a, b)
@@ -135,10 +130,10 @@ end
 function branch.TEST(frame, pc, ins, state)
 	local value = state[ins.a]
 	-- a register nil on one path holds 0 there, the word a lookup that found nothing leaves
-	if value ~= nil and value.t | NIL == MAYBE | NIL then
+	if value.t | NIL == MAYBE | NIL then
 		return map.testlookup(frame, pc, ins, state)
 	end
-	if abstract.isoptional(value) then
+	if value:isoptional() then
 		return frame:testoptional(pc, ins, state, ins.k)
 	end
 	local known = frame:truth(pc, state, ins.a)

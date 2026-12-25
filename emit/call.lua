@@ -99,7 +99,7 @@ local function filled(frame, pc, ins, state)
 end
 
 local function callable(frame, pc, callee)
-	frame:check(pc, callee ~= nil and type(callee.k) == "function",
+	frame:check(pc, type(callee.k) == "function",
 		"a call through a value the compiler cannot resolve")
 	frame:check(pc, debug.getinfo(callee.k, "S").what ~= "C",
 		"'%s' is not a Lua function this program file declares", callee.name or "?")
@@ -111,10 +111,9 @@ local function parameters(frame, pc, ins, state)
 	local params = {}
 	for i = 1, nargs do
 		local value = state[ins.a + i]
-		local kind = value ~= nil and value.t or 0
-		frame:check(pc, kind == INT or kind == PACKET,
-			"argument #%d is a %s, and a compiled call passes numbers and packets", i, abstract.typename(value))
-		params[i] = kind
+		frame:check(pc, value.t == INT or value.t == PACKET,
+			"argument #%d is a %s, and a compiled call passes numbers and packets", i, value:typename())
+		params[i] = value.t
 	end
 	return params
 end
@@ -144,7 +143,7 @@ end
 function call.CALL(frame, pc, ins, state)
 	local callee = state[ins.a]
 	frame:check(pc, ins.b ~= 0 and ins.c ~= 0, "a call with a variable number of values cannot be compiled")
-	local lower = callee ~= nil and callee:handler("CALL") or subprogram
+	local lower = callee:handler("CALL") or subprogram
 	lower(frame, pc, ins, state, callee)
 	filled(frame, pc, ins, state)
 end

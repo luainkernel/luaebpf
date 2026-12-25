@@ -206,9 +206,8 @@ end
 
 -- the metamethod opcode, which the VM skips when both operands were numbers; 'numbers' reads
 -- them where they are still live, since the opcode before this one writes over one of them
-local function skipped() end
-
-arithmetic.MMBIN, arithmetic.MMBINI, arithmetic.MMBINK = skipped, skipped, skipped
+function arithmetic.MMBIN() end
+arithmetic.MMBINI, arithmetic.MMBINK = arithmetic.MMBIN, arithmetic.MMBIN
 
 return arithmetic
 

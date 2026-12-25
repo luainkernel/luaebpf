@@ -28,13 +28,13 @@ local INTSIZE <const> = 4  -- the kfunc answers an int
 
 local UNBOUND <const> = "a runtime is called through its method; write %s"
 
-local proxy = {} -- no method: it marks what lunatik.runtime returns, which SELF and CALL look for
+local runtime = {}
 
-local runtime = {proxy = proxy}
+runtime.proxy = {} -- no method: it marks what lunatik.runtime returns, which SELF and CALL look for
 
 -- whether a value the compiler holds is a runtime lunatik.runtime returned
 local function isproxy(value)
-	return getmetatable(value.k) == proxy
+	return getmetatable(value.k) == runtime.proxy
 end
 abstract.kind(abstract.OTHER, isproxy, runtimereads)
 

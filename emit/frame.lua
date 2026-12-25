@@ -41,8 +41,8 @@ local widths = {8, 4, 2, 1}
 local iterator = {new = "bpf_iter_num_new", next = "bpf_iter_num_next", destroy = "bpf_iter_num_destroy"}
 
 local frames = {
-	NREGS = NREGS, SLOT = SLOT, NBITS = NBITS, BYTE = BYTE, RESERVED = RESERVED, ABORTED = ABORTED,
-	CALLER = CALLER, KEY = KEY, VALUE = VALUE, iterator = iterator,
+	SLOT = SLOT, NBITS = NBITS, BYTE = BYTE, ABORTED = ABORTED, CALLER = CALLER, KEY = KEY, VALUE = VALUE,
+	iterator = iterator,
 }
 
 ---

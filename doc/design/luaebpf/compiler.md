@@ -66,8 +66,9 @@ license, `Dual MIT/GPL` if it gave none, the ELF
 section its kind names, `xdp`, `tcx/ingress` or `tcx/egress`,
 from which libbpf reads the program type and the attach point, the actions a verdict of its type
 may be, the range `luakfunc_action` holds a kernel callback to, its context: the kernel struct
-the program reads, `xdp_md` or `__sk_buff`, the field each of its methods reads, the methods that
-write, and the method that opens the packet, and the kfunc its type's module registers,
+the program reads, `xdp_md` or `__sk_buff`, what each of its methods is, a field read, a field read
+and written, a number the context may lack or the packet, and whether the packet is read directly or
+copied, and the kfunc its type's module registers,
 `bpf_luaxdp_run` or `bpf_luatc_run`, which a call into the kernel Lua runtime lowers to.
 `bpf.map.hash`, `bpf.map.array`, `bpf.map.lru_hash`, `bpf.map.percpu_hash`,
 `bpf.map.percpu_array`, `bpf.map.lpm_trie` and `bpf.map.queue` check a map's spec and leave the map in

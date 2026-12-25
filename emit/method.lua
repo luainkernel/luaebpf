@@ -9,15 +9,15 @@
 -- follows to that receiver, which the lowering of the method is made for.
 -- @module luaebpf.emit.method
 
-local shared = require("luaebpf.emit.frame")
-local packet = require("luaebpf.emit.packet")
+local abstract = require("luaebpf.emit.abstract")
+local packet   = require("luaebpf.emit.packet")
 
 local RECEIVER <const> = 1
 
 -- what a method SELF read off its receiver does, called
 local reads = {}
 
-local METHOD <const> = shared.type("method", "method", reads)
+local METHOD <const> = abstract.type("method", "method", reads)
 
 local method = {}
 
@@ -35,7 +35,7 @@ method.RECEIVER = RECEIVER
 -- @tparam integer register the Lua register the method is read into
 -- @treturn table the value of the method's register
 function method.new(recv, name, register)
-	return shared.value{t = METHOD, name = name, recv = recv, register = register}
+	return abstract.value{t = METHOD, name = name, recv = recv, register = register}
 end
 
 -- what a call passes where a method call passes its receiver, nil for a call of no argument: OP_CALL's B

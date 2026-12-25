@@ -200,7 +200,7 @@ nil and the answer of a call into the runtime are words the kernel holds; the co
 a map value the program has not tested yet and a struct map value are pointers the kernel holds,
 read through their proxy; a table, a function or a string the body computed, and the method a call
 on a proxy reads, are values only the compiler holds. Each type is a bit the module that makes it
-declares, through `frame.type`, with the classes `frame.lua`'s checks read: `word`, a value the
+declares, through `abstract.type`, with the classes `frame.lua`'s checks read: `word`, a value the
 kernel holds as a word, `proxy`, a pointer read through its proxy, `untested`, a word the
 program must test before the kernel reads it, and `optional`, an untested number that holds -1 where
 Lua has nil, which one test in `frame.lua` narrows, and with what a value of it does under each opcode
@@ -210,13 +210,13 @@ value's type, the value's `handler`, and does its own, a read of a table the bod
 with a value whose type declares none, which a register several types joined in is. A value of
 one type may read in more than one way: a table the body holds is a compile-time value whether it
 is a map, a queue, a struct codec or a runtime, and a lookup a map value whether its map holds a
-struct, so the module that reads it declares a kind of the type, `frame.kind`, a test of the value
+struct, so the module that reads it declares a kind of the type, `abstract.kind`, a test of the value
 and the handlers it reads by, while the name a refusal gives the value and the join read the type
 alone.
 
 `emit/init.lua` walks a function's bytecode carrying an abstract state, the type of each register
 and the value the compiler holds for it, if any. Each edge leaves its state at the instruction it
-reaches, and where two paths meet, the join in `frame.lua` keeps the types of both and a value only
+reaches, and where two paths meet, the join in `abstract.lua` keeps the types of both and a value only
 where both agree. A numeric `for` jumps backwards, so the walk runs again until no state widens, at
 most 16 times, and the code of the last walk is the one kept; a function whose types do not settle
 is refused: "the compiler did not settle on the types of this function".
@@ -331,7 +331,7 @@ lowering records its line and the runtime's name, and `compile` returns a line p
 ### The lowerings
 
 Each instruction is lowered by the module of `emit/` whose member carries its opcode's name, over
-what `frame.lua` holds:
+what `frame.lua` holds of the function and `abstract.lua` of a register:
 
 * `loads.lua`: `MOVE`, the `LOAD` opcodes, `GETUPVAL`, the table and field opcodes, `SELF` and
   `LEN`. A global or an upvalue resolves to the value the body left, a field of a table the

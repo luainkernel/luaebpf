@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests the declaration of a type by a lowering, without a program: the CLI's Lua loads
-# `luaebpf.emit.frame` alone and declares types through `frame.type`, which the frame's checks
+# `luaebpf.emit.abstract` alone and declares types through `abstract.type`, which the frame's checks
 # read through the classes a declaration joins.
 #   - a type declared into `word` and `untested` takes a bit of its own, under its name, in those
 #     two classes and not in `proxy`, and one declared into no class sits in none
@@ -26,7 +26,7 @@ trap cleanup EXIT
 ktap_header
 ktap_plan $CASES
 
-lua5.5 "$DIR/searchpath.host.lua" luaebpf.emit.frame >/dev/null 2>&1 \
+lua5.5 "$DIR/searchpath.host.lua" luaebpf.emit.abstract >/dev/null 2>&1 \
 	|| skip_script "luaebpf: luaebpf is not installed; run make and make install"
 
 mark_dmesg

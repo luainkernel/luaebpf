@@ -8,15 +8,16 @@
 -- nothing, and any other a conditional jump.
 -- @module luaebpf.emit.branch
 
-local insn    = require("luaebpf.insn")
-local shared  = require("luaebpf.emit.frame")
-local loads   = require("luaebpf.emit.loads")
-local map     = require("luaebpf.emit.map")
+local insn     = require("luaebpf.insn")
+local abstract = require("luaebpf.emit.abstract")
+local frames   = require("luaebpf.emit.frame")
+local loads    = require("luaebpf.emit.loads")
+local map      = require("luaebpf.emit.map")
 
-local BOOL  <const> = shared.BOOL
-local INT   <const> = shared.INT
+local BOOL  <const> = abstract.BOOL
+local INT   <const> = abstract.INT
 local MAYBE <const> = map.MAYBE
-local NIL   <const> = shared.NIL
+local NIL   <const> = abstract.NIL
 
 local branch = {}
 
@@ -47,11 +48,11 @@ local function testjump(frame, pc, state, op, dst, src)
 end
 
 local function decidable(frame, pc, cond, left, right)
-	frame:check(pc, cond, "a %s cannot be compared with a %s here", shared.typename(left), shared.typename(right))
+	frame:check(pc, cond, "a %s cannot be compared with a %s here", abstract.typename(left), abstract.typename(right))
 end
 
 local function ismethod(value)
-	return value ~= nil and (value.t & shared.classes.method) ~= 0
+	return value ~= nil and (value.t & abstract.classes.method) ~= 0
 end
 
 -- what '==' reads: two values the program tested, and no method, since x[name] after the MOVE of x is
@@ -84,8 +85,8 @@ local function decided(frame, pc, relation, left, right)
 	if relation == "EQ" then
 		return equality(frame, pc, left, right)
 	end
-	frame:check(pc, shared.isinteger(left) and shared.isinteger(right), "attempt to compare a %s with a %s",
-		shared.typename(left), shared.typename(right))
+	frame:check(pc, abstract.isinteger(left) and abstract.isinteger(right), "attempt to compare a %s with a %s",
+		abstract.typename(left), abstract.typename(right))
 end
 
 local function compare(frame, pc, ins, state, relation, b)
@@ -107,8 +108,8 @@ for _, relation in ipairs({"EQ", "LT", "LE"}) do
 end
 
 local function compareconst(frame, pc, ins, state, relation, value)
-	local a, b = state[ins.a], shared.value{t = shared.typeof(value), k = value}
-	if relation == "EQ" and b.t == NIL and shared.isoptional(a) then
+	local a, b = state[ins.a], abstract.value{t = abstract.typeof(value), k = value}
+	if relation == "EQ" and b.t == NIL and abstract.isoptional(a) then
 		return frame:testoptional(pc, ins, state, not ins.k)
 	end
 	local answer = decided(frame, pc, relation, a, b)
@@ -116,7 +117,7 @@ local function compareconst(frame, pc, ins, state, relation, value)
 		return settled(frame, pc, state, answer == ins.k)
 	end
 	frame:into(pc, state, ins.a, insn.reg.R1)
-	frame.code:set(insn.reg.R2, shared.word(value)) -- the word 'resolve' stores for it
+	frame.code:set(insn.reg.R2, abstract.word(value)) -- the word 'resolve' stores for it
 	return testjump(frame, pc, state, relations[relation][ins.k], insn.reg.R1, insn.reg.R2)
 end
 
@@ -137,7 +138,7 @@ function branch.TEST(frame, pc, ins, state)
 	if value ~= nil and value.t | NIL == MAYBE | NIL then
 		return map.testlookup(frame, pc, ins, state)
 	end
-	if shared.isoptional(value) then
+	if abstract.isoptional(value) then
 		return frame:testoptional(pc, ins, state, ins.k)
 	end
 	local known = frame:truth(pc, state, ins.a)
@@ -160,7 +161,7 @@ function branch.TESTSET(frame, pc, ins, state)
 	local skip = frame.code:label()
 	frame:into(pc, state, ins.b, insn.reg.R1)
 	frame.code:branchi(ins.k and insn.jump.JEQ or insn.jump.JNE, insn.reg.R1, 0, skip)
-	local taken = shared.copy(state)
+	local taken = frames.copy(state)
 	frame:setreg(ins.a, insn.reg.R1)
 	taken[ins.a] = state[ins.b]
 	frame:jumpto(frame:jumptarget(pc + 1), taken)

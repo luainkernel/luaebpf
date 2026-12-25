@@ -9,10 +9,10 @@
 -- opcode, a map the body declared, the context or a struct map value among them, is read by it.
 -- @module luaebpf.emit.loads
 
-local insn   = require("luaebpf.insn")
-local proto  = require("luaebpf.proto")
-local shared = require("luaebpf.emit.frame")
-local method = require("luaebpf.emit.method")
+local insn     = require("luaebpf.insn")
+local proto    = require("luaebpf.proto")
+local abstract = require("luaebpf.emit.abstract")
+local method   = require("luaebpf.emit.method")
 
 local loads = {}
 
@@ -37,7 +37,7 @@ end
 -- @tparam integer b the Lua register read
 function loads.moveslot(frame, state, a, b)
 	local value = state[b]
-	if value ~= nil and (value.t & (shared.classes.word | shared.classes.proxy)) ~= 0 then
+	if value ~= nil and (value.t & (abstract.classes.word | abstract.classes.proxy)) ~= 0 then
 		frame:setreg(a, frame:fetch(b, insn.reg.R1))
 	end
 	state[a] = value
@@ -126,7 +126,7 @@ end
 -- an upvalue the opcode reads a field of is a value the compiler holds, which no register carries
 local function upvalueof(frame, pc, i)
 	local env, name = upvalue(frame, pc, i)
-	return shared.value{t = shared.OTHER, k = env, name = name}
+	return abstract.value{t = abstract.OTHER, k = env, name = name}
 end
 
 -- a field of any upvalue table is this opcode too, not only a global, which is _ENV's field
@@ -177,7 +177,7 @@ end
 
 -- a runtime, a proxy, or a value whose type lowers a method called on it
 local function hasmethods(value)
-	return value ~= nil and ((value.t & shared.classes.proxy) ~= 0 or value:handler("SELF") ~= nil
+	return value ~= nil and ((value.t & abstract.classes.proxy) ~= 0 or value:handler("SELF") ~= nil
 		or value:handler("method") ~= nil)
 end
 

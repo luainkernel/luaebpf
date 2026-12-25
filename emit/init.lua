@@ -35,6 +35,7 @@ local branch     = require("luaebpf.emit.branch")
 local forloop    = require("luaebpf.emit.forloop")
 local call       = require("luaebpf.emit.call")
 local key        = require("luaebpf.emit.key")
+local stops      = require("luaebpf.emit.stops")
 
 local ROUNDS   <const> = 16
 local NAMELEN  <const> = 15  -- BPF_OBJ_NAME_LEN - 1
@@ -81,14 +82,14 @@ emit.iterator = frames.iterator
 -- The name of the map an object counts the errors of its programs in, `luaebpf_errors`, which no
 -- map, function or program of a program file takes, whether or not the object declares the map.
 -- @field luaebpf.emit.ERRORS
-emit.ERRORS = frames.ERRORS
+emit.ERRORS = stops.ERRORS
 
 ---
 -- The map an object counts the errors of its programs in, an entry per place a stop logs.
 -- @function luaebpf.emit.counts
 -- @tparam table places the line of each place, in the order of its entry
 -- @treturn table the map, `{name, type, entries, key, value}`, as `luaebpf.maps` holds one
-emit.counts = frames.counts
+emit.counts = stops.counts
 
 --- The walk.
 -- @section walk
@@ -199,7 +200,7 @@ local function walk(frame)
 	instructions(frame)
 	frame:exits()
 	aborts(frame)
-	frame:stops()
+	stops.emit(frame)
 end
 
 ---

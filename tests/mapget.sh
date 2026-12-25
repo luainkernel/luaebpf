@@ -126,54 +126,31 @@ output=$(luaebpf_refuses backedge "backedge.bpf.lua:17: a map value here comes f
 	|| { comment "$output"; fail "luaebpf: a value a back edge merges from two maps is not refused"; }
 ktap_pass "luaebpf: a value a back edge merges from two maps is refused with its line"
 
-# every row is one program file whose body declares a map, so only that declaration differs
-declared() {
-	local name="$1" line="$2" message="$3" body="$4"
-	{
-		echo 'local map = require("bpf.map")'
-		echo 'local xdp = require("bpf.xdp")'
-		echo 'local action = require("linux.xdp").action'
-		echo "$body"
-		echo ''
-		echo 'return xdp.program(function(_)'
-		echo '	return 0'
-		echo 'end, {default = action.PASS})'
-	} > "$LUAEBPF_WORK/$name.bpf.lua"
-	local output
-	output=$(luaebpf_refuses "$name" "$name.bpf.lua:$line: $message")
-	if [ $? -ne 0 ]; then
-		comment "$output"
-		ktap_fail "luaebpf: $name"
-	else
-		ktap_pass "luaebpf: $name is refused with its message and line"
-	fi
-}
-
 spec='{key = "I4", value = "I4", entries = 4}'
-declared widekey 4 "a map key spec packs one value or is a struct codec" \
+luaebpf_declared widekey "a map key spec packs one value or is a struct codec" \
 	'local wide = map.hash("wide", {key = "I4I4", value = "I4", entries = 4})'
-declared paddedkey 4 "a map key spec packs one value or is a struct codec" \
+luaebpf_declared paddedkey "a map key spec packs one value or is a struct codec" \
 	'local padded = map.hash("padded", {key = "I2xx", value = "I4", entries = 4})'
-declared widevalue 4 "a map value spec packs one value or is a struct codec" \
+luaebpf_declared widevalue "a map value spec packs one value or is a struct codec" \
 	'local wide = map.hash("wide", {key = "I4", value = "I16", entries = 4})'
-declared floatvalue 4 "a map value spec packs one value or is a struct codec" \
+luaebpf_declared floatvalue "a map value spec packs one value or is a struct codec" \
 	'local real = map.hash("real", {key = "I4", value = "d", entries = 4})'
-declared narrow 4 "a map reads 1, 2, 4 or 8 bytes at a time, not 3" \
+luaebpf_declared narrow "a map reads 1, 2, 4 or 8 bytes at a time, not 3" \
 	'local odd = map.hash("odd", {key = "I4", value = "I3", entries = 4})'
-declared noentries 4 "a map holds between 1 and 4294967295 entries, not 0" \
+luaebpf_declared noentries "a map holds between 1 and 4294967295 entries, not 0" \
 	'local empty = map.hash("empty", {key = "I4", value = "I4", entries = 0})'
-declared badname 4 "a map name is a C identifier, not '9flows'" \
+luaebpf_declared badname "a map name is a C identifier, not '9flows'" \
 	"local digit = map.hash(\"9flows\", $spec)"
-declared errors 4 "'luaebpf_errors' is the map a program's errors are counted in" \
+luaebpf_declared errors "'luaebpf_errors' is the map a program's errors are counted in" \
 	"local errors = map.array(\"luaebpf_errors\", $spec)"
-declared arraykey 4 "an array map is keyed by 4 bytes, not 8" \
+luaebpf_declared arraykey "an array map is keyed by 4 bytes, not 8" \
 	'local counts = map.array("counts", {key = "I8", value = "I4", entries = 4})'
 if [ "$(host_order)" = little ]; then foreign='>'; else foreign='<'; fi
-declared byteorder 4 "a map is read in the kernel's byte order, not '${foreign}I4'" \
+luaebpf_declared byteorder "a map is read in the kernel's byte order, not '${foreign}I4'" \
 	"local wire = map.hash(\"wire\", {key = \"${foreign}I4\", value = \"I4\", entries = 4})"
-declared twice 5 "'flows' is declared twice" \
-	"local a = map.hash(\"flows\", $spec)"$'\n'"local b = map.hash(\"flows\", $spec)"
-declared noname 4 "map.hash takes a name and a spec" "local anonymous = map.hash($spec)"
+luaebpf_declared twice "'flows' is declared twice" \
+	"local a = map.hash(\"flows\", $spec); local b = map.hash(\"flows\", $spec)"
+luaebpf_declared noname "map.hash takes a name and a spec" "local anonymous = map.hash($spec)"
 
 check_dmesg
 ktap_totals

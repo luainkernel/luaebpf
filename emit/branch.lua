@@ -51,16 +51,12 @@ local function decidable(frame, pc, cond, left, right)
 	frame:check(pc, cond, "a %s cannot be compared with a %s here", left:typename(), right:typename())
 end
 
-local function ismethod(value)
-	return (value.t & abstract.classes.method) ~= 0
-end
-
 -- what '==' reads: two values the program tested, and no method, since x[name] after the MOVE of x is
 -- read as x:name, where Lua's x[name] may be a field or nil
 local function operands(frame, pc, a, b)
 	frame:tested(pc, a)
 	frame:tested(pc, b)
-	decidable(frame, pc, not ismethod(a) and not ismethod(b), a, b)
+	decidable(frame, pc, not a:ismethod() and not b:ismethod(), a, b)
 end
 
 -- the answer Lua's '==' is pinned to, and nil where the registers carry it

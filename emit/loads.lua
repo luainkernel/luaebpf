@@ -14,6 +14,8 @@ local proto    = require("luaebpf.proto")
 local abstract = require("luaebpf.emit.abstract")
 local method   = require("luaebpf.emit.method")
 
+local UNNAMED <const> = "'a table'" -- a container that carries no name, in a refusal
+
 local loads = {}
 
 -- what each opcode does with a value whose type declares no handler for it, and with a register no path
@@ -94,20 +96,15 @@ function loads.GETUPVAL(frame, pc, ins, state)
 	frame:resolve(pc, state, ins.a, value, name)
 end
 
-local function lookup(frame, pc, container, key, name)
+local function lookup(frame, pc, container, key)
 	frame:check(pc, type(container.k) == "table",
-		"'%s' is read from a value the compiler cannot resolve", name)
+		"%s is read from a value the compiler cannot resolve", container:named(UNNAMED))
 	return container.k[key]
-end
-
--- the name a refusal gives a container that carries none
-local function nameof(container)
-	return container.name or "a table"
 end
 
 -- a table the body holds is read when the function is compiled, and its field becomes a constant
 function otherwise.GETFIELD(frame, pc, ins, state, container, key)
-	frame:resolve(pc, state, ins.a, lookup(frame, pc, container, key, nameof(container)), key)
+	frame:resolve(pc, state, ins.a, lookup(frame, pc, container, key), key)
 end
 
 local function unwritable(frame, pc)
@@ -117,7 +114,7 @@ otherwise.SETTABLE, otherwise.SETI = unwritable, unwritable
 
 function otherwise.GETTABUP(frame, pc, ins, state, env, key)
 	local upname = env.name
-	local value = lookup(frame, pc, env, key, upname)
+	local value = lookup(frame, pc, env, key)
 	local read = upname == "_ENV" and string.format("global '%s'", key) or string.format("'%s.%s'", upname, key)
 	frame:check(pc, value ~= nil, "%s is not a compile-time value", read)
 	frame:resolve(pc, state, ins.a, value, key)
@@ -140,7 +137,7 @@ function loads.GETFIELD(frame, pc, ins, state)
 end
 
 local function unassignable(frame, pc, _, _, env)
-	frame:check(pc, nameof(env) ~= "_ENV", "a global cannot be assigned in a compiled function")
+	frame:check(pc, env.name ~= "_ENV", "a global cannot be assigned in a compiled function")
 	unwritable(frame, pc)
 end
 otherwise.SETFIELD, otherwise.SETTABUP = unassignable, unassignable
@@ -165,25 +162,18 @@ function loads.SETTABLE(frame, pc, ins, state)
 end
 
 function otherwise.GETI(frame, pc, ins, state, container)
-	frame:resolve(pc, state, ins.a, lookup(frame, pc, container, ins.c, nameof(container)))
+	frame:resolve(pc, state, ins.a, lookup(frame, pc, container, ins.c))
 end
 
 function otherwise.GETTABLE(frame, pc, ins, state, container)
 	local key = state[ins.c]
-	local name = nameof(container)
-	frame:check(pc, key.k ~= nil, "'%s' is indexed by a value the compiler cannot resolve", name)
-	frame:resolve(pc, state, ins.a, lookup(frame, pc, container, key.k, name))
-end
-
--- a runtime, a proxy, or a value whose type lowers a method called on it
-local function hasmethods(value)
-	return (value.t & abstract.classes.proxy) ~= 0 or value:handler("SELF") ~= nil
-		or value:handler("method") ~= nil
+	frame:check(pc, key.k ~= nil, "%s is indexed by a value the compiler cannot resolve", container:named(UNNAMED))
+	frame:resolve(pc, state, ins.a, lookup(frame, pc, container, key.k))
 end
 
 -- the receiver is past A already, where SELF or the MOVE before GETTABLE copied it for the call
 function otherwise.SELF(frame, pc, ins, state, recv, name)
-	frame:check(pc, hasmethods(recv), "a method call cannot be compiled")
+	frame:check(pc, recv:hasmethods(), "a method call cannot be compiled")
 	state[ins.a] = method.new(recv, name, ins.a)
 end
 
@@ -195,7 +185,7 @@ end
 
 -- Lua writes x.name past the 256th constant, or for a name past 40 bytes, as GETTABLE, and x:name as MOVE and GETTABLE
 local function byname(frame, pc, ins, state, container, name)
-	if isself(frame, pc, ins) and hasmethods(container) then
+	if isself(frame, pc, ins) and container:hasmethods() then
 		return dispatch("SELF", frame, pc, ins, state, container, name)
 	end
 	dispatch("GETFIELD", frame, pc, ins, state, container, name)

@@ -226,6 +226,23 @@ function base:isoptional()
 	return (self.t & classes.optional) ~= 0
 end
 
+---
+-- Whether a value is a method read off its receiver.
+-- @function luaebpf.emit.abstract.base:ismethod
+-- @treturn boolean
+function base:ismethod()
+	return (self.t & classes.method) ~= 0
+end
+
+---
+-- Whether a method can be read off a value: a runtime, a proxy, or a value whose type lowers a method
+-- called on it.
+-- @function luaebpf.emit.abstract.base:hasmethods
+-- @treturn boolean
+function base:hasmethods()
+	return (self.t & classes.proxy) ~= 0 or self:handler("SELF") ~= nil or self:handler("method") ~= nil
+end
+
 --- What a register holds.
 -- @section registers
 

@@ -153,12 +153,16 @@
  rather than prove which it would take.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.frame.stackframe:refuse">luaebpf.emit.frame.stackframe:refuse (pc, reason, ...)</a></td>
-	<td class="summary">Refuses a construct at its line, as Lua&rsquo;s own error spells one.</td>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:check">luaebpf.emit.frame.stackframe:check (pc, cond, reason, ...)</a></td>
+	<td class="summary">Refuses a construct at its line, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:refuse">refuse</a> does, where the condition does not hold.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.frame.stackframe:refusetype">luaebpf.emit.frame.stackframe:refusetype (pc, name, expected[, value])</a></td>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:checktype">luaebpf.emit.frame.stackframe:checktype (pc, cond, name, expected[, value])</a></td>
 	<td class="summary">Refuses a value <code>name</code> does not take, naming what it takes and what the value may be.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:refuse">luaebpf.emit.frame.stackframe:refuse (pc, reason, ...)</a></td>
+	<td class="summary">Refuses a construct at its line, as Lua&rsquo;s own error spells one.</td>
 	</tr>
 </table></div>
 <h2 id="The_abstract_state">The abstract state </h2>
@@ -193,6 +197,10 @@
 	<tr>
 	<td class="name"><a href="#luaebpf.emit.frame.abstract:named">luaebpf.emit.frame.abstract:named (otherwise)</a></td>
 	<td class="summary">The value&rsquo;s name quoted, or what the caller says of one with none.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.isinteger">luaebpf.emit.frame.isinteger ([value])</a></td>
+	<td class="summary">Whether a register holds a number and nothing else: <code>false</code> for a register no path set.</td>
 	</tr>
 	<tr>
 	<td class="name"><a href="#luaebpf.emit.frame.stackframe:address">luaebpf.emit.frame.stackframe:address (dst, at)</a></td>
@@ -661,6 +669,72 @@
 
 
 </dd>
+    <dt id="luaebpf.emit.frame.stackframe:check"><a name="luaebpf.emit.frame.stackframe:check"></a><strong>luaebpf.emit.frame.stackframe:check (pc, cond, reason, ...)</strong></dt>
+    <dd>
+    Refuses a construct at its line, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:refuse">refuse</a> does, where the condition does not hold.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">cond</span>
+         the condition, which holds unless it is <code>false</code> or <code>nil</code>
+        </li>
+        <li><span class="parameter">reason</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         a format of <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.format">string.format</a>
+        </li>
+        <li><span class="parameter">...</span>
+         its arguments, evaluated whether or not the condition holds
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:refuse">refuse</a> raises
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:checktype"><a name="luaebpf.emit.frame.stackframe:checktype"></a><strong>luaebpf.emit.frame.stackframe:checktype (pc, cond, name, expected[, value])</strong></dt>
+    <dd>
+    Refuses a value <code>name</code> does not take, naming what it takes and what the value may be.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction
+        </li>
+        <li><span class="parameter">cond</span>
+         whether <code>name</code> takes the value
+        </li>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what takes the value, a method, a setter or <code>for</code>
+        </li>
+        <li><span class="parameter">expected</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what it takes, <code>a number</code> or <code>the packet</code>
+        </li>
+        <li><span class="parameter">value</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the value it is given
+         (<em>optional</em>)
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    <code>&lt;file&gt;:&lt;line&gt;: &apos;&lt;name&gt;&apos; takes &lt;expected&gt;, not a &lt;type&gt;</code>, <code>an</code> before a vowel
+
+
+
+</dd>
     <dt id="luaebpf.emit.frame.stackframe:refuse"><a name="luaebpf.emit.frame.stackframe:refuse"></a><strong>luaebpf.emit.frame.stackframe:refuse (pc, reason, ...)</strong></dt>
     <dd>
     Refuses a construct at its line, as Lua&rsquo;s own error spells one.
@@ -684,39 +758,6 @@
 
     <h3>Raises</h3>
     <code>&lt;chunk&gt;:&lt;line&gt;: &lt;reason&gt;</code>, always
-
-
-
-</dd>
-    <dt id="luaebpf.emit.frame.stackframe:refusetype"><a name="luaebpf.emit.frame.stackframe:refusetype"></a><strong>luaebpf.emit.frame.stackframe:refusetype (pc, name, expected[, value])</strong></dt>
-    <dd>
-    Refuses a value <code>name</code> does not take, naming what it takes and what the value may be.
-
-
-    <h3>Parameters</h3>
-    <ul>
-        <li><span class="parameter">pc</span>
-            <span class="types"><span class="type">integer</span></span>
-         the instruction
-        </li>
-        <li><span class="parameter">name</span>
-            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
-         what takes the value, a method, a setter or <code>for</code>
-        </li>
-        <li><span class="parameter">expected</span>
-            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
-         what it takes, <code>a number</code> or <code>the packet</code>
-        </li>
-        <li><span class="parameter">value</span>
-            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
-         the value it is given
-         (<em>optional</em>)
-        </li>
-    </ul>
-
-
-    <h3>Raises</h3>
-    <code>&lt;file&gt;:&lt;line&gt;: &apos;&lt;name&gt;&apos; takes &lt;expected&gt;, not a &lt;type&gt;</code>, <code>an</code> before a vowel
 
 
 
@@ -861,6 +902,31 @@
     <ol>
 
            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.isinteger"><a name="luaebpf.emit.frame.isinteger"></a><strong>luaebpf.emit.frame.isinteger ([value])</strong></dt>
+    <dd>
+    Whether a register holds a number and nothing else: <code>false</code> for a register no path set.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">value</span>
+            <span class="types"><a class="type" href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.abstract">luaebpf.emit.frame.abstract</a></span>
+         what the register holds
+         (<em>optional</em>)
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
 
     </ol>
 
@@ -1924,7 +1990,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.frame.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 01:14:20</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:22:36</span>
 </div>
 </footer>
 </body>

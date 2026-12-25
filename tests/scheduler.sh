@@ -30,7 +30,9 @@ bpftool btf dump file /sys/kernel/btf/vmlinux | grep -q "STRUCT 'sched_ext_ops'"
 
 output=$(luaebpf_compile scheduler) || { comment "$output"; fail "luaebpf: scheduler.bpf.lua did not compile"; }
 relocations=$(readelf -rW "$LUAEBPF_WORK/scheduler.bpf.o" | sed -n '/\.rel\.struct_ops\.link/,/^$/p')
-[ "$(grep -c R_BPF_64_64 <<< "$relocations")" = 1 ] && grep -q 'R_BPF_64_64 .* scheduler_2$' <<< "$relocations" \
+# binutils 2.38 prints R_BPF_64_64 as R_BPF_INSN_64
+[ "$(grep -cE 'R_BPF_(INSN|64)_64' <<< "$relocations")" = 1 ] \
+	&& grep -qE 'R_BPF_(INSN|64)_64 .* scheduler_2$' <<< "$relocations" \
 	|| { comment "$relocations"; fail "luaebpf: the init member is not relocated to init's function"; }
 ktap_pass "luaebpf: a scheduler's init is relocated to its function, renamed from the scheduler"
 

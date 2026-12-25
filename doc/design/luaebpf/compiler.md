@@ -340,7 +340,7 @@ what `frame.lua` holds of the function and `abstract.lua` of a register:
 * `loads.lua`: `MOVE`, the `LOAD` opcodes, `GETUPVAL`, the table and field opcodes, `SELF` and
   `LEN`. A global or an upvalue resolves to the value the body left, a field of a table the
   compiler holds to that field's value, read when the function is compiled, and an index into a
-  map to the map's helpers; a field of the context or of a struct map value goes to `packet.lua`
+  map to the map's helpers; a field of the context or of a struct map value goes to `context.lua`
   or `map.lua`, and a method call on a proxy is read back by `CALL`. A `GETTABLE` whose key is a
   string the compiler holds reads the name as `GETFIELD` does, and as `SELF` does where the `MOVE`
   of a receiver past its result comes before it: Lua writes `x.name` and `x:name` so past the
@@ -371,12 +371,15 @@ what `frame.lua` holds of the function and `abstract.lua` of a register:
   verdict is one of its type's actions: a boolean, or a value the compiler holds outside them, is
   refused, and a value the program computes is tested against the first and the last, two jumps to
   the abort tail. A subprogram's return is not a verdict.
-* `packet.lua`: the context proxy and the packet proxy read through it. A method of the context
-  reads the field its constructor maps it to, after storing there the value a setter is called
-  with, and `#skb` reads `len`; a read of the packet is held to its bounds or, on TC, made through
-  `bpf_skb_load_bytes`, and the module holds the packet's length and what a method called on either
-  proxy, or on a codec, lowers to. The context's `packet` method gives the packet, and a read of the
-  packet reads the context struct, so the two proxies are one module.
+* `context.lua`: the context proxy. The table of a program's constructor names the kind of each method,
+  and the module holds a function per kind: `read` reads the field the method maps to, `readwrite`
+  stores there first the value a setter is called with, and `optional` answers a number the context
+  may lack. `#skb` reads `len`. The kind of the method that gives the packet, `packet`, is
+  `packet.lua`'s, which adds it.
+* `packet.lua`: the packet proxy, which holds the context pointer. The table names the packet's kind
+  too: a read of a `direct` one is held to its bounds, and of a `copied` one, TC's, made through
+  `bpf_skb_load_bytes`, and each kind has the packet's length. The module holds the view of a struct
+  over the packet, and what a method called on the packet, or on a codec, lowers to.
 * `map.lua`: a lookup, an update and a delete through the kernel's helpers, the test that narrows
   a lookup, and the value or the struct field a lookup found.
 * `key.lua`: `NEWTABLE`, the table a function builds as the key of a map keyed by a `struct` codec, or

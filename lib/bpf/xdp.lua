@@ -63,7 +63,7 @@ local KFUNC <const> = "bpf_luaxdp_run"
 local actions = programs.actions(action, "an XDP action")
 
 -- what a program reaches on its context, spelled as the kernel's XDP ctx object spells it
--- (lib/luaxdp.c): each method names its kind, by which luaebpf.emit.packet lowers it, and the
+-- (lib/luaxdp.c): each method names its kind, by which luaebpf.emit.context lowers it, and the
 -- xdp_md field it reads, but packet, which gives the packet. None is a readwrite:
 -- xdp_is_valid_access refuses a write unless the program is offloaded, and __is_valid_xdp_access
 -- takes only a four-byte read (net/core/filter.c).

@@ -11,8 +11,8 @@
 
 local insn     = require("luaebpf.insn")
 local abstract = require("luaebpf.emit.abstract")
+local context  = require("luaebpf.emit.context")
 local frames   = require("luaebpf.emit.frame")
-local packet   = require("luaebpf.emit.packet")
 local method   = require("luaebpf.emit.method")
 
 -- what each opcode that reads a value does, of a runtime the body holds and of the method SELF reads off
@@ -74,7 +74,7 @@ end
 local function placed(frame, pc, state, callee)
 	frame:check(pc, frame.isprogram, "%s can only be called from the program's own function", callee:named("a runtime"))
 	local ctx = state[CTXREG]
-	frame:check(pc, ctx.t == packet.CTX,
+	frame:check(pc, ctx.t == context.CTX,
 		"a call into the runtime passes the context, which the program's parameter does not hold")
 end
 

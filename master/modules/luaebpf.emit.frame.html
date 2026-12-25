@@ -331,6 +331,11 @@
  that stop at one place at once lose neither (Documentation/bpf/map_array.rst).</td>
 	</tr>
 	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.isoptional">luaebpf.emit.frame.isoptional ([value])</a></td>
+	<td class="summary">Whether a register holds an optional number the program has not tested, alone or joined with another
+ type.</td>
+	</tr>
+	<tr>
 	<td class="name"><a href="#luaebpf.emit.frame.stackframe:abort">luaebpf.emit.frame.stackframe:abort ()</a></td>
 	<td class="summary">The tail taken where the interpreter would raise, through the destroys of the loops the code is in:
  the error verdict of the program&rsquo;s type in its own frame, and the flag that carries the stop one
@@ -386,6 +391,11 @@
 	<td class="summary">Emits each stop&rsquo;s block, after the function&rsquo;s tail: the stop counted at its place, and then its line
  to the trace ring under the kernel&rsquo;s default rate limit, as luakfunc_err logs a callback&rsquo;s error,
  since bpf_trace_printk limits nothing; the count comes first, so the limit drops no stop from it.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:testoptional">luaebpf.emit.frame.stackframe:testoptional (pc, ins, state, taken)</a></td>
+	<td class="summary">Narrows an optional number where the program tests it: <code>if v then</code> and <code>v == nil</code> compare it with
+ <code>ABSENT</code>, its nil.</td>
 	</tr>
 </table></div>
 
@@ -1652,6 +1662,32 @@
 
 
 </dd>
+    <dt id="luaebpf.emit.frame.isoptional"><a name="luaebpf.emit.frame.isoptional"></a><strong>luaebpf.emit.frame.isoptional ([value])</strong></dt>
+    <dd>
+    Whether a register holds an optional number the program has not tested, alone or joined with another
+ type.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">value</span>
+            <span class="types"><a class="type" href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.abstract">luaebpf.emit.frame.abstract</a></span>
+         what the register holds
+         (<em>optional</em>)
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+
+    </ol>
+
+
+
+
+</dd>
     <dt id="luaebpf.emit.frame.stackframe:abort"><a name="luaebpf.emit.frame.stackframe:abort"></a><strong>luaebpf.emit.frame.stackframe:abort ()</strong></dt>
     <dd>
     The tail taken where the interpreter would raise, through the destroys of the loops the code is in:
@@ -1974,6 +2010,46 @@
 
 
 </dd>
+    <dt id="luaebpf.emit.frame.stackframe:testoptional"><a name="luaebpf.emit.frame.stackframe:testoptional"></a><strong>luaebpf.emit.frame.stackframe:testoptional (pc, ins, state, taken)</strong></dt>
+    <dd>
+    Narrows an optional number where the program tests it: <code>if v then</code> and <code>v == nil</code> compare it with
+ <code>ABSENT</code>, its nil.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">ins</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the instruction, as <code>luaebpf.proto</code> decodes it
+        </li>
+        <li><span class="parameter">state</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the abstract state, a value per Lua register
+        </li>
+        <li><span class="parameter">taken</span>
+            <span class="types"><span class="type">boolean</span></span>
+         whether the opcode&rsquo;s jump is the arm that found a number
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+        <code>false</code>, the state carried
+    </ol>
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: &apos;&lt;name&gt;&apos; joined another value here, whose nil is 0 and not -1; test it before
+   the paths join</code>, <code>a &lt;type&gt;</code> for one with no name, and what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:narrow">narrow</a> raises
+
+
+
+</dd>
 </dl>
 
 
@@ -1990,7 +2066,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.frame.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:22:36</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:33:30</span>
 </div>
 </footer>
 </body>

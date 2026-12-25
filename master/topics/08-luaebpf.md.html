@@ -522,6 +522,18 @@ where it names none; &ldquo;refused&rdquo; means
 <td> a known <code>v</code> is outside it </td>
 </tr>
 <tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#the-context"><code>skb:vlan()</code></a> </td>
+<td> the ID of the VLAN tag the skb carries, 0 to 4095, or nil where it carries none </td>
+<td> never </td>
+<td> never </td>
+</tr>
+<tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#the-context"><code>if v then</code>, <code>v == nil</code>, <code>v</code> what <code>skb:vlan()</code> answered</a> </td>
+<td> the branch Lua takes: <code>v</code> is the ID on one, an ID of 0 among them, nil on the other </td>
+<td> never </td>
+<td> <code>v</code> is used before one of these tests reads it; <code>v</code> is the answer on one path and another value on another </td>
+</tr>
+<tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#maps"><code>m[k]</code></a> </td>
 <td> the value, or nil </td>
 <td> <code>k</code> does not fit the key&rsquo;s spec </td>
@@ -607,7 +619,7 @@ hook, and opens the packet:</p>
 </tr>
 <tr>
 <td> TC </td>
-<td> <code>skb:data()</code>, the packet; <code>#skb</code>, its length; <code>skb:ifindex()</code>, the index of its device; <code>skb:hash()</code>, its flow hash; <code>skb:mark()</code>, its mark, which <code>skb:mark(v)</code> sets and returns; <code>skb:priority()</code>, its priority, which <code>skb:priority(v)</code> sets and returns </td>
+<td> <code>skb:data()</code>, the packet; <code>#skb</code>, its length; <code>skb:ifindex()</code>, the index of its device; <code>skb:hash()</code>, its flow hash; <code>skb:mark()</code>, its mark, which <code>skb:mark(v)</code> sets and returns; <code>skb:priority()</code>, its priority, which <code>skb:priority(v)</code> sets and returns; <code>skb:vlan()</code>, the ID of the VLAN tag it carries, or nil </td>
 </tr>
 </tbody>
 </table>
@@ -692,6 +704,25 @@ packet is its length&rdquo;. On a kernel without efficient unaligned access, an 
 byte is refused (#2047): &ldquo;&lsquo;getuint16&rsquo; reads more than a byte, and this kernel lacks efficient
 unaligned access&rdquo;; a TC read is not, since it copies its bytes before it reads them.
 <code>skb:data(layer)</code> is refused: &ldquo;&lsquo;data&rsquo; with a layer is not compiled yet&rdquo;.</p>
+
+<p>The kernel keeps a frame&rsquo;s VLAN tag in the skb and not in the packet&rsquo;s bytes, so <code>skb:vlan()</code> is what
+tells a tagged frame from the same frame without its tag. The program tests what it answers before it
+uses it, with <code>if v then</code>, <code>if not v then</code>, <code>v == nil</code> or <code>v ~= nil</code>, and a tag of ID 0, which gives a
+frame a priority and no VLAN, is a tag:</p>
+
+<pre>
+<span class="keyword">local</span> id = skb:<span class="function-name">vlan</span>()
+<span class="keyword">if</span> id <span class="keyword">and</span> id == <span class="number">10</span> <span class="keyword">then</span> <span class="keyword">return</span> action.SHOT <span class="keyword">end</span>
+</pre>
+
+
+<ul>
+<li>At the ingress of a device, the tag is the frame&rsquo;s first, which the kernel or the device took out
+before the program runs. A second tag stays in the bytes, where <code>skb:data()</code> reads it.</li>
+<li>At the egress, with <code>{egress = true}</code>, it is the tag a VLAN device such as <code>eth0.10</code> left in the skb
+for the device under it, where the program runs, to insert.</li>
+</ul>
+
 
 <p><a name="Maps"></a></p>
 
@@ -1178,7 +1209,8 @@ value here comes from more than one map&rdquo;. Which map it came from decides h
 other, tested where the two paths meet: &ldquo;a runtime answer joined another value here, whose nil is
 0 and not -1; test it before the paths join&rdquo;. The kernel holds the answer&rsquo;s nil as -1 and every
 other nil as 0, and the word does not say which path it came from. Tested on the path of the
-call, the answer is a verdict or the nil every other path holds, and the paths join as any two do.</li>
+call, the answer is a verdict or the nil every other path holds, and the paths join as any two do.
+What <code>skb:vlan()</code> answers is held and refused alike, as &ldquo;a context answer&rdquo;.</li>
 <li>A variable that holds a view of one struct on one path and of another struct on the other: &ldquo;a
 view here is of more than one struct&rdquo;. Which struct it views decides where a field is read.</li>
 <li>A view read in a function that has assigned the parameter its context or its packet came in: &ldquo;a
@@ -1418,7 +1450,7 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 </tr>
 <tr>
 <td> &lsquo;flows&rsquo; may be nil here; test it first </td>
-<td> a lookup, or the answer of a call into a runtime, used untested </td>
+<td> a lookup, the answer of a call into a runtime, or <code>skb:vlan()</code>, used untested </td>
 <td> <code>if v then</code> </td>
 </tr>
 <tr>
@@ -1430,6 +1462,16 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> a runtime answer joined another value here, whose nil is 0 and not -1; test it before the paths join </td>
 <td> <code>if v then</code>, <code>v</code> the answer on one path and nil on another </td>
 <td> <code>if v then</code> on the path of the call </td>
+</tr>
+<tr>
+<td> attempt to compare a context answer with a number </td>
+<td> <code>skb:vlan() &lt; 5</code> </td>
+<td> <code>if v then</code>, then <code>v &lt; 5</code> </td>
+</tr>
+<tr>
+<td> a context answer joined another value here, whose nil is 0 and not -1; test it before the paths join </td>
+<td> <code>if v then</code>, <code>v</code> what <code>skb:vlan()</code> answered on one path and nil on another </td>
+<td> <code>if v then</code> on the path of <code>skb:vlan()</code> </td>
 </tr>
 <tr>
 <td> &lsquo;limits&rsquo; can only be called from the program&rsquo;s own function </td>
@@ -1737,7 +1779,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:22:36</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:33:30</span>
 </div>
 </footer>
 </body>

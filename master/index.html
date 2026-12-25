@@ -266,7 +266,8 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 		<td class="name"><a href="modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></td>
 		<td class="summary">The context proxy and the packet proxy read through it: a method of the context reads the field of
  the context struct its program&rsquo;s constructor maps it to, at the offset the kernel&rsquo;s BTF lays that
- field out at, and a setter stores there first; the packet&rsquo;s reads are those the kernel&rsquo;s data object
+ field out at, a setter stores there first, and a number the context may lack is nil where the field
+ that says whether the context has it is 0; the packet&rsquo;s reads are those the kernel&rsquo;s data object
  publishes, each held to the packet&rsquo;s bounds or copied out of the packet by the call the context
  names, its length, the view of a struct a codec lays out over it, read a field at a time by the same
  reads, and what a method called on either proxy or on a codec lowers to.</td>
@@ -322,7 +323,7 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 <span>luaebpf master ·
 <a href="../index.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:22:36</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:33:30</span>
 </div>
 </footer>
 </body>

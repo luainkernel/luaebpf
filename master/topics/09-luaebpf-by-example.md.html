@@ -255,6 +255,12 @@ instruction alone computes something else, the compiler emits what lies between:
 <td> a value the compiler holds checked against the field&rsquo;s width, and one the program computes tested, which stops the program </td>
 </tr>
 <tr>
+<td> <code>skb:vlan()</code> </td>
+<td> the ID, or nil where the skb carries no tag </td>
+<td> <code>vlan_tci</code> holds the priority and the DEI above the ID, and an ID of 0 reads as no tag does </td>
+<td> -1 where <code>vlan_present</code> is 0, and <code>vlan_tci &amp; 0x0fff</code> elsewhere, typed &ldquo;context answer&rdquo; until a test reads it </td>
+</tr>
+<tr>
 <td> <code>m[k]</code> </td>
 <td> the value, or nil </td>
 <td> the helper answers a pointer, or NULL, which the verifier lets the program read only past a test </td>
@@ -267,8 +273,8 @@ instruction alone computes something else, the compiler emits what lies between:
 <td> the name and the arguments in the frame, the context in R3, R0 sign-extended from 32 bits, and an answer typed &ldquo;runtime answer&rdquo; until a test reads it </td>
 </tr>
 <tr>
-<td> <code>if v then</code>, <code>v == nil</code> on an answer </td>
-<td> false and true where the call answered nil </td>
+<td> <code>if v then</code>, <code>v == nil</code> on what <code>limits:run</code> or <code>skb:vlan()</code> answered </td>
+<td> false and true where it answered nil </td>
 <td> a test of zero reads <code>-1</code> as true </td>
 <td> a comparison with <code>-1</code>, the branch that finds it storing the zero word nil is everywhere else </td>
 </tr>
@@ -362,9 +368,9 @@ program computes.</li>
 </ul>
 
 
-<p>Every listing ends with the instructions where the function stops: the program&rsquo;s error verdict,
-<code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code> in every listing here, whose programs name none, and the exit, under
-the line that closes the function, whatever default verdict it names. After
+<p>The listing of a function that may stop ends with the instructions where it stops: the program&rsquo;s
+error verdict, <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code> in every listing here, whose programs name none, and the
+exit, under the line that closes the function, whatever default verdict it names. After
 them comes a block for each check that stops it, under the check&rsquo;s line, which counts the stop at
 the place of the line the check stands for, <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, logs that line and jumps to
 them. <a href="#the-packet">The packet</a> shows one whole, and the other listings one line each, whose
@@ -1217,6 +1223,58 @@ bytes past the head.</p>
 is <code>ff</code> gives -1, which instruction 23 finds outside the range: the program stops before the store,
 logs &ldquo;context.bpf.lua:7: out of bounds&rdquo; and returns 2, <code>TC_ACT_SHOT</code>, so the packet is dropped and
 its priority stays where it was.</p>
+
+<p>The tag of a frame is two more fields of the context, <code>vlan_present</code> at 20 and <code>vlan_tci</code> at 24, which
+the kernel rewrites into loads of <code>skb-&gt;vlan_all</code>, made 0 or 1, and of <code>skb-&gt;vlan_tci</code>, the two members
+the kernel&rsquo;s <code>skb:vlan()</code> reads:</p>
+
+<pre>
+<span class="keyword">local</span> tc     = <span class="global">require</span>(<span class="string">"bpf.tc"</span>)
+<span class="keyword">local</span> action = <span class="global">require</span>(<span class="string">"linux.tc"</span>).action
+
+<span class="keyword">local</span> GUESTS &lt;const&gt; = <span class="number">10</span>
+
+<span class="keyword">return</span> tc.<span class="function-name">program</span>(<span class="keyword">function</span>(skb)
+    <span class="keyword">local</span> id = skb:<span class="function-name">vlan</span>()
+    <span class="keyword">if</span> id <span class="keyword">and</span> id == GUESTS <span class="keyword">then</span>
+        <span class="keyword">return</span> action.SHOT
+    <span class="keyword">end</span>
+    <span class="keyword">return</span> action.OK
+<span class="keyword">end</span>, {default = action.OK})
+</pre>
+
+
+<pre><code>      line 6: return tc.program(function(skb)
+   0  r6 = r1                       skb
+      line 7: local id = skb:vlan()
+   1  r8 = r6
+   2  r3 = *(u32 *)(r8 +20)         __sk_buff.vlan_present
+   3  r2 = -1                       the nil of no tag
+   4  if r3 == 0 goto 7
+   5  r2 = *(u32 *)(r8 +24)         __sk_buff.vlan_tci
+   6  r2 &amp;= 4095                    the ID, without the priority and the DEI
+   7  r7 = r2                       id
+      line 8: if id and id == GUESTS then
+   8  if r7 == -1 goto 10
+   9  goto 12                       a tag
+  10  r7 = 0                        no tag: the zero word nil is everywhere else
+  11  goto 18
+  12  r1 = r7
+  13  r2 = 10                       GUESTS
+  14  if r1 != r2 goto 18
+      line 9: return action.SHOT
+  15  r8 = 2                        TC_ACT_SHOT
+  16  r0 = r8
+  17  exit
+      line 11: return action.OK
+  18  r8 = 0                        TC_ACT_OK
+  19  r0 = r8
+  20  exit
+</code></pre>
+
+<p>A frame of VLAN 10 sent with priority 7 has <code>e0 0a</code> for its TCI: instruction 6 leaves 10 of it, and the
+program returns 2. One without a tag leaves -1 in <code>r7</code>, which instruction 8 finds, and the program
+returns 0; so does one whose tag has ID 0, through instructions 9 and 14.</p>
 
 <p><a name="Maps"></a></p>
 
@@ -2099,7 +2157,7 @@ and <code>r3</code> holds the <code>__sk_buff</code>.</p>
 <span>luaebpf master ·
 <a href="../../topics/09-luaebpf-by-example.md.html">0.1 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:22:36</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 12:33:30</span>
 </div>
 </footer>
 </body>

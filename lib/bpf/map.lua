@@ -22,7 +22,6 @@ local maps     = require("luaebpf.maps")
 local emit     = require("luaebpf.emit")
 local proto    = require("luaebpf.proto")
 local bpf      = proto.script("linux.bpf")
-local map_type = bpf.map_type
 
 local MAXENTRIES <const> = 0xffffffff -- max_entries is a __u32
 local INDEX      <const> = 4          -- array_map_alloc_check refuses any other key_size
@@ -146,13 +145,13 @@ end
 -- the maps a program file may declare, under the name of the constructor that declares them: the type,
 -- what reads the key from the spec, and the flag trie_alloc asks for
 local kinds = {
-	hash         = {type = map_type.HASH, keyof = anykey},
-	array        = {type = map_type.ARRAY, keyof = indexkey},
-	lru_hash     = {type = map_type.LRU_HASH, keyof = anykey},
-	percpu_hash  = {type = map_type.PERCPU_HASH, keyof = anykey},
-	percpu_array = {type = map_type.PERCPU_ARRAY, keyof = indexkey},
-	lpm_trie     = {type = map_type.LPM_TRIE, keyof = prefixkey, flags = bpf.flag.NO_PREALLOC},
-	queue        = {type = map_type.QUEUE, keyof = nokey},
+	hash         = {type = bpf.map_type.HASH, keyof = anykey},
+	array        = {type = bpf.map_type.ARRAY, keyof = indexkey},
+	lru_hash     = {type = bpf.map_type.LRU_HASH, keyof = anykey},
+	percpu_hash  = {type = bpf.map_type.PERCPU_HASH, keyof = anykey},
+	percpu_array = {type = bpf.map_type.PERCPU_ARRAY, keyof = indexkey},
+	lpm_trie     = {type = bpf.map_type.LPM_TRIE, keyof = prefixkey, flags = bpf.flag.NO_PREALLOC},
+	queue        = {type = bpf.map_type.QUEUE, keyof = nokey},
 }
 
 local function sized(entries)

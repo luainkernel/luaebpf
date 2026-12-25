@@ -20,12 +20,9 @@ local queue    = require("luaebpf.emit.queue")
 -- declared in place below
 local mapreads, recordreads = {}, {}
 
-local KEY    <const> = frames.KEY
 local MAYBE  <const> = abstract.type("map value", "proxy", "untested") -- a map value the program has not tested yet
-local NIL    <const> = abstract.NIL
 -- a struct map value, read a field at a time
 local RECORD <const> = abstract.type("struct map value", "proxy", recordreads)
-local VALUE  <const> = frames.VALUE
 
 local LOOKUP <const> = 1 -- BPF_FUNC_map_lookup_elem
 local UPDATE <const> = 2 -- BPF_FUNC_map_update_elem
@@ -76,8 +73,8 @@ end
 local function keyed(frame, pc, state, register, map)
 	local spec = map.key
 	if spec.fields == nil then
-		mapslot(frame, KEY, packed(frame, pc, state, register, spec, "map key", insn.reg.R3), spec.size)
-		return KEY
+		mapslot(frame, frames.KEY, packed(frame, pc, state, register, spec, "map key", insn.reg.R3), spec.size)
+		return frames.KEY
 	end
 	local built = state[register]
 	tabled(frame, pc, mapkey.is(built), map)
@@ -89,8 +86,8 @@ local function constkey(frame, pc, map, index)
 	tabled(frame, pc, map.key.fields == nil, map)
 	frame:packable(pc, map.key.format, index, "map key")
 	frame.code:set(insn.reg.R3, index)
-	mapslot(frame, KEY, insn.reg.R3, map.key.size)
-	return KEY
+	mapslot(frame, frames.KEY, insn.reg.R3, map.key.size)
+	return frames.KEY
 end
 
 local function maplookup(frame, ins, state, map, at)
@@ -113,7 +110,7 @@ local function stored(frame, pc, ins, state, map)
 		return insn.reg.R4
 	end
 	local held = state[ins.c]
-	if held.t == NIL then
+	if held.t == abstract.NIL then
 		return nil
 	end
 	return packed(frame, pc, state, ins.c, map.value, "map value", insn.reg.R4)
@@ -133,9 +130,9 @@ local function mapstore(frame, pc, ins, state, map, at)
 		code:place(absent)
 		return
 	end
-	mapslot(frame, VALUE, value, map.value.size)
+	mapslot(frame, frames.VALUE, value, map.value.size)
 	maphelper(frame, map, at)
-	frame:address(insn.reg.R3, VALUE)
+	frame:address(insn.reg.R3, frames.VALUE)
 	code:set(insn.reg.R4, ANY)
 	code:helper(UPDATE)
 	-- the kernel's bpf.map raises on an update the map refuses

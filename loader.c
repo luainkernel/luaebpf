@@ -171,10 +171,7 @@ static void lualoader_sethook(lua_State *L, int tcx, int egress)
 	}
 }
 
-static inline int lualoader_isstructops(const struct bpf_map *map)
-{
-	return bpf_map__type(map) == BPF_MAP_TYPE_STRUCT_OPS;
-}
+#define lualoader_isstructops(map)	(bpf_map__type(map) == BPF_MAP_TYPE_STRUCT_OPS)
 
 /* the info of what the path pins, or nil and a message pushed and their count answered */
 static int lualoader_readpin(lua_State *L, const char *path, void *info, __u32 size)
@@ -822,11 +819,9 @@ static int lualoader_chain(lua_State *L)
 }
 #endif
 
-static inline int lualoader_ispercpu(__u32 type)
-{
-	return type == BPF_MAP_TYPE_PERCPU_ARRAY || type == BPF_MAP_TYPE_PERCPU_HASH ||
-		type == BPF_MAP_TYPE_LRU_PERCPU_HASH || type == BPF_MAP_TYPE_PERCPU_CGROUP_STORAGE;
-}
+#define lualoader_ispercpu(type)	\
+	((type) == BPF_MAP_TYPE_PERCPU_ARRAY || (type) == BPF_MAP_TYPE_PERCPU_HASH ||	\
+	(type) == BPF_MAP_TYPE_LRU_PERCPU_HASH || (type) == BPF_MAP_TYPE_PERCPU_CGROUP_STORAGE)
 
 /* nil, the message and the error number, as io.open answers, which tells a path that pins nothing */
 static int lualoader_failerrno(lua_State *L, const char *format, const char *path, int err)

@@ -20,9 +20,7 @@ local frames   = require("luaebpf.emit.frame")
 local reads = {}
 
 local ANSWER <const> = abstract.type("context answer", "word", "untested", "optional")
-local BYTE   <const> = frames.BYTE
 local CTX    <const> = abstract.type("context", "proxy", reads)
-local INT    <const> = abstract.INT
 
 -- a setter is called with the receiver and the value, both of which OP_CALL counts
 local VALUEARGS <const> = 2
@@ -73,7 +71,7 @@ reads.SETFIELD = reads.GETFIELD
 local function loadfield(frame, state, dst, ctx, field)
 	frame.code:load(insn.reg.R2, frame:fetch(ctx, insn.reg.R1), field.offset, field.size)
 	frame:setreg(dst, insn.reg.R2)
-	state[dst] = abstract.value{t = INT, name = field.name}
+	state[dst] = abstract.value{t = abstract.INT, name = field.name}
 end
 
 ---
@@ -98,7 +96,7 @@ local function storefield(frame, pc, ins, state, field)
 	local value = state[ins.a + 2]
 	frame:checktype(pc, value:isinteger(), field.name, "a number", value)
 	local src = frame:getreg(pc, state, ins.a + 2, insn.reg.R2)
-	local bits = field.size * BYTE
+	local bits = field.size * frames.BYTE
 	if value.k == nil then
 		frame:fitsunsigned(pc, src, field.size, "out of bounds")
 	else

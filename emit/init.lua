@@ -41,9 +41,6 @@ local ROUNDS   <const> = 16
 local NAMELEN  <const> = 15  -- BPF_OBJ_NAME_LEN - 1
 local MAYGOTO  <const> = 6 << 16 | 9 << 8 -- KERNEL_VERSION(6, 9, 0): v6.9 and later take may_goto
 
-local CALLER   <const> = frames.CALLER
-local CTX      <const> = context.CTX
-
 local opnames = {}
 for name, op in pairs(proto.opcodes) do
 	opnames[op] = name
@@ -142,7 +139,7 @@ local function prologue(frame)
 	frame.entry[1] = start
 	frame.code:source(frame.proto.linedefined)
 	if not frame.isprogram then
-		frame.code:store(insn.reg.FP, CALLER, insn.reg.R1 + #frame.params)
+		frame.code:store(insn.reg.FP, frames.CALLER, insn.reg.R1 + #frame.params)
 	end
 	for i = 0, frame.proto.maxstacksize - 1 do
 		start[i] = abstract.unset
@@ -190,7 +187,7 @@ local function aborts(frame)
 			code:set(insn.reg.R0, frame.unit.error)
 		end
 	else
-		code:load(insn.reg.R1, insn.reg.FP, CALLER)
+		code:load(insn.reg.R1, insn.reg.FP, frames.CALLER)
 		code:storei(insn.reg.R1, 0, 1)
 		-- the verifier cannot pair the flag with the path, so R0 is read on the fall-through too
 		code:set(insn.reg.R0, 0)
@@ -330,7 +327,7 @@ function emit.program(program)
 		subprogram = subprogram,
 	}
 	local read = proto.read(program.fn)
-	local params = program.context and {CTX} or {}
+	local params = program.context and {context.CTX} or {}
 	compile(unit, program.fn, read, program.name, params, true)
 	return unit.order
 end

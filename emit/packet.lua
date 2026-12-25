@@ -19,10 +19,7 @@ local frames   = require("luaebpf.emit.frame")
 -- holds, declared in place below
 local packetreads, viewreads, codecreads = {}, {}, {}
 
-local CTX    <const> = context.CTX
-local INT    <const> = abstract.INT
 local PACKET <const> = abstract.type("packet", "proxy", packetreads)
-local VALUE  <const> = frames.VALUE
 local VIEW   <const> = abstract.type("view", "proxy", viewreads)
 
 -- MAX_PACKET_OFF: the verifier refuses arithmetic between a packet pointer and a register whose
@@ -104,13 +101,13 @@ function packets.copied.load(frame, pc, source, at, plus, access)
 	frame:move(frame:fetch(source, insn.reg.R1), insn.reg.R1)
 	code:branchi(insn.jump.JGT, insn.reg.R2, packet.copymax, past)
 	code:alu(insn.alu.MOV, insn.reg.R3, insn.reg.FP)
-	code:alui(insn.alu.ADD, insn.reg.R3, VALUE)
+	code:alui(insn.alu.ADD, insn.reg.R3, frames.VALUE)
 	code:set(insn.reg.R4, access.size)
 	code:helper(packet.loadbytes)
 	if frame.drop ~= "loadbytes" then
 		code:branchi(insn.jump.JNE, insn.reg.R0, 0, past)
 	end
-	code:load(insn.reg.R1, insn.reg.FP, VALUE, access.size)
+	code:load(insn.reg.R1, insn.reg.FP, frames.VALUE, access.size)
 end
 
 local function packetof(frame)
@@ -132,7 +129,7 @@ end
 
 function packets.direct.len(frame, _, ins, state)
 	frame:setreg(ins.a, span(frame, frame:fetch(ins.b, insn.reg.R3)))
-	state[ins.a] = abstract.value{t = INT}
+	state[ins.a] = abstract.value{t = abstract.INT}
 end
 packets.copied.len = context.len
 
@@ -219,7 +216,7 @@ end
 local function holder(frame, pc, state)
 	for i = 0, frame.proto.numparams - 1 do
 		local value = state[i]
-		if value.t == CTX or value.t == PACKET then
+		if value.t == context.CTX or value.t == PACKET then
 			return i
 		end
 	end

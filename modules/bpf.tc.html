@@ -22,7 +22,7 @@
         <span>luaebpf</span>
     </a>
     <nav class="versions" aria-label="Documentation version">
-        <span aria-current="page">0.1</span>
+        <span aria-current="page">0.2</span>
         <a href="../master/modules/bpf.tc.html" title="This page in master, the development tree">master</a>
     </nav>
     <div class="search" role="search">
@@ -57,9 +57,26 @@
 <ul class="mono">
   <li><a href="../modules/luaebpf.html">luaebpf</a></li>
 </ul>
+<h3>Compiler internals</h3>
+<ul class="mono">
+  <li><a href="../modules/luaebpf.emit.html">luaebpf.emit</a></li>
+  <li><a href="../modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
+  <li><a href="../modules/luaebpf.emit.branch.html">luaebpf.emit.branch</a></li>
+  <li><a href="../modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
+  <li><a href="../modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
+  <li><a href="../modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
+  <li><a href="../modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
+  <li><a href="../modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
+  <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
+  <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
+  <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
+  <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
+  <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
+</ul>
 <h3>Program file</h3>
 <ul class="mono">
   <li><a href="../modules/bpf.map.html">bpf.map</a></li>
+  <li><a href="../modules/bpf.scx.html">bpf.scx</a></li>
   <li><a href="../modules/bpf.tc.html" aria-current="page">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
@@ -72,27 +89,32 @@
 <div class="crumbs"><a href="../index.html#api-reference">Lua API</a> · <a href="../index.html#api-declarations">Program file</a></div>
 <h1>bpf.tc<span class="kind">Module</span></h1>
 <p class="lead">Declares a TC program in a program file.</p>
- The body of a program file runs on the host under <code>lunatik bpf</code>; the function it hands to
+ The body of a program file runs on the host under <a href="../modules/luaebpf.html#">luaebpf</a>; the function it hands to
  <a href="../modules/bpf.tc.html#bpf.tc.program">program</a> is compiled to eBPF and runs in the kernel on each packet the device receives, or
  sends. It takes one argument, the context, and returns a verdict, a value of <code>linux.tc.action</code>,
  as a kernel script&rsquo;s tc callback does: <code>OK</code>, <code>SHOT</code> and <code>REDIRECT</code> act, and the rest decides
  nothing. Where it computes a verdict that is no action, and where Lua would raise, at a read past
- the packet or a division by 0, the program stops and returns <code>TC_ACT_SHOT</code>, which drops the
+ the packet or a division by 0, the program stops and returns the error verdict its constructor
+ names, where it names none <code>TC_ACT_SHOT</code>, which drops the
  packet, since TC has no verdict for a program error, and logs the error Lua raises there,
  <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, to the kernel&rsquo;s trace ring through <code>bpf_trace_printk</code>, ten lines every
- five seconds at most, and counts every stop at that line, which <code>lunatik bpf --errors</code> reports;
+ five seconds at most, and counts every stop at that line, which <code>luaebpf --errors</code> reports;
  where it returns no value, it returns the default verdict its constructor names. A verdict the
  compiler holds that is no action, and a boolean, are refused, &ldquo;the verdict 9 is not a TC action&rdquo;
  and &ldquo;the verdict may be a boolean here; return an action&rdquo;.</p>
 
 <p> The program&rsquo;s argument is spelled as the kernel&rsquo;s <code>skb</code> object: <code>#skb</code> is the packet&rsquo;s length,
- <code>skb:ifindex()</code> its device&rsquo;s index, <code>skb:hash()</code> its flow hash and <code>skb:priority()</code> its
- priority, which <code>skb:priority(v)</code> sets to a value from 0 up to <code>U32_MAX</code>, returning it. A value
- outside them is refused where the compiler holds it, and stops the program where the program
- computes it. Any other method is refused, <code>skb:mark()</code> among them. <code>skb.data</code>/<code>skb.data_end</code> are
- the packet&rsquo;s bounds rather than numbers, and <code>skb:data()</code> is the whole packet from <code>skb-&gt;data</code>,
- <code>#skb</code> bytes long, read as <code>ctx:packet()</code> is in <a href="../modules/bpf.xdp.html#">bpf.xdp</a> whether the skb is linear or not; a
- layer is refused.</p>
+ <code>skb:ifindex()</code> its device&rsquo;s index, <code>skb:hash()</code> its flow hash, <code>skb:mark()</code> its mark and
+ <code>skb:priority()</code> its priority, which <code>skb:mark(v)</code> and <code>skb:priority(v)</code> set to a value from 0
+ up to <code>U32_MAX</code>, returning it. A value outside them is refused where the compiler holds it, and
+ stops the program where the program computes it. <code>skb:vlan()</code> is the ID, from 0 to 4095, of the VLAN
+ tag the skb carries, or nil where it carries none, and the program tests it before it reads it. At
+ ingress that is the frame&rsquo;s first tag, which the kernel or the device took out of the bytes
+ <code>skb:data()</code> reads, where a second tag stays; at egress it is the tag a VLAN device left in the skb
+ for the device to insert. Any other method is refused, <code>skb:connmark()</code> among them.
+ <code>skb.data</code>/<code>skb.data_end</code> are the packet&rsquo;s bounds rather than numbers, and
+ <code>skb:data()</code> is the whole packet from <code>skb-&gt;data</code>, <code>#skb</code> bytes long, read as <code>ctx:packet()</code> is
+ in <a href="../modules/bpf.xdp.html#">bpf.xdp</a> whether the skb is linear or not; a layer is refused.</p>
 
 <p> A call into a kernel Lua runtime <a href="../modules/lunatik.html#runtime">lunatik.runtime</a> names, <code>r:run(a, b)</code>, lowers to
  <code>bpf_luatc_run</code>: it answers the verdict the callback <code>tc.attach</code> registered returns, or nil, and
@@ -136,7 +158,8 @@ end, {egress = true, default = action.OK})
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
          <code>egress</code>, which attaches the program on the way out rather than in,
    <code>default</code>, required, the verdict the program returns where its function returns no value, an
-   action, <code>name</code>, what the program is called in the object, cut to the fifteen characters
+   action, <a href="https://www.lua.org/manual/5.5/manual.html#pdf-error">error</a>, the verdict it returns where it stops, an action, <code>TC_ACT_SHOT</code> where it names
+   none, <code>name</code>, what the program is called in the object, cut to the fifteen characters
    <code>BPF_OBJ_NAME_LEN</code> leaves and made unique against the names already taken, and <code>license</code>, a
    string, the license the object declares for every program of the file, <code>Dual MIT/GPL</code> where it
    names none.
@@ -152,7 +175,7 @@ end, {egress = true, default = action.OK})
 
     <h3>Raises</h3>
      <code>tc.program takes a Lua function</code>, or <code>&lt;file&gt;:&lt;line&gt;: tc.program&apos;s default verdict is not
-   an integer</code>, which a missing <code>default</code> raises too, or <code>is not a TC action</code>, or
+   a TC action</code>, which a missing <code>default</code> raises too, and its error verdict alike, or
    <code>&lt;file&gt;:&lt;line&gt;: tc.program&apos;s license is not a string</code> or <code>&apos;&lt;license&gt;&apos; is not &apos;&lt;before&gt;&apos;, the
    license of the programs before it</code>, the line where <code>fn</code> is defined
 
@@ -172,10 +195,10 @@ end, {egress = true, default = action.OK})
 
 <footer class="site-footer">
 <div>
-<span>luaebpf 0.1 ·
+<span>luaebpf 0.2 ·
 <a href="../master/modules/bpf.tc.html">master docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-11-22 21:19:23</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:22:17</span>
 </div>
 </footer>
 </body>

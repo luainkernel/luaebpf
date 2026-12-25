@@ -22,7 +22,7 @@
         <span>luaebpf</span>
     </a>
     <nav class="versions" aria-label="Documentation version">
-        <span aria-current="page">0.1</span>
+        <span aria-current="page">0.2</span>
         <a href="../master/modules/bpf.map.html" title="This page in master, the development tree">master</a>
     </nav>
     <div class="search" role="search">
@@ -57,9 +57,26 @@
 <ul class="mono">
   <li><a href="../modules/luaebpf.html">luaebpf</a></li>
 </ul>
+<h3>Compiler internals</h3>
+<ul class="mono">
+  <li><a href="../modules/luaebpf.emit.html">luaebpf.emit</a></li>
+  <li><a href="../modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
+  <li><a href="../modules/luaebpf.emit.branch.html">luaebpf.emit.branch</a></li>
+  <li><a href="../modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
+  <li><a href="../modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
+  <li><a href="../modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
+  <li><a href="../modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
+  <li><a href="../modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
+  <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
+  <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
+  <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
+  <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
+  <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
+</ul>
 <h3>Program file</h3>
 <ul class="mono">
   <li><a href="../modules/bpf.map.html" aria-current="page">bpf.map</a></li>
+  <li><a href="../modules/bpf.scx.html">bpf.scx</a></li>
   <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
@@ -79,6 +96,7 @@
 
 local flows = map.hash(&quot;flows&quot;, {key = &quot;I4&quot;, value = &quot;I4&quot;, entries = 65536})
 local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I8&quot;, entries = 1})
+local seen  = map.queue(&quot;seen&quot;, {value = &quot;I4&quot;, entries = 1024})
 </pre>
 
 <h2 id="Declaring_a_map_in_a_program_file">Declaring a map in a program file </h2>
@@ -89,35 +107,81 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 	</tr>
 	<tr>
 	<td class="name"><a href="#bpf.map.hash">bpf.map.hash (name, spec)</a></td>
-	<td class="summary">Declares a hash map in a program file, which <code>lunatik bpf</code> compiles.</td>
+	<td class="summary">Declares a hash map in a program file, which <a href="../modules/luaebpf.html#">luaebpf</a> compiles.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#bpf.map.lpm_trie">bpf.map.lpm_trie (name, spec)</a></td>
+	<td class="summary">Declares a longest-prefix-match map in a program file, which answers for an address the value of the
+ longest prefix that contains it.</td>
 	</tr>
 	<tr>
 	<td class="name"><a href="#bpf.map.lru_hash">bpf.map.lru_hash (name, spec)</a></td>
 	<td class="summary">Declares an LRU hash map in a program file.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#bpf.map.percpu_array">bpf.map.percpu_array (name, spec)</a></td>
+	<td class="summary">Declares a per-CPU array map in a program file, a value for each CPU under each <code>u32</code> index.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#bpf.map.percpu_hash">bpf.map.percpu_hash (name, spec)</a></td>
+	<td class="summary">Declares a per-CPU hash map in a program file, a value for each CPU under one key.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#bpf.map.queue">bpf.map.queue (name, spec)</a></td>
+	<td class="summary">Declares a queue map in a program file, whose records a compiled function pushes and a kernel script
+ pops, first in first out.</td>
 	</tr>
 </table></div>
 
     <h2 class="section-header" id="Declaring_a_map_in_a_program_file-details"><a name="Declaring_a_map_in_a_program_file"></a>Declaring a map in a program file  in detail</h2>
 
           <div class="section-description">
-           These constructors run in the body of a program file, under <code>lunatik bpf</code>, and declare a map
+           These constructors run in the body of a program file, under <a href="../modules/luaebpf.html#">luaebpf</a>, and declare a map
  the object carries. A map needs a name whether or not a compiled function references it:
  <code>lunatik run</code> creates the map and pins it at <code>/sys/fs/bpf/lunatik/&lt;script&gt;/&lt;name&gt;</code>, where a
  kernel script opens it with the kernel&rsquo;s constructor of the same name, which takes the path and
- the two specs, <code>map.hash(path, keyspec, valuespec)</code>. The name <code>luaebpf_errors</code> is the
- compiler&rsquo;s, the map it counts a program&rsquo;s errors in.</p>
+ the two specs, <code>map.hash(path, keyspec, valuespec)</code>, or a queue&rsquo;s one, <code>map.queue(path, valuespec)</code>.
+ The name <code>luaebpf_errors</code> is the compiler&rsquo;s, the map it counts a program&rsquo;s errors in.</p>
 
 <p> In a compiled function a map reads as a table: <code>m[k]</code> gives the value or nil, <code>m[k] = v</code>
- inserts or replaces, <code>m[k] = nil</code> deletes. A lookup&rsquo;s value is used only after <code>if v then</code> tests
+ inserts or replaces, <code>m[k] = nil</code> deletes. A hash, an LRU hash or a per-CPU hash keyed by a
+ <code>struct</code> codec is keyed by a table the function builds, its fields given by name,
+ <code>m[{saddr = saddr, dport = dport}]</code>, as the kernel module keys it, whose bytes are those
+ <code>codec:pack</code> writes. A lookup&rsquo;s value is used only after <code>if v then</code> tests
  it, which is what the verifier requires of the pointer underneath; any other use is refused,
  &ldquo;&lsquo;<name>&rsquo; may be nil here; test it first&rdquo;. A lookup in an array within its entries always finds
  a value, 0 where nothing was written. A key or a value its spec cannot pack, and an update or a
- delete the map refuses, a full hash map, an index past an array, a delete from an array, stop
- the program, which returns <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code>. A <code>struct</code> value spec gives a read-only
+ delete the map refuses, a full hash map or <a href="../modules/bpf.map.html#bpf.map.lpm_trie">lpm_trie</a>, a prefix longer than its address, an index past
+ an array, a delete from an array, stop the program, which returns its error verdict, <code>XDP_ABORTED</code> or
+ <code>TC_ACT_SHOT</code> where it names none.
+ A <code>struct</code> value spec gives a read-only
  value read by field name, <code>v.ttl</code>, as the kernel module decodes such a value into a table keyed by
  the layout&rsquo;s names, and a bitfield, <code>v.ihl</code>, as the codec&rsquo;s view reads it; an index into it is
  refused, and so is a field wider than a byte on a kernel without efficient unaligned access, as a
- packet read is.
+ packet read is.</p>
+
+<p> An <a href="../modules/bpf.map.html#bpf.map.lpm_trie">lpm_trie</a> is keyed by a prefix, a <code>struct</code> codec whose first four bytes hold its length in bits, in
+ the kernel&rsquo;s byte order, and the rest the address, most significant byte first. <code>m[k]</code> gives the value
+ of the longest prefix the map holds that contains the key&rsquo;s address, within the key&rsquo;s own length, so a
+ program looks up a whole address, <code>m[{len = 32, addr = addr}]</code> for IPv4 and 128 bits for IPv6;
+ <code>m[k] = v</code> and <code>m[k] = nil</code> write and delete the prefix <code>k</code> itself.</p>
+
+<p> A per-CPU map, <a href="../modules/bpf.map.html#bpf.map.percpu_hash">percpu_hash</a> or <a href="../modules/bpf.map.html#bpf.map.percpu_array">percpu_array</a>, holds a value for each CPU under one key. In a
+ compiled function <code>m[k]</code> gives the running CPU&rsquo;s own value and <code>m[k] = v</code> writes it alone; a key a
+ <a href="../modules/bpf.map.html#bpf.map.percpu_hash">percpu_hash</a> does not hold is inserted with <code>v</code> on that CPU and 0 on every other. <code>m[k] = nil</code>
+ deletes the key from every CPU of a <a href="../modules/bpf.map.html#bpf.map.percpu_hash">percpu_hash</a>, and stops the program on a <a href="../modules/bpf.map.html#bpf.map.percpu_array">percpu_array</a>, as on
+ an array. A program counts with no add lost, <code>m[k] = (m[k] or 0) + 1</code>, since XDP and TC run with
+ bottom halves off and no other run of the program reaches that CPU&rsquo;s value between the lookup and
+ the update; on a <code>PREEMPT_RT</code> kernel from v6.18 without <code>PREEMPT_RT_NEEDS_BH_LOCK</code>, its default,
+ two runs on one CPU may interleave there and lose an add. Whoever reads the count sums each CPU&rsquo;s
+ value, as <code>bpftool map lookup</code> prints them; the kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a> has no constructor of either
+ name.</p>
+
+<p> A queue has no key, and a compiled function only appends to it: <code>q:push(value)</code> takes one value, as the
+ kernel module&rsquo;s does, a number, or for a <code>struct</code> codec a table the function builds, its fields given
+ by name, <code>q:push({port = port, length = length})</code>, and queues the bytes the spec&rsquo;s <code>pack</code> writes. It
+ answers <code>true</code> for a record it queued and <code>false</code> for one it did not, as when the queue is full, and
+ the program goes on either way; a value its spec cannot pack stops it.
           </div>
     <dl class="function">
     <dt id="bpf.map.array"><a name="bpf.map.array"></a><strong>bpf.map.array (name, spec)</strong></dt>
@@ -133,7 +197,7 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
         </li>
         <li><span class="parameter">spec</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
-         <code>{key, value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes, the key four bytes wide
+         <code>{key, value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes, the key a format four bytes wide
         </li>
     </ul>
 
@@ -145,14 +209,15 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
     </ol>
 
     <h3>Raises</h3>
-    as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> raises, plus <code>an array map is keyed by 4 bytes, not &lt;n&gt;</code>
+    as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> raises, plus <code>an array map is keyed by an integer, not a struct codec</code> and <code>an
+   array map is keyed by 4 bytes, not &lt;n&gt;</code>
 
 
 
 </dd>
     <dt id="bpf.map.hash"><a name="bpf.map.hash"></a><strong>bpf.map.hash (name, spec)</strong></dt>
     <dd>
-    Declares a hash map in a program file, which <code>lunatik bpf</code> compiles.
+    Declares a hash map in a program file, which <a href="../modules/luaebpf.html#">luaebpf</a> compiles.
 
 
     <h3>Parameters</h3>
@@ -163,8 +228,8 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
         </li>
         <li><span class="parameter">spec</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
-         <code>{key, value, entries}</code>; <code>key</code> is a <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of one fixed-size
-   integer, <code>value</code> is one of those or a <code>struct</code> codec, and <code>entries</code> is the map&rsquo;s capacity
+         <code>{key, value, entries}</code>; <code>key</code> and <code>value</code> are each a <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of
+   one fixed-size integer or a <code>struct</code> codec, and <code>entries</code> is the map&rsquo;s capacity
         </li>
     </ul>
 
@@ -177,12 +242,56 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 
     <h3>Raises</h3>
      <code>map.hash takes a name and a spec</code>, <code>a map name is a C identifier, not &apos;&lt;name&gt;&apos;</code>, <code>a
-   map key spec packs one value</code>, <code>a map value spec packs one value or is a struct codec</code>, <code>a
-   map is read in the kernel&apos;s byte order, not &apos;&lt;spec&gt;&apos;</code>, <code>a map reads 1, 2, 4 or 8 bytes at a
-   time, not &lt;n&gt;</code>, <code>a map holds between 1 and 4294967295 entries, not &lt;n&gt;</code>, <code>&apos;&lt;name&gt;&apos; is
-   declared twice</code>, or <code>&apos;luaebpf_errors&apos; is the map a program&apos;s errors are counted in</code>
+   map key spec packs one value or is a struct codec</code>, <code>a map value spec packs one value or is a
+   struct codec</code>, <code>a map is read in the kernel&apos;s byte order, not &apos;&lt;spec&gt;&apos;</code>, <code>a map reads 1, 2, 4
+   or 8 bytes at a time, not &lt;n&gt;</code>, <code>a map holds between 1 and 4294967295 entries, not &lt;n&gt;</code>,
+   <code>&apos;&lt;name&gt;&apos; is declared twice</code>, or <code>&apos;luaebpf_errors&apos; is the map a program&apos;s errors are counted in</code>;
+   and where a compiled function keys a map keyed by a <code>struct</code> codec, <code>a map key has no field
+   &apos;&lt;name&gt;&apos;</code>, <code>the map key lacks field &apos;&lt;name&gt;&apos;</code>, <code>a map key or value is given its fields by name</code>, <code>a
+   map key or value field is a number here</code>, <code>the map key field &apos;&lt;name&gt;&apos; &lt;n&gt; does not fit &apos;&lt;item&gt;&apos;</code>,
+   <code>the map &apos;&lt;name&gt;&apos; is keyed by a struct; its key is a table of its fields</code>, <code>a map key or value
+   cannot be copied in a compiled function</code>, or <code>&apos;a map key or value&apos; is read from a value the
+   compiler cannot resolve</code>
 
 
+
+</dd>
+    <dt id="bpf.map.lpm_trie"><a name="bpf.map.lpm_trie"></a><strong>bpf.map.lpm_trie (name, spec)</strong></dt>
+    <dd>
+    Declares a longest-prefix-match map in a program file, which answers for an address the value of the
+ longest prefix that contains it.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what the object calls it, and what the loader pins it under
+        </li>
+        <li><span class="parameter">spec</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         <code>{key, value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes, the key a <code>struct</code> codec of 5 to 260 bytes,
+   the prefix&rsquo;s length in its first four and the address after them, and <code>entries</code> the prefixes it holds
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+        the declared map
+    </ol>
+
+    <h3>Raises</h3>
+    as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> raises, plus <code>a longest-prefix-match map is keyed by a struct codec of 5 to 260 bytes</code>
+
+
+    <h3>Usage</h3>
+        <pre class="example"><span class="keyword">local</span> prefix = <span class="function-name">struct</span>{size = <span class="number">8</span>, fields = {
+	{name = <span class="string">"len"</span>, offset = <span class="number">0</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>},
+	{name = <span class="string">"addr"</span>, offset = <span class="number">4</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>, bigendian = <span class="keyword">true</span>},
+}}
+<span class="keyword">local</span> networks = map.<span class="function-name">lpm_trie</span>(<span class="string">"networks"</span>, {key = prefix, value = <span class="string">"I4"</span>, entries = <span class="number">100000</span>})</pre>
 
 </dd>
     <dt id="bpf.map.lru_hash"><a name="bpf.map.lru_hash"></a><strong>bpf.map.lru_hash (name, spec)</strong></dt>
@@ -215,6 +324,104 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 
 
 </dd>
+    <dt id="bpf.map.percpu_array"><a name="bpf.map.percpu_array"></a><strong>bpf.map.percpu_array (name, spec)</strong></dt>
+    <dd>
+    Declares a per-CPU array map in a program file, a value for each CPU under each <code>u32</code> index.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what the object calls it, and what the loader pins it under
+        </li>
+        <li><span class="parameter">spec</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         <code>{key, value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes, the key a format four bytes wide
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+        the declared map
+    </ol>
+
+    <h3>Raises</h3>
+    as <a href="../modules/bpf.map.html#bpf.map.array">array</a> raises
+
+
+
+</dd>
+    <dt id="bpf.map.percpu_hash"><a name="bpf.map.percpu_hash"></a><strong>bpf.map.percpu_hash (name, spec)</strong></dt>
+    <dd>
+    Declares a per-CPU hash map in a program file, a value for each CPU under one key.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what the object calls it, and what the loader pins it under
+        </li>
+        <li><span class="parameter">spec</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         <code>{key, value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+        the declared map
+    </ol>
+
+    <h3>Raises</h3>
+    as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> raises
+
+
+
+</dd>
+    <dt id="bpf.map.queue"><a name="bpf.map.queue"></a><strong>bpf.map.queue (name, spec)</strong></dt>
+    <dd>
+    Declares a queue map in a program file, whose records a compiled function pushes and a kernel script
+ pops, first in first out.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what the object calls it, and what the loader pins it under
+        </li>
+        <li><span class="parameter">spec</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         <code>{value, entries}</code>, as <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> takes them, with no <code>key</code>
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+        the declared map, whose one method inside a compiled function is <code>push</code>
+    </ol>
+
+    <h3>Raises</h3>
+     what <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> raises for the name, the value and the entries, plus <code>a queue map has no key</code>; and
+   where a compiled function uses it, <code>a push to &apos;&lt;name&gt;&apos; takes one value, not &lt;n&gt;</code>, <code>a map value is a
+   number here</code>, <code>the queue &apos;&lt;name&gt;&apos; holds a struct; its value is a table of its fields</code>, <code>a map value
+   has no field &apos;&lt;name&gt;&apos;</code>, <code>the map value lacks field &apos;&lt;name&gt;&apos;</code>, <code>the map value &lt;n&gt; does not fit
+   &apos;&lt;item&gt;&apos;</code>, <code>the map value field &apos;&lt;name&gt;&apos; &lt;n&gt; does not fit &apos;&lt;item&gt;&apos;</code>, those of <a href="../modules/bpf.map.html#bpf.map.hash">hash</a> that name <code>a map
+   key or value</code>, <code>a push stores a field whole, and &lt;offset&gt; is not a multiple of its &lt;width&gt; bytes</code>,
+   <code>&apos;&lt;name&gt;&apos; is a queue, which a compiled function only pushes to</code>, or <code>a queue has no method &apos;&lt;name&gt;&apos;
+   in a compiled function, which only pushes to it</code>
+
+
+
+</dd>
 </dl>
 
 
@@ -228,10 +435,10 @@ local hits  = map.array(&quot;hits&quot;, {key = &quot;I4&quot;, value = &quot;I
 
 <footer class="site-footer">
 <div>
-<span>luaebpf 0.1 ·
+<span>luaebpf 0.2 ·
 <a href="../master/modules/bpf.map.html">master docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-11-22 21:19:23</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:22:17</span>
 </div>
 </footer>
 </body>

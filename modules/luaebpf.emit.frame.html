@@ -1,0 +1,2075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>luaebpf.emit.frame · luaebpf</title>
+    <meta name="description" content="Lua compiled to eBPF for Lunatik."/>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 98 100'%3E%3Ccircle cx='36.2' cy='63.8' r='34.7' fill='none' stroke='%238a91a3' stroke-width='3' stroke-dasharray='6 4'/%3E%3Cpath fill='%2313139a' fill-rule='evenodd' d='M41 28.5a28.1 28.1 0 1 0 56.2 0a28.1 28.1 0 1 0 -56.2 0ZM46.6 40.3a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0Z'/%3E%3Ccircle fill='%2313139a' cx='36.2' cy='61.5' r='8.9'/%3E%3C/svg%3E"/>
+    <link rel="stylesheet" href="../ldoc.css" type="text/css" />
+    <script>try { var t = localStorage.getItem('lunatik-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) { }</script>
+    <script src="../search.js" defer=""></script>
+    <script src="../site.js" defer=""></script>
+</head>
+<body data-root="../">
+
+<header class="topbar">
+    <button class="icon-btn nav-toggle" id="nav" type="button" aria-label="Menu" aria-expanded="false" aria-controls="sidebar">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <a class="brand" href="../index.html">
+        <svg viewBox="0 0 98 100" aria-hidden="true"><circle class="logo-orbit" cx="36.2" cy="63.8" r="34.7"/><path class="logo-mark" fill-rule="evenodd" d="M41 28.5a28.1 28.1 0 1 0 56.2 0a28.1 28.1 0 1 0 -56.2 0ZM46.6 40.3a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0Z"/><circle class="logo-mark" cx="36.2" cy="61.5" r="8.9"/></svg>
+        <span>luaebpf</span>
+    </a>
+    <nav class="versions" aria-label="Documentation version">
+        <span aria-current="page">0.2</span>
+        <a href="../master/modules/luaebpf.emit.frame.html" title="This page in master, the development tree">master</a>
+    </nav>
+    <div class="search" role="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke-width="2"/></svg>
+        <input id="q" type="search" placeholder="Search" autocomplete="off" aria-label="Search" aria-controls="results"/>
+        <kbd>/</kbd>
+        <ul class="results" id="results" hidden=""></ul>
+    </div>
+    <nav class="top-links" aria-label="Site">
+        <a href="../topics/08-luaebpf.md.html">Guide</a>
+        <a href="../index.html#api-reference">API</a>
+        <a class="star" href="https://github.com/luainkernel/luaebpf" title="Star luaebpf on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>Star on GitHub</a>
+        <a class="donate" href="https://luainkernel.github.io/lunatik/index.html#support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Donate</a>
+        <button class="icon-btn" id="theme" type="button" aria-label="Switch between light and dark">
+            <svg class="theme-icon-light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="theme-icon-dark" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+        </button>
+    </nav>
+</header>
+
+
+<div class="layout">
+
+<aside class="sidebar" id="sidebar" aria-label="Documentation">
+<h2>Guide</h2>
+<ul>
+  <li><a href="../topics/08-luaebpf.md.html">Compiling Lua to eBPF</a></li>
+  <li><a href="../topics/09-luaebpf-by-example.md.html">Lua to eBPF by example</a></li>
+</ul>
+<h2>Lua API</h2>
+<h3>Compiler</h3>
+<ul class="mono">
+  <li><a href="../modules/luaebpf.html">luaebpf</a></li>
+</ul>
+<h3>Compiler internals</h3>
+<ul class="mono">
+  <li><a href="../modules/luaebpf.emit.html">luaebpf.emit</a></li>
+  <li><a href="../modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
+  <li><a href="../modules/luaebpf.emit.branch.html">luaebpf.emit.branch</a></li>
+  <li><a href="../modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
+  <li><a href="../modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
+  <li><a href="../modules/luaebpf.emit.frame.html" aria-current="page">luaebpf.emit.frame</a></li>
+  <li><a href="../modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
+  <li><a href="../modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
+  <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
+  <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
+  <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
+  <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
+  <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
+</ul>
+<h3>Program file</h3>
+<ul class="mono">
+  <li><a href="../modules/bpf.map.html">bpf.map</a></li>
+  <li><a href="../modules/bpf.scx.html">bpf.scx</a></li>
+  <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
+  <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
+  <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
+  <li><a href="../modules/lunatik.html">lunatik</a></li>
+</ul>
+</aside>
+
+<main class="content" id="content">
+
+<div class="crumbs"><a href="../index.html#api-reference">Lua API</a> · <a href="../index.html#api-internals">Compiler internals</a></div>
+<h1>luaebpf.emit.frame<span class="kind">Module</span></h1>
+<p class="lead">What every lowering shares: the declaration of a type a Lua register may hold, and the four
+ <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:resolve">resolve</a> gives, the words each frame reserves and those a lowering holds, the abstract state the
+ walk carries along each edge, where a Lua register lives and the truth Lua reads in it, the loops
+ whose iterator a jump out of them destroys, the jumps, and the way out of a check that stops the
+ program, which counts the stop at its place and logs the error Lua raises there.</p>
+
+
+<h2 id="Functions">Functions</h2>
+<div class="tbl"><table class="function_list">
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.kind">luaebpf.emit.frame.kind (bit, is, reads)</a></td>
+	<td class="summary">Tells apart, among the values of a type, those a lowering reads in a way of its own: a value of the
+ type that <code>is</code> answers true for reads by <code>reads</code> in place of its type&rsquo;s handlers.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.type">luaebpf.emit.frame.type (name, ...)</a></td>
+	<td class="summary">Declares what a Lua register may hold, a bit each, by the lowering whose code first gives a register
+ that type, so a construct adds its own without editing a list every lowering shares, with what a
+ value of it does under each opcode that reads it.</td>
+	</tr>
+</table></div>
+<h2 id="Class_luaebpf_emit_frame_abstract">Class luaebpf.emit.frame.abstract </h2>
+<div class="tbl"><table class="function_list">
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.abstract:exact">luaebpf.emit.frame.abstract:exact ()</a></td>
+	<td class="summary">Whether a value&rsquo;s type names one Lua type.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.abstract:handler">luaebpf.emit.frame.abstract:handler (op)</a></td>
+	<td class="summary">The handler the value&rsquo;s type, or its kind, declares for an opcode that reads the value: <code>nil</code> for a
+ register a join left with several types, and for a type or a kind that declares none, where the
+ opcode does what it does with any other value.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.abstract:held">luaebpf.emit.frame.abstract:held ()</a></td>
+	<td class="summary">Whether the compiler holds the value itself, rather than the register.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.abstract:typename">luaebpf.emit.frame.abstract:typename ()</a></td>
+	<td class="summary">The name a refusal gives a value: the Lua type of one the compiler holds, its type&rsquo;s name, or a
+ join&rsquo;s as the type it holds first and what else it may be, nil last, so that a refusal never names
+ it as one type.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.typename">luaebpf.emit.frame.typename ([value])</a></td>
+	<td class="summary">The name a refusal gives what a register holds: the value&rsquo;s own, or <code>undefined value</code> for a register
+ no path set.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.value">luaebpf.emit.frame.value (fields)</a></td>
+	<td class="summary">Makes a table of a value&rsquo;s fields a value of the abstract state.</td>
+	</tr>
+</table></div>
+<h2 id="Class_luaebpf_emit_frame_stackframe">Class luaebpf.emit.frame.stackframe </h2>
+<div class="tbl"><table class="function_list">
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.new">luaebpf.emit.frame.new (fields)</a></td>
+	<td class="summary">Makes a table of a function&rsquo;s fields the frame of its lowering.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:aligned">luaebpf.emit.frame.stackframe:aligned (pc, what, size)</a></td>
+	<td class="summary">Refuses a read wider than a byte where the kernel lacks efficient unaligned access: its verifier
+ refuses such a read at an offset it cannot prove aligned, and the compiler refuses every one there
+ rather than prove which it would take.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:check">luaebpf.emit.frame.stackframe:check (pc, cond, reason, ...)</a></td>
+	<td class="summary">Refuses a construct at its line, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:refuse">refuse</a> does, where the condition does not hold.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:checktype">luaebpf.emit.frame.stackframe:checktype (pc, cond, name, expected[, value])</a></td>
+	<td class="summary">Refuses a value <code>name</code> does not take, naming what it takes and what the value may be.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:refuse">luaebpf.emit.frame.stackframe:refuse (pc, reason, ...)</a></td>
+	<td class="summary">Refuses a construct at its line, as Lua&rsquo;s own error spells one.</td>
+	</tr>
+</table></div>
+<h2 id="The_abstract_state">The abstract state </h2>
+<div class="tbl"><table class="function_list">
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.abstract:join">luaebpf.emit.frame.abstract:join (other)</a></td>
+	<td class="summary">The join of the value with the one another path carries: the types of both, the compile-time value
+ only where every path agrees on it, the map a lookup came from where the other path agrees on it or
+ is nil, and the codec a view reads with where every path agrees on it.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.abstract:same">luaebpf.emit.frame.abstract:same (other)</a></td>
+	<td class="summary">Whether two values of the abstract state are the same value: the same type, constant, map and
+ codec.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.copy">luaebpf.emit.frame.copy (state)</a></td>
+	<td class="summary">A copy of an abstract state, which the arm of a branch changes and the other arm does not see.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:reach">luaebpf.emit.frame.stackframe:reach (pc, state)</a></td>
+	<td class="summary">Records the state an edge carries into an instruction, joined with what other edges carried there,
+ and notes in its <code>changed</code> whether that widened it.</td>
+	</tr>
+</table></div>
+<h2 id="Lua_registers">Lua registers </h2>
+<div class="tbl"><table class="function_list">
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.abstract:isinteger">luaebpf.emit.frame.abstract:isinteger ()</a></td>
+	<td class="summary">Whether a value is a number and nothing else.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.abstract:named">luaebpf.emit.frame.abstract:named (otherwise)</a></td>
+	<td class="summary">The value&rsquo;s name quoted, or what the caller says of one with none.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.isinteger">luaebpf.emit.frame.isinteger ([value])</a></td>
+	<td class="summary">Whether a register holds a number and nothing else: <code>false</code> for a register no path set.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:address">luaebpf.emit.frame.stackframe:address (dst, at)</a></td>
+	<td class="summary"><code>dst</code> := the address of the frame&rsquo;s bytes at <code>at</code>, which a call reads through a pointer.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:below">luaebpf.emit.frame.stackframe:below (pc, size)</a></td>
+	<td class="summary">Takes <code>size</code> bytes below the frame&rsquo;s deepest word, in whole words, for a call that reads them by
+ address: nothing outlives the call there.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:constant">luaebpf.emit.frame.stackframe:constant (pc, i)</a></td>
+	<td class="summary">A constant of the function, numbered from 0 as an instruction numbers it.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:decode">luaebpf.emit.frame.stackframe:decode (state, a, field[, name])</a></td>
+	<td class="summary">Lua register <code>a</code> := the number a codec reads out of a field&rsquo;s load in R1, named <code>name</code>.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:depth">luaebpf.emit.frame.stackframe:depth ()</a></td>
+	<td class="summary">The bytes a frame holds: the words it reserves, the Lua registers that spill below them, the words
+ its lowerings hold, and the iterator of each loop the code being emitted is in.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:extend">luaebpf.emit.frame.stackframe:extend (dst, size)</a></td>
+	<td class="summary">Sign-extends the low bytes of <code>dst</code> over the register, by a shift pair rather than BPF_MEMSX, which
+ the s390 JIT of v6.6 does not take.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:fetch">luaebpf.emit.frame.stackframe:fetch (i, scratch)</a></td>
+	<td class="summary">The word a Lua register holds, whatever its type: the eBPF register it lives in, or <code>scratch</code>, loaded
+ from the frame, where it spills.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:getreg">luaebpf.emit.frame.stackframe:getreg (pc, state, i, scratch)</a></td>
+	<td class="summary">The word a Lua register holds where its type is a word the kernel holds, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:fetch">fetch</a> reads it.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:hold">luaebpf.emit.frame.stackframe:hold (pc, owner)</a></td>
+	<td class="summary">The word of the frame a lowering keeps a value in from one instruction to another, one per <code>owner</code>,
+ below the Lua registers that spill and above the iterators of the loops.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:into">luaebpf.emit.frame.stackframe:into (pc, state, i, scratch)</a></td>
+	<td class="summary">Reads a Lua register into a scratch register the caller may then destroy, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:getreg">getreg</a> reads it.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:move">luaebpf.emit.frame.stackframe:move (from, scratch)</a></td>
+	<td class="summary"><code>scratch</code> := <code>from</code>, where they are two eBPF registers.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:resolve">luaebpf.emit.frame.stackframe:resolve (pc, state, i, value[, name])</a></td>
+	<td class="summary">Lua register <code>i</code> := a value the file body computed, a constant of the program: only what the kernel
+ can hold takes a register, and a float, which the body&rsquo;s Lua has and the kernel&rsquo;s does not, is not
+ one.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:setimm">luaebpf.emit.frame.stackframe:setimm (i, value)</a></td>
+	<td class="summary">Lua register <code>i</code> := an integer, which R1 carries on its way where the register spills.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:setreg">luaebpf.emit.frame.stackframe:setreg (i, src)</a></td>
+	<td class="summary">Lua register <code>i</code> := eBPF register <code>src</code>.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:stack">luaebpf.emit.frame.stackframe:stack (pc, bytes)</a></td>
+	<td class="summary">Refuses a frame deeper than eBPF allows, at the line that needs it.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:storebytes">luaebpf.emit.frame.stackframe:storebytes (at, size)</a></td>
+	<td class="summary">Stores the low <code>size</code> bytes of R1 at <code>at</code>, as one store of that width lays them out, in the widest
+ pieces aligned to their width, R2 carrying each piece shifted down out of R1.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:tested">luaebpf.emit.frame.stackframe:tested (pc[, value])</a></td>
+	<td class="summary">Refuses a value the program must test before the kernel reads it: the verifier lets a lookup&rsquo;s
+ pointer be used only where the program has tested it.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:truth">luaebpf.emit.frame.stackframe:truth (pc, state, i)</a></td>
+	<td class="summary">The truth of a register as Lua reads it: 0 is true, and only false and nil are not.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:zeroed">luaebpf.emit.frame.stackframe:zeroed (pc, size)</a></td>
+	<td class="summary">Takes <code>size</code> bytes below the frame, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:below">below</a> does, each word zeroed, as <code>codec:pack</code> writes padding.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.typeof">luaebpf.emit.frame.typeof (value)</a></td>
+	<td class="summary">The type a register takes of a value the body computed or a constant of the function: a number,
+ a boolean and nil their own, a table, a function and a string a compile-time value.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.word">luaebpf.emit.frame.word (value)</a></td>
+	<td class="summary">The word the kernel holds of a number, a boolean or nil: the number, 1 for true, 0 for false and nil.</td>
+	</tr>
+</table></div>
+<h2 id="Loops">Loops </h2>
+<div class="tbl"><table class="function_list">
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:enter">luaebpf.emit.frame.stackframe:enter (pc, last)</a></td>
+	<td class="summary">Enters the loop of the FORPREP at <code>pc</code> and the FORLOOP at <code>last</code>, whose iterator takes the word below
+ every other the frame holds while the code between them is emitted.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:exits">luaebpf.emit.frame.stackframe:exits ()</a></td>
+	<td class="summary">Emits the destroys a jump out of a loop goes through, each on to the next loop out or to its target.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:iterate">luaebpf.emit.frame.stackframe:iterate (kfunc, loop)</a></td>
+	<td class="summary">Calls a kfunc of a loop&rsquo;s iterator, R1 the address of the iterator, which every one of them takes
+ first.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:leave">luaebpf.emit.frame.stackframe:leave ()</a></td>
+	<td class="summary">Leaves every loop, as a return does: the destroy of each iterator, innermost first, and what is
+ emitted after them is in none.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:within">luaebpf.emit.frame.stackframe:within (pc)</a></td>
+	<td class="summary">Takes as its <code>loops</code> the loops the code at <code>pc</code> is in, outermost first.</td>
+	</tr>
+</table></div>
+<h2 id="Control_flow">Control flow </h2>
+<div class="tbl"><table class="function_list">
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.counts">luaebpf.emit.frame.counts (places)</a></td>
+	<td class="summary">The map the object&rsquo;s stops count in: a u64 per place and CPU, each CPU adding to its own, so two
+ that stop at one place at once lose neither (Documentation/bpf/map_array.rst).</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.isoptional">luaebpf.emit.frame.isoptional ([value])</a></td>
+	<td class="summary">Whether a register holds an optional number the program has not tested, alone or joined with another
+ type.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:abort">luaebpf.emit.frame.stackframe:abort ()</a></td>
+	<td class="summary">The tail taken where the interpreter would raise, through the destroys of the loops the code is in:
+ the error verdict of the program&rsquo;s type in its own frame, and the flag that carries the stop one
+ frame up everywhere else.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:fits">luaebpf.emit.frame.stackframe:fits (pc, src, spec)</a></td>
+	<td class="summary">Stops the program where a value it computes passes what a spec narrower than a word holds, its
+ <code>size</code> bytes of its sign, as <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> raises there.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:fitsunsigned">luaebpf.emit.frame.stackframe:fitsunsigned (pc, src, size, reason)</a></td>
+	<td class="summary">Stops the program where a value it computes passes <code>size</code> unsigned bytes, fewer than a register
+ holds, as Lua raises <code>reason</code> there.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:jumptarget">luaebpf.emit.frame.stackframe:jumptarget (pc)</a></td>
+	<td class="summary">The target of the JMP at <code>pc</code>, which a test&rsquo;s instruction is followed by.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:jumpto">luaebpf.emit.frame.stackframe:jumpto (pc, state)</a></td>
+	<td class="summary">Jumps from the code being emitted to the instruction at <code>pc</code>, and carries the state there.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:labelof">luaebpf.emit.frame.stackframe:labelof (pc)</a></td>
+	<td class="summary">The label a jump to an instruction takes from the code being emitted: the instruction&rsquo;s own, or the
+ destroy of the iterator of each loop the jump leaves.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:narrow">luaebpf.emit.frame.stackframe:narrow (pc, ins, state, word, taken, found)</a></td>
+	<td class="summary">The test of a word the kernel answered against <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.word">word</a>, its nil: <code>found</code> narrows the register on the
+ arm that found another, the other arm holds nil&rsquo;s zero word, and <code>taken</code> is whether the opcode&rsquo;s
+ jump is the former.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:packable">luaebpf.emit.frame.stackframe:packable (pc, format, value, what)</a></td>
+	<td class="summary">Refuses a value the compiler holds that <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> raises on with <code>format</code>, as it raises where the
+ kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a> packs a key or a value.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:packfield">luaebpf.emit.frame.stackframe:packfield (pc, at, field, held, what)</a></td>
+	<td class="summary">Stores the number in R1 as <code>codec:pack</code> packs a field of the struct at <code>at</code>: held to the field&rsquo;s width
+ and sign, and most significant byte first where the layout marks it <code>bigendian</code>.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:stop">luaebpf.emit.frame.stackframe:stop (pc, reason, ...)</a></td>
+	<td class="summary">The way out of a check where Lua would raise: a block of its own, which counts the stop and logs the
+ error Lua raises there, <code>&lt;chunk&gt;:&lt;line&gt;: &lt;reason&gt;</code>, and then takes the tail <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:abort">abort</a> gives the loops the
+ check is in.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:stops">luaebpf.emit.frame.stackframe:stops ()</a></td>
+	<td class="summary">Emits each stop&rsquo;s block, after the function&rsquo;s tail: the stop counted at its place, and then its line
+ to the trace ring under the kernel&rsquo;s default rate limit, as luakfunc_err logs a callback&rsquo;s error,
+ since bpf_trace_printk limits nothing; the count comes first, so the limit drops no stop from it.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:testoptional">luaebpf.emit.frame.stackframe:testoptional (pc, ins, state, taken)</a></td>
+	<td class="summary">Narrows an optional number where the program tests it: <code>if v then</code> and <code>v == nil</code> compare it with
+ <code>ABSENT</code>, its nil.</td>
+	</tr>
+</table></div>
+
+    <h2 class="section-header" id="Functions-details"><a name="Functions"></a>Functions in detail</h2>
+
+    <dl class="function">
+    <dt id="luaebpf.emit.frame.kind"><a name="luaebpf.emit.frame.kind"></a><strong>luaebpf.emit.frame.kind (bit, is, reads)</strong></dt>
+    <dd>
+    Tells apart, among the values of a type, those a lowering reads in a way of its own: a value of the
+ type that <code>is</code> answers true for reads by <code>reads</code> in place of its type&rsquo;s handlers.  A table the body
+ holds is a compile-time value whether it is a map, a queue, a codec or a runtime, and a lookup is a
+ map value whether or not its map holds a struct, while the name a refusal gives the value, and the
+ join, read the type alone. The kinds of a type are tried in the order they were declared.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">bit</span>
+            <span class="types"><span class="type">integer</span></span>
+         the type
+        </li>
+        <li><span class="parameter">is</span>
+            <span class="types"><span class="type">function</span></span>
+         whether a value of the type is of the kind, handed the value
+        </li>
+        <li><span class="parameter">reads</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the handlers of the kind, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.type">luaebpf.emit.frame.type</a> takes them
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.type"><a name="luaebpf.emit.frame.type"></a><strong>luaebpf.emit.frame.type (name, ...)</strong></dt>
+    <dd>
+    Declares what a Lua register may hold, a bit each, by the lowering whose code first gives a register
+ that type, so a construct adds its own without editing a list every lowering shares, with what a
+ value of it does under each opcode that reads it.  A handler is keyed by the opcode&rsquo;s name and called
+ as <code>handler(frame, pc, ins, state, value)</code>, <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.value">value</a> the one the opcode reads: the container of
+ <code>GETTABUP</code>, <code>SETTABUP</code>, <code>GETFIELD</code>, <code>SETFIELD</code>, <code>GETI</code>, <code>GETTABLE</code>, <code>SETI</code> and <code>SETTABLE</code>, a field&rsquo;s
+ name following it for <code>GETTABUP</code>, <code>GETFIELD</code> and <code>SETFIELD</code>, the receiver of <code>SELF</code>, the method&rsquo;s name
+ following it, the source of <code>MOVE</code>, the operand of <code>LEN</code> and the callee of <code>CALL</code>; <a href="../modules/luaebpf.emit.method.html">method</a>, the call of
+ a method <code>SELF</code> read off the value, is called with the method, which carries the value as <code>recv</code>. A
+ <code>GETTABLE</code> whose key is a string the compiler holds calls the handler of the <code>GETFIELD</code> or the <code>SELF</code> it
+ stands for, and such a <code>SETTABLE</code> that of the <code>SETFIELD</code>. An opcode does its own with a value whose type
+ declares no handler for it.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what a refusal calls a value of the type
+        </li>
+        <li><span class="parameter">...</span>
+         the names of the classes the type joins, of <code>luaebpf.emit.frame.classes</code>, and last, if
+ the type declares any, its handlers, a table by opcode
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        the type&rsquo;s bit
+    </ol>
+
+    <h3>Raises</h3>
+    <code>&apos;&lt;class&gt;&apos; is not a class the frame reads</code>, at the caller&rsquo;s line
+
+
+
+</dd>
+</dl>
+    <h2 class="section-header" id="Class_luaebpf_emit_frame_abstract-details"><a name="Class_luaebpf_emit_frame_abstract"></a><a name="luaebpf.emit.frame.abstract"></a>Class luaebpf.emit.frame.abstract  in detail</h2>
+
+          <div class="section-description">
+          A value of the abstract state, what the compiler knows of a Lua register: <code>t</code> its type, <code>k</code> the
+ compile-time value it holds, <code>name</code> what the source calls it, <a href="../modules/luaebpf.emit.map.html">map</a> the map a lookup came from,
+ <code>codec</code> the codec a view reads with, and <code>recv</code> and <code>register</code> the receiver a method was read off and
+ the register it was read into.  A type whose values hold more than these, and join by it, derives its
+ own class, with a <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.abstract:join">join</a> and a <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.abstract:same">same</a>. A register no path set holds nil, which has no methods, and
+ <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.typename">luaebpf.emit.frame.typename</a> names what a register holds for a refusal.
+          </div>
+    <dl class="function">
+    <dt id="luaebpf.emit.frame.abstract:exact"><a name="luaebpf.emit.frame.abstract:exact"></a><strong>luaebpf.emit.frame.abstract:exact ()</strong></dt>
+    <dd>
+    Whether a value&rsquo;s type names one Lua type.  A join widens a register to several, and the bits say
+ which for none of them: false, nil and the integer zero are one word.
+
+
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.abstract:handler"><a name="luaebpf.emit.frame.abstract:handler"></a><strong>luaebpf.emit.frame.abstract:handler (op)</strong></dt>
+    <dd>
+    The handler the value&rsquo;s type, or its kind, declares for an opcode that reads the value: <code>nil</code> for a
+ register a join left with several types, and for a type or a kind that declares none, where the
+ opcode does what it does with any other value.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">op</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         the opcode&rsquo;s name, <code>GETFIELD</code>, or <a href="../modules/luaebpf.emit.method.html">method</a> for the call of a method read off it
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">function</span> or <span class="type">nil</span></span>
+        the handler
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.abstract:held"><a name="luaebpf.emit.frame.abstract:held"></a><strong>luaebpf.emit.frame.abstract:held ()</strong></dt>
+    <dd>
+    Whether the compiler holds the value itself, rather than the register.
+
+
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.abstract:typename"><a name="luaebpf.emit.frame.abstract:typename"></a><strong>luaebpf.emit.frame.abstract:typename ()</strong></dt>
+    <dd>
+    The name a refusal gives a value: the Lua type of one the compiler holds, its type&rsquo;s name, or a
+ join&rsquo;s as the type it holds first and what else it may be, nil last, so that a refusal never names
+ it as one type.
+
+
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.typename"><a name="luaebpf.emit.frame.typename"></a><strong>luaebpf.emit.frame.typename ([value])</strong></dt>
+    <dd>
+    The name a refusal gives what a register holds: the value&rsquo;s own, or <code>undefined value</code> for a register
+ no path set.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">value</span>
+            <span class="types"><a class="type" href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.abstract">luaebpf.emit.frame.abstract</a></span>
+         what the register holds
+         (<em>optional</em>)
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.value"><a name="luaebpf.emit.frame.value"></a><strong>luaebpf.emit.frame.value (fields)</strong></dt>
+    <dd>
+    Makes a table of a value&rsquo;s fields a value of the abstract state.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">fields</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         <code>t</code>, and the others the type holds
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.abstract">luaebpf.emit.frame.abstract</a></span>
+
+    </ol>
+
+
+
+
+</dd>
+</dl>
+    <h2 class="section-header" id="Class_luaebpf_emit_frame_stackframe-details"><a name="Class_luaebpf_emit_frame_stackframe"></a><a name="luaebpf.emit.frame.stackframe"></a>Class luaebpf.emit.frame.stackframe  in detail</h2>
+
+          <div class="section-description">
+          The frame of a function being lowered: the function, the code its lowering emits, and what the walk
+ of its bytecode keeps, the state each instruction is reached with, the loops, the jumps out of them
+ and the stops.
+          </div>
+    <dl class="function">
+    <dt id="luaebpf.emit.frame.new"><a name="luaebpf.emit.frame.new"></a><strong>luaebpf.emit.frame.new (fields)</strong></dt>
+    <dd>
+    Makes a table of a function&rsquo;s fields the frame of its lowering.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">fields</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         <code>fn</code>, <code>proto</code>, <code>unit</code>, <code>params</code>, <code>drop</code>, <code>default</code>, <code>isprogram</code>, <code>name</code> and
+   <code>loops</code>
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe">luaebpf.emit.frame.stackframe</a></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:aligned"><a name="luaebpf.emit.frame.stackframe:aligned"></a><strong>luaebpf.emit.frame.stackframe:aligned (pc, what, size)</strong></dt>
+    <dd>
+    Refuses a read wider than a byte where the kernel lacks efficient unaligned access: its verifier
+ refuses such a read at an offset it cannot prove aligned, and the compiler refuses every one there
+ rather than prove which it would take.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">what</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         the read, as the refusal names it
+        </li>
+        <li><span class="parameter">size</span>
+            <span class="types"><span class="type">integer</span></span>
+         the bytes it reads
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: &lt;what&gt; reads more than a byte, and this kernel lacks efficient unaligned
+   access</code>
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:check"><a name="luaebpf.emit.frame.stackframe:check"></a><strong>luaebpf.emit.frame.stackframe:check (pc, cond, reason, ...)</strong></dt>
+    <dd>
+    Refuses a construct at its line, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:refuse">refuse</a> does, where the condition does not hold.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">cond</span>
+         the condition, which holds unless it is <code>false</code> or <code>nil</code>
+        </li>
+        <li><span class="parameter">reason</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         a format of <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.format">string.format</a>
+        </li>
+        <li><span class="parameter">...</span>
+         its arguments, evaluated whether or not the condition holds
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:refuse">refuse</a> raises
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:checktype"><a name="luaebpf.emit.frame.stackframe:checktype"></a><strong>luaebpf.emit.frame.stackframe:checktype (pc, cond, name, expected[, value])</strong></dt>
+    <dd>
+    Refuses a value <code>name</code> does not take, naming what it takes and what the value may be.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction
+        </li>
+        <li><span class="parameter">cond</span>
+         whether <code>name</code> takes the value
+        </li>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what takes the value, a method, a setter or <code>for</code>
+        </li>
+        <li><span class="parameter">expected</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what it takes, <code>a number</code> or <code>the packet</code>
+        </li>
+        <li><span class="parameter">value</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the value it is given
+         (<em>optional</em>)
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    <code>&lt;file&gt;:&lt;line&gt;: &apos;&lt;name&gt;&apos; takes &lt;expected&gt;, not a &lt;type&gt;</code>, <code>an</code> before a vowel
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:refuse"><a name="luaebpf.emit.frame.stackframe:refuse"></a><strong>luaebpf.emit.frame.stackframe:refuse (pc, reason, ...)</strong></dt>
+    <dd>
+    Refuses a construct at its line, as Lua&rsquo;s own error spells one.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">reason</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         a format of <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.format">string.format</a>
+        </li>
+        <li><span class="parameter">...</span>
+         its arguments
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: &lt;reason&gt;</code>, always
+
+
+
+</dd>
+</dl>
+    <h2 class="section-header" id="The_abstract_state-details"><a name="The_abstract_state"></a>The abstract state  in detail</h2>
+
+    <dl class="function">
+    <dt id="luaebpf.emit.frame.abstract:join"><a name="luaebpf.emit.frame.abstract:join"></a><strong>luaebpf.emit.frame.abstract:join (other)</strong></dt>
+    <dd>
+    The join of the value with the one another path carries: the types of both, the compile-time value
+ only where every path agrees on it, the map a lookup came from where the other path agrees on it or
+ is nil, and the codec a view reads with where every path agrees on it.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">other</span>
+            <span class="types"><a class="type" href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.abstract">luaebpf.emit.frame.abstract</a></span>
+
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.abstract">luaebpf.emit.frame.abstract</a></span>
+        the value itself where the two are the same
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.abstract:same"><a name="luaebpf.emit.frame.abstract:same"></a><strong>luaebpf.emit.frame.abstract:same (other)</strong></dt>
+    <dd>
+    Whether two values of the abstract state are the same value: the same type, constant, map and
+ codec.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">other</span>
+            <span class="types"><a class="type" href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.abstract">luaebpf.emit.frame.abstract</a></span>
+
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.copy"><a name="luaebpf.emit.frame.copy"></a><strong>luaebpf.emit.frame.copy (state)</strong></dt>
+    <dd>
+    A copy of an abstract state, which the arm of a branch changes and the other arm does not see.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">state</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the abstract state
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:reach"><a name="luaebpf.emit.frame.stackframe:reach"></a><strong>luaebpf.emit.frame.stackframe:reach (pc, state)</strong></dt>
+    <dd>
+    Records the state an edge carries into an instruction, joined with what other edges carried there,
+ and notes in its <code>changed</code> whether that widened it.  An edge past the last instruction carries nothing.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction the edge reaches
+        </li>
+        <li><span class="parameter">state</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the abstract state the edge carries
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+</dl>
+    <h2 class="section-header" id="Lua_registers-details"><a name="Lua_registers"></a>Lua registers  in detail</h2>
+
+    <dl class="function">
+    <dt id="luaebpf.emit.frame.abstract:isinteger"><a name="luaebpf.emit.frame.abstract:isinteger"></a><strong>luaebpf.emit.frame.abstract:isinteger ()</strong></dt>
+    <dd>
+    Whether a value is a number and nothing else.
+
+
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.abstract:named"><a name="luaebpf.emit.frame.abstract:named"></a><strong>luaebpf.emit.frame.abstract:named (otherwise)</strong></dt>
+    <dd>
+    The value&rsquo;s name quoted, or what the caller says of one with none.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">otherwise</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what a value with no name reads as
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.isinteger"><a name="luaebpf.emit.frame.isinteger"></a><strong>luaebpf.emit.frame.isinteger ([value])</strong></dt>
+    <dd>
+    Whether a register holds a number and nothing else: <code>false</code> for a register no path set.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">value</span>
+            <span class="types"><a class="type" href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.abstract">luaebpf.emit.frame.abstract</a></span>
+         what the register holds
+         (<em>optional</em>)
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:address"><a name="luaebpf.emit.frame.stackframe:address"></a><strong>luaebpf.emit.frame.stackframe:address (dst, at)</strong></dt>
+    <dd>
+    <code>dst</code> := the address of the frame&rsquo;s bytes at <code>at</code>, which a call reads through a pointer.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">dst</span>
+            <span class="types"><span class="type">integer</span></span>
+         the eBPF register
+        </li>
+        <li><span class="parameter">at</span>
+            <span class="types"><span class="type">integer</span></span>
+         the offset from the frame pointer
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:below"><a name="luaebpf.emit.frame.stackframe:below"></a><strong>luaebpf.emit.frame.stackframe:below (pc, size)</strong></dt>
+    <dd>
+    Takes <code>size</code> bytes below the frame&rsquo;s deepest word, in whole words, for a call that reads them by
+ address: nothing outlives the call there.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">size</span>
+            <span class="types"><span class="type">integer</span></span>
+         the bytes
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        the offset of the lowest of them from the frame pointer
+    </ol>
+
+    <h3>Raises</h3>
+    what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:stack">stack</a> raises, where they take the frame past what eBPF allows
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:constant"><a name="luaebpf.emit.frame.stackframe:constant"></a><strong>luaebpf.emit.frame.stackframe:constant (pc, i)</strong></dt>
+    <dd>
+    A constant of the function, numbered from 0 as an instruction numbers it.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">i</span>
+            <span class="types"><span class="type">integer</span></span>
+         the constant&rsquo;s number
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+        the constant
+    </ol>
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: constant #&lt;n&gt; does not exist</code>
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:decode"><a name="luaebpf.emit.frame.stackframe:decode"></a><strong>luaebpf.emit.frame.stackframe:decode (state, a, field[, name])</strong></dt>
+    <dd>
+    Lua register <code>a</code> := the number a codec reads out of a field&rsquo;s load in R1, named <code>name</code>.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">state</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the abstract state, a value per Lua register
+        </li>
+        <li><span class="parameter">a</span>
+            <span class="types"><span class="type">integer</span></span>
+         the Lua register
+        </li>
+        <li><span class="parameter">field</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the field, <code>{size, signed, bigendian}</code>, or a bitfield, <code>{shift, mask, signed}</code>
+        </li>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what the register is called
+         (<em>optional</em>)
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:depth"><a name="luaebpf.emit.frame.stackframe:depth"></a><strong>luaebpf.emit.frame.stackframe:depth ()</strong></dt>
+    <dd>
+    The bytes a frame holds: the words it reserves, the Lua registers that spill below them, the words
+ its lowerings hold, and the iterator of each loop the code being emitted is in.
+
+
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:extend"><a name="luaebpf.emit.frame.stackframe:extend"></a><strong>luaebpf.emit.frame.stackframe:extend (dst, size)</strong></dt>
+    <dd>
+    Sign-extends the low bytes of <code>dst</code> over the register, by a shift pair rather than BPF_MEMSX, which
+ the s390 JIT of v6.6 does not take.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">dst</span>
+            <span class="types"><span class="type">integer</span></span>
+         the eBPF register
+        </li>
+        <li><span class="parameter">size</span>
+            <span class="types"><span class="type">integer</span></span>
+         the bytes it holds
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:fetch"><a name="luaebpf.emit.frame.stackframe:fetch"></a><strong>luaebpf.emit.frame.stackframe:fetch (i, scratch)</strong></dt>
+    <dd>
+    The word a Lua register holds, whatever its type: the eBPF register it lives in, or <code>scratch</code>, loaded
+ from the frame, where it spills.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">i</span>
+            <span class="types"><span class="type">integer</span></span>
+         the Lua register
+        </li>
+        <li><span class="parameter">scratch</span>
+            <span class="types"><span class="type">integer</span></span>
+         the eBPF register a spilled one is loaded into
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        the eBPF register holding the word
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:getreg"><a name="luaebpf.emit.frame.stackframe:getreg"></a><strong>luaebpf.emit.frame.stackframe:getreg (pc, state, i, scratch)</strong></dt>
+    <dd>
+    The word a Lua register holds where its type is a word the kernel holds, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:fetch">fetch</a> reads it.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">state</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the abstract state, a value per Lua register
+        </li>
+        <li><span class="parameter">i</span>
+            <span class="types"><span class="type">integer</span></span>
+         the Lua register
+        </li>
+        <li><span class="parameter">scratch</span>
+            <span class="types"><span class="type">integer</span></span>
+         the eBPF register a spilled one is loaded into
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        the eBPF register holding the word
+    </ol>
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: &apos;&lt;name&gt;&apos; may be nil here; test it first</code>, and <code>&lt;chunk&gt;:&lt;line&gt;: a &lt;type&gt; has
+   no value in the kernel here</code> for a register whose type holds no word or that no path set
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:hold"><a name="luaebpf.emit.frame.stackframe:hold"></a><strong>luaebpf.emit.frame.stackframe:hold (pc, owner)</strong></dt>
+    <dd>
+    The word of the frame a lowering keeps a value in from one instruction to another, one per <code>owner</code>,
+ below the Lua registers that spill and above the iterators of the loops.  A word the frame takes
+ walks the function again, since that walk laid its loops out where the word now sits.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">owner</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what the word is kept for, the same at every walk
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        the offset of the word from the frame pointer
+    </ol>
+
+    <h3>Raises</h3>
+    what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:stack">stack</a> raises, where the word takes the frame past what eBPF allows
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:into"><a name="luaebpf.emit.frame.stackframe:into"></a><strong>luaebpf.emit.frame.stackframe:into (pc, state, i, scratch)</strong></dt>
+    <dd>
+    Reads a Lua register into a scratch register the caller may then destroy, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:getreg">getreg</a> reads it.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">state</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the abstract state, a value per Lua register
+        </li>
+        <li><span class="parameter">i</span>
+            <span class="types"><span class="type">integer</span></span>
+         the Lua register
+        </li>
+        <li><span class="parameter">scratch</span>
+            <span class="types"><span class="type">integer</span></span>
+         the eBPF register
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        <code>scratch</code>
+    </ol>
+
+    <h3>Raises</h3>
+    what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:getreg">getreg</a> raises
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:move"><a name="luaebpf.emit.frame.stackframe:move"></a><strong>luaebpf.emit.frame.stackframe:move (from, scratch)</strong></dt>
+    <dd>
+    <code>scratch</code> := <code>from</code>, where they are two eBPF registers.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">from</span>
+            <span class="types"><span class="type">integer</span></span>
+         the eBPF register read
+        </li>
+        <li><span class="parameter">scratch</span>
+            <span class="types"><span class="type">integer</span></span>
+         the eBPF register written
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        <code>scratch</code>
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:resolve"><a name="luaebpf.emit.frame.stackframe:resolve"></a><strong>luaebpf.emit.frame.stackframe:resolve (pc, state, i, value[, name])</strong></dt>
+    <dd>
+    Lua register <code>i</code> := a value the file body computed, a constant of the program: only what the kernel
+ can hold takes a register, and a float, which the body&rsquo;s Lua has and the kernel&rsquo;s does not, is not
+ one.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">state</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the abstract state, a value per Lua register
+        </li>
+        <li><span class="parameter">i</span>
+            <span class="types"><span class="type">integer</span></span>
+         the Lua register
+        </li>
+        <li><span class="parameter">value</span>
+         the value
+        </li>
+        <li><span class="parameter">name</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what the source calls it, which a refusal names
+         (<em>optional</em>)
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: &apos;&lt;name&gt;&apos; is a &lt;type&gt;, which a compiled function cannot hold</code>
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:setimm"><a name="luaebpf.emit.frame.stackframe:setimm"></a><strong>luaebpf.emit.frame.stackframe:setimm (i, value)</strong></dt>
+    <dd>
+    Lua register <code>i</code> := an integer, which R1 carries on its way where the register spills.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">i</span>
+            <span class="types"><span class="type">integer</span></span>
+         the Lua register
+        </li>
+        <li><span class="parameter">value</span>
+            <span class="types"><span class="type">integer</span></span>
+
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:setreg"><a name="luaebpf.emit.frame.stackframe:setreg"></a><strong>luaebpf.emit.frame.stackframe:setreg (i, src)</strong></dt>
+    <dd>
+    Lua register <code>i</code> := eBPF register <code>src</code>.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">i</span>
+            <span class="types"><span class="type">integer</span></span>
+         the Lua register
+        </li>
+        <li><span class="parameter">src</span>
+            <span class="types"><span class="type">integer</span></span>
+         the eBPF register
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:stack"><a name="luaebpf.emit.frame.stackframe:stack"></a><strong>luaebpf.emit.frame.stackframe:stack (pc, bytes)</strong></dt>
+    <dd>
+    Refuses a frame deeper than eBPF allows, at the line that needs it.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">bytes</span>
+            <span class="types"><span class="type">integer</span></span>
+         the depth the line needs
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: the function needs &lt;bytes&gt; bytes of stack, over the &lt;limit&gt; eBPF allows</code>
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:storebytes"><a name="luaebpf.emit.frame.stackframe:storebytes"></a><strong>luaebpf.emit.frame.stackframe:storebytes (at, size)</strong></dt>
+    <dd>
+    Stores the low <code>size</code> bytes of R1 at <code>at</code>, as one store of that width lays them out, in the widest
+ pieces aligned to their width, R2 carrying each piece shifted down out of R1.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">at</span>
+            <span class="types"><span class="type">integer</span></span>
+         the offset from the frame pointer
+        </li>
+        <li><span class="parameter">size</span>
+            <span class="types"><span class="type">integer</span></span>
+         the bytes
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:tested"><a name="luaebpf.emit.frame.stackframe:tested"></a><strong>luaebpf.emit.frame.stackframe:tested (pc[, value])</strong></dt>
+    <dd>
+    Refuses a value the program must test before the kernel reads it: the verifier lets a lookup&rsquo;s
+ pointer be used only where the program has tested it.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">value</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the value in the abstract state
+         (<em>optional</em>)
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: &apos;&lt;name&gt;&apos; may be nil here; test it first</code>, <code>a value</code> for one with no name
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:truth"><a name="luaebpf.emit.frame.stackframe:truth"></a><strong>luaebpf.emit.frame.stackframe:truth (pc, state, i)</strong></dt>
+    <dd>
+    The truth of a register as Lua reads it: 0 is true, and only false and nil are not.  <code>nil</code> where the
+ types leave it to a test at run time.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">state</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the abstract state, a value per Lua register
+        </li>
+        <li><span class="parameter">i</span>
+            <span class="types"><span class="type">integer</span></span>
+         the Lua register
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span> or <span class="type">nil</span></span>
+
+    </ol>
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: a &lt;type&gt; has no truth value in a compiled function</code>
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:zeroed"><a name="luaebpf.emit.frame.stackframe:zeroed"></a><strong>luaebpf.emit.frame.stackframe:zeroed (pc, size)</strong></dt>
+    <dd>
+    Takes <code>size</code> bytes below the frame, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:below">below</a> does, each word zeroed, as <code>codec:pack</code> writes padding.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">size</span>
+            <span class="types"><span class="type">integer</span></span>
+         the bytes
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        the offset of the lowest of them from the frame pointer
+    </ol>
+
+    <h3>Raises</h3>
+    what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:below">below</a> raises
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.typeof"><a name="luaebpf.emit.frame.typeof"></a><strong>luaebpf.emit.frame.typeof (value)</strong></dt>
+    <dd>
+    The type a register takes of a value the body computed or a constant of the function: a number,
+ a boolean and nil their own, a table, a function and a string a compile-time value.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">value</span>
+         the value
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span> or <span class="type">nil</span></span>
+        the type&rsquo;s bit, nil for a value no register holds
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.word"><a name="luaebpf.emit.frame.word"></a><strong>luaebpf.emit.frame.word (value)</strong></dt>
+    <dd>
+    The word the kernel holds of a number, a boolean or nil: the number, 1 for true, 0 for false and nil.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">value</span>
+         the value
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+
+    </ol>
+
+
+
+
+</dd>
+</dl>
+    <h2 class="section-header" id="Loops-details"><a name="Loops"></a>Loops  in detail</h2>
+
+    <dl class="function">
+    <dt id="luaebpf.emit.frame.stackframe:enter"><a name="luaebpf.emit.frame.stackframe:enter"></a><strong>luaebpf.emit.frame.stackframe:enter (pc, last)</strong></dt>
+    <dd>
+    Enters the loop of the FORPREP at <code>pc</code> and the FORLOOP at <code>last</code>, whose iterator takes the word below
+ every other the frame holds while the code between them is emitted.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">last</span>
+            <span class="types"><span class="type">integer</span></span>
+         the FORLOOP
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+        the loop
+    </ol>
+
+    <h3>Raises</h3>
+    what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:stack">stack</a> raises, where the iterator&rsquo;s word takes the frame past what eBPF allows
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:exits"><a name="luaebpf.emit.frame.stackframe:exits"></a><strong>luaebpf.emit.frame.stackframe:exits ()</strong></dt>
+    <dd>
+    Emits the destroys a jump out of a loop goes through, each on to the next loop out or to its target.
+
+
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:iterate"><a name="luaebpf.emit.frame.stackframe:iterate"></a><strong>luaebpf.emit.frame.stackframe:iterate (kfunc, loop)</strong></dt>
+    <dd>
+    Calls a kfunc of a loop&rsquo;s iterator, R1 the address of the iterator, which every one of them takes
+ first.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">kfunc</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         the kfunc, of <code>luaebpf.emit.frame.iterator</code>
+        </li>
+        <li><span class="parameter">loop</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the loop, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:enter">enter</a> gives it
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:leave"><a name="luaebpf.emit.frame.stackframe:leave"></a><strong>luaebpf.emit.frame.stackframe:leave ()</strong></dt>
+    <dd>
+    Leaves every loop, as a return does: the destroy of each iterator, innermost first, and what is
+ emitted after them is in none.
+
+
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:within"><a name="luaebpf.emit.frame.stackframe:within"></a><strong>luaebpf.emit.frame.stackframe:within (pc)</strong></dt>
+    <dd>
+    Takes as its <code>loops</code> the loops the code at <code>pc</code> is in, outermost first.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+</dl>
+    <h2 class="section-header" id="Control_flow-details"><a name="Control_flow"></a>Control flow  in detail</h2>
+
+    <dl class="function">
+    <dt id="luaebpf.emit.frame.counts"><a name="luaebpf.emit.frame.counts"></a><strong>luaebpf.emit.frame.counts (places)</strong></dt>
+    <dd>
+    The map the object&rsquo;s stops count in: a u64 per place and CPU, each CPU adding to its own, so two
+ that stop at one place at once lose neither (Documentation/bpf/map_array.rst).
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">places</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the line of each place, in the order of its entry
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+        the map, <code>{name, type, entries, key, value}</code>, as <code>luaebpf.maps</code> holds one
+    </ol>
+
+    <h3>Raises</h3>
+    what <code>luaebpf.proto.script</code> raises, where <code>linux.bpf</code> is not a kernel script the compiler
+   reads
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.isoptional"><a name="luaebpf.emit.frame.isoptional"></a><strong>luaebpf.emit.frame.isoptional ([value])</strong></dt>
+    <dd>
+    Whether a register holds an optional number the program has not tested, alone or joined with another
+ type.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">value</span>
+            <span class="types"><a class="type" href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.abstract">luaebpf.emit.frame.abstract</a></span>
+         what the register holds
+         (<em>optional</em>)
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:abort"><a name="luaebpf.emit.frame.stackframe:abort"></a><strong>luaebpf.emit.frame.stackframe:abort ()</strong></dt>
+    <dd>
+    The tail taken where the interpreter would raise, through the destroys of the loops the code is in:
+ the error verdict of the program&rsquo;s type in its own frame, and the flag that carries the stop one
+ frame up everywhere else.
+
+
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        the label
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:fits"><a name="luaebpf.emit.frame.stackframe:fits"></a><strong>luaebpf.emit.frame.stackframe:fits (pc, src, spec)</strong></dt>
+    <dd>
+    Stops the program where a value it computes passes what a spec narrower than a word holds, its
+ <code>size</code> bytes of its sign, as <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> raises there.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">src</span>
+            <span class="types"><span class="type">integer</span></span>
+         the eBPF register holding the value
+        </li>
+        <li><span class="parameter">spec</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         <code>{size, signed}</code>
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:fitsunsigned"><a name="luaebpf.emit.frame.stackframe:fitsunsigned"></a><strong>luaebpf.emit.frame.stackframe:fitsunsigned (pc, src, size, reason)</strong></dt>
+    <dd>
+    Stops the program where a value it computes passes <code>size</code> unsigned bytes, fewer than a register
+ holds, as Lua raises <code>reason</code> there.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">src</span>
+            <span class="types"><span class="type">integer</span></span>
+         the eBPF register holding the value
+        </li>
+        <li><span class="parameter">size</span>
+            <span class="types"><span class="type">integer</span></span>
+         the bytes
+        </li>
+        <li><span class="parameter">reason</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what the stop logs
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:jumptarget"><a name="luaebpf.emit.frame.stackframe:jumptarget"></a><strong>luaebpf.emit.frame.stackframe:jumptarget (pc)</strong></dt>
+    <dd>
+    The target of the JMP at <code>pc</code>, which a test&rsquo;s instruction is followed by.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the JMP
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        the target
+    </ol>
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: a test is not followed by a jump</code>, at the test&rsquo;s line, and
+   <code>&lt;chunk&gt;:&lt;line&gt;: &apos;while&apos;, &apos;repeat&apos; and a &apos;goto&apos; backwards are not compiled yet</code>
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:jumpto"><a name="luaebpf.emit.frame.stackframe:jumpto"></a><strong>luaebpf.emit.frame.stackframe:jumpto (pc, state)</strong></dt>
+    <dd>
+    Jumps from the code being emitted to the instruction at <code>pc</code>, and carries the state there.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the target
+        </li>
+        <li><span class="parameter">state</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the abstract state the jump carries
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:labelof">labelof</a> raises
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:labelof"><a name="luaebpf.emit.frame.stackframe:labelof"></a><strong>luaebpf.emit.frame.stackframe:labelof (pc)</strong></dt>
+    <dd>
+    The label a jump to an instruction takes from the code being emitted: the instruction&rsquo;s own, or the
+ destroy of the iterator of each loop the jump leaves.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the target
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        the label
+    </ol>
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: a jump leaves the function</code>
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:narrow"><a name="luaebpf.emit.frame.stackframe:narrow"></a><strong>luaebpf.emit.frame.stackframe:narrow (pc, ins, state, word, taken, found)</strong></dt>
+    <dd>
+    The test of a word the kernel answered against <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.word">word</a>, its nil: <code>found</code> narrows the register on the
+ arm that found another, the other arm holds nil&rsquo;s zero word, and <code>taken</code> is whether the opcode&rsquo;s
+ jump is the former.  Each arm carries its state to its target.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">ins</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the instruction, as <code>luaebpf.proto</code> decodes it
+        </li>
+        <li><span class="parameter">state</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the abstract state, a value per Lua register
+        </li>
+        <li><span class="parameter">word</span>
+            <span class="types"><span class="type">integer</span></span>
+         what the kernel answers where Lua has nil
+        </li>
+        <li><span class="parameter">taken</span>
+            <span class="types"><span class="type">boolean</span></span>
+         whether the opcode&rsquo;s jump is the arm that found a value
+        </li>
+        <li><span class="parameter">found</span>
+            <span class="types"><span class="type">function</span></span>
+         <code>found(frame, pc, state, i, value)</code>, the narrowing of register <code>i</code> on that arm
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+        <code>false</code>, the state carried
+    </ol>
+
+    <h3>Raises</h3>
+    what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:jumptarget">jumptarget</a> and <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:labelof">labelof</a> raise
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:packable"><a name="luaebpf.emit.frame.stackframe:packable"></a><strong>luaebpf.emit.frame.stackframe:packable (pc, format, value, what)</strong></dt>
+    <dd>
+    Refuses a value the compiler holds that <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> raises on with <code>format</code>, as it raises where the
+ kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a> packs a key or a value.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">format</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         the <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format
+        </li>
+        <li><span class="parameter">value</span>
+            <span class="types"><span class="type">integer</span></span>
+         the value
+        </li>
+        <li><span class="parameter">what</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what the value is, <code>map key</code>
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: the &lt;what&gt; &lt;value&gt; does not fit &apos;&lt;format&gt;&apos;</code>
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:packfield"><a name="luaebpf.emit.frame.stackframe:packfield"></a><strong>luaebpf.emit.frame.stackframe:packfield (pc, at, field, held, what)</strong></dt>
+    <dd>
+    Stores the number in R1 as <code>codec:pack</code> packs a field of the struct at <code>at</code>: held to the field&rsquo;s width
+ and sign, and most significant byte first where the layout marks it <code>bigendian</code>.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">at</span>
+            <span class="types"><span class="type">integer</span></span>
+         the offset of the struct from the frame pointer
+        </li>
+        <li><span class="parameter">field</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the field, <code>{offset, size, signed, bigendian}</code>
+        </li>
+        <li><span class="parameter">held</span>
+            <span class="types"><span class="type">integer</span> or <span class="type">boolean</span></span>
+         the number the compiler holds for it, else <code>true</code>
+        </li>
+        <li><span class="parameter">what</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         what a refusal calls the number, <code>map key field &apos;proto&apos;</code>
+        </li>
+    </ul>
+
+
+    <h3>Raises</h3>
+    what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:packable">packable</a> raises
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:stop"><a name="luaebpf.emit.frame.stackframe:stop"></a><strong>luaebpf.emit.frame.stackframe:stop (pc, reason, ...)</strong></dt>
+    <dd>
+    The way out of a check where Lua would raise: a block of its own, which counts the stop and logs the
+ error Lua raises there, <code>&lt;chunk&gt;:&lt;line&gt;: &lt;reason&gt;</code>, and then takes the tail <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:abort">abort</a> gives the loops the
+ check is in.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">reason</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
+         a format of <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.format">string.format</a>
+        </li>
+        <li><span class="parameter">...</span>
+         its arguments
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">integer</span></span>
+        the label of the block
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:stops"><a name="luaebpf.emit.frame.stackframe:stops"></a><strong>luaebpf.emit.frame.stackframe:stops ()</strong></dt>
+    <dd>
+    Emits each stop&rsquo;s block, after the function&rsquo;s tail: the stop counted at its place, and then its line
+ to the trace ring under the kernel&rsquo;s default rate limit, as luakfunc_err logs a callback&rsquo;s error,
+ since bpf_trace_printk limits nothing; the count comes first, so the limit drops no stop from it.
+
+
+
+
+    <h3>Raises</h3>
+    what <code>luaebpf.proto.script</code> raises, where <code>linux.bpf</code> or <code>linux.ratelimit</code> is not a kernel
+   script the compiler reads
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:testoptional"><a name="luaebpf.emit.frame.stackframe:testoptional"></a><strong>luaebpf.emit.frame.stackframe:testoptional (pc, ins, state, taken)</strong></dt>
+    <dd>
+    Narrows an optional number where the program tests it: <code>if v then</code> and <code>v == nil</code> compare it with
+ <code>ABSENT</code>, its nil.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">pc</span>
+            <span class="types"><span class="type">integer</span></span>
+         the instruction, whose line a refusal names
+        </li>
+        <li><span class="parameter">ins</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the instruction, as <code>luaebpf.proto</code> decodes it
+        </li>
+        <li><span class="parameter">state</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the abstract state, a value per Lua register
+        </li>
+        <li><span class="parameter">taken</span>
+            <span class="types"><span class="type">boolean</span></span>
+         whether the opcode&rsquo;s jump is the arm that found a number
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+        <code>false</code>, the state carried
+    </ol>
+
+    <h3>Raises</h3>
+    <code>&lt;chunk&gt;:&lt;line&gt;: &apos;&lt;name&gt;&apos; joined another value here, whose nil is 0 and not -1; test it before
+   the paths join</code>, <code>a &lt;type&gt;</code> for one with no name, and what <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:narrow">narrow</a> raises
+
+
+
+</dd>
+</dl>
+
+
+</main>
+
+<aside class="toc" aria-label="On this page">
+<nav id="toc"><h2>On this page</h2></nav>
+</aside>
+
+</div>
+
+<footer class="site-footer">
+<div>
+<span>luaebpf 0.2 ·
+<a href="../master/modules/luaebpf.emit.frame.html">master docs</a> ·
+MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:22:17</span>
+</div>
+</footer>
+</body>
+</html>
+

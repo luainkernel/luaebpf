@@ -22,7 +22,7 @@
         <span>luaebpf</span>
     </a>
     <nav class="versions" aria-label="Documentation version">
-        <span aria-current="page">0.1</span>
+        <span aria-current="page">0.2</span>
         <a href="../master/modules/bpf.xdp.html" title="This page in master, the development tree">master</a>
     </nav>
     <div class="search" role="search">
@@ -57,9 +57,26 @@
 <ul class="mono">
   <li><a href="../modules/luaebpf.html">luaebpf</a></li>
 </ul>
+<h3>Compiler internals</h3>
+<ul class="mono">
+  <li><a href="../modules/luaebpf.emit.html">luaebpf.emit</a></li>
+  <li><a href="../modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
+  <li><a href="../modules/luaebpf.emit.branch.html">luaebpf.emit.branch</a></li>
+  <li><a href="../modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
+  <li><a href="../modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
+  <li><a href="../modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
+  <li><a href="../modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
+  <li><a href="../modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
+  <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
+  <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
+  <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
+  <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
+  <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
+</ul>
 <h3>Program file</h3>
 <ul class="mono">
   <li><a href="../modules/bpf.map.html">bpf.map</a></li>
+  <li><a href="../modules/bpf.scx.html">bpf.scx</a></li>
   <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html" aria-current="page">bpf.xdp</a></li>
@@ -72,15 +89,16 @@
 <div class="crumbs"><a href="../index.html#api-reference">Lua API</a> · <a href="../index.html#api-declarations">Program file</a></div>
 <h1>bpf.xdp<span class="kind">Module</span></h1>
 <p class="lead">Declares an XDP program in a program file.</p>
- The body of a program file runs on the host under <code>lunatik bpf</code>; the function it hands to
+ The body of a program file runs on the host under <a href="../modules/luaebpf.html#">luaebpf</a>; the function it hands to
  <a href="../modules/bpf.xdp.html#bpf.xdp.program">program</a> is compiled to eBPF and runs in the kernel on each packet the device receives. It takes
  one argument, the context, and returns a verdict, a value of <code>linux.xdp.action</code>, as a kernel
  script&rsquo;s xdp callback does. Where it computes a verdict that is no action, and where Lua would
- raise, at a read past the packet or a division by 0, the program stops and returns <code>XDP_ABORTED</code>,
+ raise, at a read past the packet or a division by 0, the program stops and returns the error
+ verdict its constructor names, where it names none <code>XDP_ABORTED</code>,
  the kernel&rsquo;s verdict for a program error, which drops the packet, and logs the error Lua raises
  there, <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, to the kernel&rsquo;s trace ring through <code>bpf_trace_printk</code>, ten
  lines every five seconds at most, and counts every stop at that line, which
- <code>lunatik bpf --errors</code> reports; where it returns no value, it returns the default verdict its
+ <code>luaebpf --errors</code> reports; where it returns no value, it returns the default verdict its
  constructor names. A verdict the compiler holds that is no action, and a boolean, are refused,
  &ldquo;the verdict 11 is not an XDP action&rdquo; and &ldquo;the verdict may be a boolean here; return an action&rdquo;.</p>
 
@@ -139,7 +157,8 @@ end, {default = action.PASS})
         <li><span class="parameter">opts</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
          <code>default</code>, required, the verdict the program returns where its function
-   returns no value, an action, <code>name</code>, what the program is called in the object, cut to the
+   returns no value, an action, <a href="https://www.lua.org/manual/5.5/manual.html#pdf-error">error</a>, the verdict it returns where it stops, an action,
+   <code>XDP_ABORTED</code> where it names none, <code>name</code>, what the program is called in the object, cut to the
    fifteen characters <code>BPF_OBJ_NAME_LEN</code> leaves and made unique against the names already taken,
    and <code>license</code>, a string, the license the object declares for every program of the file,
    <code>Dual MIT/GPL</code> where it names none.
@@ -155,7 +174,7 @@ end, {default = action.PASS})
 
     <h3>Raises</h3>
      <code>xdp.program takes a Lua function</code>, or <code>&lt;file&gt;:&lt;line&gt;: xdp.program&apos;s default verdict is not
-   an integer</code>, which a missing <code>default</code> raises too, or <code>is not an XDP action</code>, or
+   an XDP action</code>, which a missing <code>default</code> raises too, and its error verdict alike, or
    <code>&lt;file&gt;:&lt;line&gt;: xdp.program&apos;s license is not a string</code> or <code>&apos;&lt;license&gt;&apos; is not &apos;&lt;before&gt;&apos;, the
    license of the programs before it</code>, the line where <code>fn</code> is defined
 
@@ -175,10 +194,10 @@ end, {default = action.PASS})
 
 <footer class="site-footer">
 <div>
-<span>luaebpf 0.1 ·
+<span>luaebpf 0.2 ·
 <a href="../master/modules/bpf.xdp.html">master docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-11-22 21:19:23</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:22:17</span>
 </div>
 </footer>
 </body>

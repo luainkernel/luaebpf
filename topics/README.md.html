@@ -22,7 +22,7 @@
         <span>luaebpf</span>
     </a>
     <nav class="versions" aria-label="Documentation version">
-        <span aria-current="page">0.1</span>
+        <span aria-current="page">0.2</span>
         <a href="../master/topics/README.md.html" title="This page in master, the development tree">master</a>
     </nav>
     <div class="search" role="search">
@@ -57,9 +57,26 @@
 <ul class="mono">
   <li><a href="../modules/luaebpf.html">luaebpf</a></li>
 </ul>
+<h3>Compiler internals</h3>
+<ul class="mono">
+  <li><a href="../modules/luaebpf.emit.html">luaebpf.emit</a></li>
+  <li><a href="../modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
+  <li><a href="../modules/luaebpf.emit.branch.html">luaebpf.emit.branch</a></li>
+  <li><a href="../modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
+  <li><a href="../modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
+  <li><a href="../modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
+  <li><a href="../modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
+  <li><a href="../modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
+  <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
+  <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
+  <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
+  <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
+  <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
+</ul>
 <h3>Program file</h3>
 <ul class="mono">
   <li><a href="../modules/bpf.map.html">bpf.map</a></li>
+  <li><a href="../modules/bpf.scx.html">bpf.scx</a></li>
   <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
@@ -93,16 +110,34 @@ hand a packet to a kernel script when Lua is what it needs.</p>
 
 
 <pre>
-sudo lunatik bpf -o /usr/<span class="keyword">local</span>/lib/bpf/luaebpf/runt.bpf.o runt.bpf.lua
-sudo lunatik run <span class="comment">--dev=eth0 runt</span>
+luaebpf -o runt.bpf.o runt.bpf.lua
+sudo luaebpf run <span class="comment">--dev=eth0 runt.bpf.o /sys/fs/bpf/runt
+</span>sudo luaebpf stop /sys/fs/bpf/runt
 </pre>
 
 
 <p><strong>Experimental.</strong> The compiler, the modules a program file&rsquo;s body requires and the part of Lua it
 compiles may change in a minor release.</p>
 
-<p>luaebpf builds and runs inside Lunatik, which mounts it at <code>luaebpf/</code>; <code>lunatik bpf</code> compiles a
-program file and <code>lunatik run --dev</code> attaches it. <a href="../topics/08-luaebpf.md.html">Compiling Lua to eBPF</a> is
+<p><a href="../modules/luaebpf.html#">luaebpf</a>, which compiles a program file, runs and stops the program and reports its errors, needs no
+Lunatik on the host; a program that hands packets to a kernel script is attached by <code>lunatik run --dev</code>,
+a command of an installed Lunatik. <code>make</code> builds
+luaebpf against libbpf, a Lunatik checkout with its <code>lua</code> and <code>luac</code> submodules, the one <code>LUNATIK</code>
+names, <code>..</code> by default, where Lunatik mounts luaebpf at <code>luaebpf/</code>, and the build tree of the kernel it
+compiles for, the running one&rsquo;s unless <code>MODULES_BUILD_PATH</code> names another. <code>sudo make install</code> puts the
+compiler where the host&rsquo;s Lua finds it, and the command at <code>/usr/local/bin/luaebpf</code>:</p>
+
+<pre>
+make LUNATIK=../lunatik
+sudo make install
+</pre>
+
+
+<p><code>make</code> runs the checkout&rsquo;s own <code>autogen</code>, which rewrites its list of the modules <a href="../modules/lunatik.html#">lunatik</a> loads. A
+checkout built with <code>CONFIG_LUNATIK_&lt;NAME&gt;=n</code> takes the same here, or that list names a module it did
+not build.</p>
+
+<p><a href="../topics/08-luaebpf.md.html">Compiling Lua to eBPF</a> is
 the guide for the author of a program file, <a href="../topics/09-luaebpf-by-example.md.html">Lua to eBPF by example</a>
 lists what each construct compiles to, and the <a href="https://github.com/luainkernel/luaebpf/blob/master/doc/design/luaebpf/README.md">design notes</a> say how
 the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/master/AGENTS.md">AGENTS.md</a> holds the conventions for contributors.</p>
@@ -120,10 +155,10 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 
 <footer class="site-footer">
 <div>
-<span>luaebpf 0.1 ·
+<span>luaebpf 0.2 ·
 <a href="../master/topics/README.md.html">master docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-11-22 21:19:23</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:22:17</span>
 </div>
 </footer>
 </body>

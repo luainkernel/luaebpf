@@ -22,7 +22,7 @@
         <span>luaebpf</span>
     </a>
     <nav class="versions" aria-label="Documentation version">
-        <span aria-current="page">0.1</span>
+        <span aria-current="page">0.2</span>
         <a href="../master/topics/08-luaebpf.md.html" title="This page in master, the development tree">master</a>
     </nav>
     <div class="search" role="search">
@@ -57,9 +57,26 @@
 <ul class="mono">
   <li><a href="../modules/luaebpf.html">luaebpf</a></li>
 </ul>
+<h3>Compiler internals</h3>
+<ul class="mono">
+  <li><a href="../modules/luaebpf.emit.html">luaebpf.emit</a></li>
+  <li><a href="../modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
+  <li><a href="../modules/luaebpf.emit.branch.html">luaebpf.emit.branch</a></li>
+  <li><a href="../modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
+  <li><a href="../modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
+  <li><a href="../modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
+  <li><a href="../modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
+  <li><a href="../modules/luaebpf.emit.loads.html">luaebpf.emit.loads</a></li>
+  <li><a href="../modules/luaebpf.emit.map.html">luaebpf.emit.map</a></li>
+  <li><a href="../modules/luaebpf.emit.method.html">luaebpf.emit.method</a></li>
+  <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
+  <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
+  <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
+</ul>
 <h3>Program file</h3>
 <ul class="mono">
   <li><a href="../modules/bpf.map.html">bpf.map</a></li>
+  <li><a href="../modules/bpf.scx.html">bpf.scx</a></li>
   <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
@@ -71,16 +88,17 @@
 
     <h1 id="compiling-lua-to-ebpf">Compiling Lua to eBPF</h1>
 
-<p><strong>Experimental.</strong> The compiler and what a program file reaches through it, <code>lunatik bpf</code>,
+<p><strong>Experimental.</strong> The compiler and what a program file reaches through it, <a href="../modules/luaebpf.html#">luaebpf</a>,
 <code>lunatik run --dev</code>, the modules a program file&rsquo;s body requires and the part of Lua it compiles,
 may change in a minor release.</p>
 
 <p>A program file is a Lua file whose functions become eBPF programs, which the kernel runs natively
-on each packet a device receives or sends. <code>lunatik bpf</code> compiles it on the host,
-<code>lunatik run --dev</code> attaches it, and a map it declares is shared with the kernel scripts. This page
-is for the author of a program file, who knows Lua: what a program computes, when it stops and when
-it is refused. <a href="../topics/09-luaebpf-by-example.md.html">Lua to eBPF by example</a> lists what each construct
-compiles to, and how the compiler is built is in its <a href="https://github.com/luainkernel/luaebpf/blob/master/doc/design/luaebpf/compiler.md">design notes</a>.</p>
+on each packet a device receives or sends. <a href="../modules/luaebpf.html#">luaebpf</a> compiles it on the host, <code>luaebpf run</code>
+attaches it, or <code>lunatik run --dev</code> where Lunatik&rsquo;s kernel scripts take part, and a map it declares
+is shared with them. This page is for the author of a program file, who knows Lua: what a program
+computes, when it stops and when it is refused. <a href="../topics/09-luaebpf-by-example.md.html">Lua to eBPF by example</a>
+lists what each construct compiles to, and how the compiler is built is in its <a href="https://github.com/luainkernel/luaebpf/blob/master/doc/design/luaebpf/compiler.md">design
+notes</a>.</p>
 
 <p><a name="A_first_program"></a></p>
 
@@ -130,7 +148,7 @@ so every packet it can read goes on to the network stack.</p>
 <p>Compile it into place and attach it to a device:</p>
 
 <pre>
-sudo lunatik bpf -o /usr/<span class="keyword">local</span>/lib/bpf/luaebpf/protocols.bpf.o protocols.bpf.lua
+sudo luaebpf -o /usr/<span class="keyword">local</span>/lib/bpf/luaebpf/protocols.bpf.o protocols.bpf.lua
 sudo lunatik run <span class="comment">--dev=eth0 protocols</span>
 </pre>
 
@@ -151,15 +169,18 @@ return counts[ipproto.TCP], counts[ipproto.UDP]'</span>
 read of <code>ip.protocol</code>, which returns <code>XDP_ABORTED</code>, so the frame is dropped and nothing is counted,
 logs <code>protocols.bpf.lua:18: out of bounds</code> to the kernel&rsquo;s trace ring, which
 <code>sudo bpftool prog tracelog</code> prints, and counts the stop at that line, which
-<code>sudo lunatik bpf --errors protocols</code> reports
+<code>sudo luaebpf --errors /sys/fs/bpf/lunatik/protocols</code> reports
 (<a href="#when-a-program-cannot-be-compiled-or-computed">When a program cannot be compiled or computed</a>).
 The lookup and the update are two steps, so two CPUs that count the same protocol at once can lose
-one of the increments.</p>
+one of the increments; a <code>percpu_array</code> or a <code>percpu_hash</code> counts with none lost (<a href="#maps">Maps</a>).</p>
 
 <pre>
 sudo lunatik stop protocols
 </pre>
 
+
+<p>On a host with no Lunatik, <code>luaebpf run</code> attaches the same object and <code>luaebpf stop</code> takes it down
+(<a href="#running-a-program-without-lunatik">Running a program without Lunatik</a>).</p>
 
 <p><a name="What_a_program_returns"></a></p>
 
@@ -184,8 +205,9 @@ sudo lunatik stop protocols
 
    where the program computes a value that is no action, and where
    Lua would raise, at a read past the packet or x // 0, the
-   program stops: XDP_ABORTED in XDP, TC_ACT_SHOT in TC, either one
-   dropping the packet; where it returns no value, its default verdict
+   program stops: its error verdict, where it names none XDP_ABORTED
+   in XDP and TC_ACT_SHOT in TC, either one dropping the packet;
+   where it returns no value, its default verdict
 </code></pre>
 
 <p>A program returns its verdict, which tells the kernel what to do with the packet: a value of
@@ -217,15 +239,29 @@ an action, and a constructor that names none is refused at the line of the progr
 
 
 <p>A program that stops, where Lua would raise, where the verdict it computed is no action or where a
-<code>for</code> outruns the budget the kernel gives it, does not return its default. An XDP program returns
-<code>XDP_ABORTED</code>, the kernel&rsquo;s verdict for a program error, which drops the packet and, in the generic
-path and in most drivers, fires the tracepoint <code>xdp:xdp_exception</code>; a TC program, whose type has no
-such verdict, returns <code>TC_ACT_SHOT</code>, which
-drops the packet. A packet the program cannot read is dropped, whatever its default: a program that
-must let it through tests <code>#p</code> before it reads. A default that is not an action is refused:
-&ldquo;xdp.program&rsquo;s default verdict is not an XDP action&rdquo;. A value the program computes reaches a kernel
-script through a map, or as the argument of a <a href="#calls-into-a-kernel-lua-runtime">call into a runtime</a>,
-not through the verdict.</p>
+<code>for</code> outruns the budget the kernel gives it, returns its error verdict, which the constructor names
+as <a href="https://www.lua.org/manual/5.5/manual.html#pdf-error">error</a>, an action of the program&rsquo;s type. A program that names none returns <code>XDP_ABORTED</code> in
+XDP, the kernel&rsquo;s verdict for a program error, which drops the packet and, in the generic path and
+in most drivers, fires the tracepoint <code>xdp:xdp_exception</code>, and <code>TC_ACT_SHOT</code> in TC, whose type has
+no such verdict, which drops the packet. A program that must let a packet through where it stops,
+as a filter that is to fail open, names the action that does:</p>
+
+<pre>
+<span class="keyword">return</span> xdp.<span class="function-name">program</span>(filter, {default = action.DROP, <span class="global">error</span> = action.PASS})
+</pre>
+
+
+<p>A stop that is to return the default names the same action in both,
+<code>{default = action.PASS, error = action.PASS}</code>. The verdict is the program&rsquo;s, so two programs of one
+file may name two, and a function both call stops each with its own. A stop returns at once and
+undoes nothing: what the program wrote before it, a map entry or <code>skb:priority</code>, stays written, and
+the packet goes on with it under a verdict that lets it. The kernel fires the tracepoint for the
+verdict <code>XDP_ABORTED</code>, and for an <code>XDP_TX</code> or an <code>XDP_REDIRECT</code> it fails to carry out, so the stops
+of an XDP program whose error verdict is another action are not read there, but in the trace ring
+and with <code>luaebpf --errors</code>. A default or an error verdict that is not an action
+is refused: &ldquo;xdp.program&rsquo;s default verdict is not an XDP action&rdquo;, &ldquo;tc.program&rsquo;s error verdict is
+not a TC action&rdquo;. A value the program computes reaches a kernel script through a map, or as the
+argument of a <a href="#calls-into-a-kernel-lua-runtime">call into a runtime</a>, not through the verdict.</p>
 
 <p><a name="When_a_program_cannot_be_compiled_or_computed"></a></p>
 
@@ -233,13 +269,15 @@ not through the verdict.</p>
 
 <pre><code>   filter.bpf.lua           filter.bpf.o             a packet
          |                        |                        |
-         | lunatik bpf            | lunatik run --dev      | on the device
+         | luaebpf                | lunatik run --dev      | on the device
          v                        v                        v
    REFUSED                  REFUSED AT LOAD          STOPS
-   lunatik: file:line:      the verifier log,        XDP_ABORTED or
-   reason; exit 1, no       which quotes the Lua     TC_ACT_SHOT: the packet
-   object written           line; exit 1, nothing    is dropped,
-                            attached                 file:line: reason goes
+   luaebpf: file:line:      the verifier log,        its error verdict,
+   reason; exit 1, no       which quotes the Lua     XDP_ABORTED or
+   object written           line; exit 1, nothing    TC_ACT_SHOT where it
+                            attached                 names none, which drop
+                                                     the packet;
+                                                     file:line: reason goes
                                                      to the trace ring, and
                                                      the stop is counted at
                                                      that line
@@ -256,25 +294,29 @@ not through the verdict.</p>
 fails in one of three places.</p>
 
 <ul>
-<li><strong>Refused.</strong> <code>lunatik bpf</code> prints <code>lunatik: &lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, exits 1 and writes no
+<li><strong>Refused.</strong> <a href="../modules/luaebpf.html#">luaebpf</a> prints <code>luaebpf: &lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, exits 1 and writes no
 object. What the subset does not compile is refused, and so is an operation the compiler can see
 is wrong because it knows the value: a <code>for</code> step of 0, a map key or value its spec cannot pack,
-a <code>skb:priority</code> outside 0 to 4294967295, a verdict that is no action of its program type.</li>
-<li><strong>Refused at load.</strong> The kernel&rsquo;s verifier checks the object again when <code>lunatik run</code> loads it.
-A program past the verifier&rsquo;s limits, most often a loop of many passes, is refused there:
-<code>lunatik run</code> prints the verifier&rsquo;s log, which quotes the Lua lines, exits 1 and leaves nothing
-attached. A call into a runtime whose module carries no BTF is refused there too, by libbpf,
+a <code>skb:mark</code> or <code>skb:priority</code> outside 0 to <code>U32_MAX</code>, the largest value of the fields' <code>__u32</code>, a
+verdict that is no action of its program type, the default and the error verdict a constructor
+names among them.</li>
+<li><strong>Refused at load.</strong> The kernel&rsquo;s verifier checks the object again when <code>luaebpf run</code> or
+<code>lunatik run</code> loads it. A program past the verifier&rsquo;s limits, most often a loop of many passes,
+is refused there: the command prints the verifier&rsquo;s log, which quotes the Lua lines, exits 1 and
+leaves nothing attached. A call into a runtime whose module carries no BTF is refused there too, by libbpf,
 whose warning names the kfunc
 (<a href="#calls-into-a-kernel-lua-runtime">Calls into a kernel Lua runtime</a>), and so are a program that
 may stop and one that calls into a runtime under a license the kernel does not count as
 GPL-compatible (<a href="#the-license">The license</a>).</li>
-<li><strong>Stops.</strong> In the kernel, on a packet, the program returns at once <code>XDP_ABORTED</code> in XDP or
-<code>TC_ACT_SHOT</code> in TC, which drop the packet, logs the error the kernel&rsquo;s Lua raises there and
-counts the stop at its line; a tracer reads an XDP program&rsquo;s stops at the tracepoint
-<code>xdp:xdp_exception</code> too. A program stops
+<li><strong>Stops.</strong> In the kernel, on a packet, the program returns at once its error verdict,
+<code>XDP_ABORTED</code> in XDP or <code>TC_ACT_SHOT</code> in TC where it names none, which drop the packet, logs the
+error the kernel&rsquo;s Lua raises there and counts the stop at its line; a tracer reads the stops of
+an XDP program that returns <code>XDP_ABORTED</code> at the tracepoint <code>xdp:xdp_exception</code> too. A program
+stops
 at a read past the packet, a division or a modulo by 0, a <code>for</code> step of 0 it computed, a <code>for</code>
 whose passes outrun the budget the kernel gives it, a map key or value its spec cannot pack, a
-map update or delete the map refuses, a <code>skb:priority</code> it computed outside 0 to 4294967295, a
+map update or delete the map refuses, a <code>skb:mark</code> or <code>skb:priority</code> it computed outside 0 to
+<code>U32_MAX</code>, a
 verdict it computed that is no action of its program type, and in a function it called that
 stops. A division by a 0 the
 compiler knows is not refused: the program stops on every packet that reaches it.</li>
@@ -284,7 +326,8 @@ compiler knows is not refused: the program stops on every packet that reaches it
 <p>A stop logs <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, the file and the line of the check that stopped it, as a
 refusal names them, and the reason the kernel&rsquo;s Lua raises there: &ldquo;attempt to divide by zero&rdquo;,
 &ldquo;attempt to perform &lsquo;n%0&rsquo;&rdquo;, &ldquo;&lsquo;for&rsquo; step is zero&rdquo;, &ldquo;out of bounds&rdquo; for a read past the packet and
-for a <code>skb:priority</code> outside 0 to 4294967295, as the kernel&rsquo;s <code>data</code> and <code>skb</code> objects raise it,
+for a <code>skb:mark</code> or <code>skb:priority</code> outside 0 to <code>U32_MAX</code>, as the kernel&rsquo;s <code>data</code> and <code>skb</code>
+objects raise it,
 <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a>&rsquo;s &ldquo;unsigned overflow&rdquo; or &ldquo;integer overflow&rdquo; for a map key or value its spec cannot
 pack, and &ldquo;invalid action&rdquo; for a verdict that is no action, as the kernel logs a callback&rsquo;s. A map
 update or delete the map refuses names the map and the write, &ldquo;the map &lsquo;flows&rsquo; refused the
@@ -298,42 +341,44 @@ program calls is logged at the callee&rsquo;s line, and its callers log nothing.
 
 <p>The line goes to the kernel&rsquo;s trace ring through <code>bpf_trace_printk</code>, not to the kernel log a kernel
 script&rsquo;s callback writes its error to: <code>bpftool prog tracelog</code> prints the ring as it fills, as
-<code>/sys/kernel/tracing/trace_pipe</code> does, and the file is named as <code>lunatik bpf</code> was given it. The
+<code>/sys/kernel/tracing/trace_pipe</code> does, and the file is named as <a href="../modules/luaebpf.html#">luaebpf</a> was given it. The
 helper limits nothing, so the program does, as the kernel&rsquo;s own log does: ten lines every five
 seconds at most, <code>DEFAULT_RATELIMIT_BURST</code> lines every <code>DEFAULT_RATELIMIT_INTERVAL</code> jiffies, counted
 for all the programs of an object together, so a program that stops on every packet logs the first
 ten of each five seconds. The CPUs share the count without a lock, and stops that race on several
 of them may each pass it.</p>
 
-<p>A stop is also counted as an error of the program, at its place, the line it logs,
-<code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>: two checks of one line that stop for one reason are one place, and a
-function two programs of the file call is one place for both. <code>lunatik bpf --errors &lt;script&gt;</code>, the
-script as <code>lunatik run</code> takes it, prints a line for each place its program stopped at, the count, a
+<p>A stop is also counted as an error of the program, at its place, the line it logs, <code>&lt;file&gt;:&lt;line&gt;:
+&lt;reason&gt;</code>: two checks of one line that stop for one reason are one place, and a function two
+programs of the file call is one place for both. <code>luaebpf --errors &lt;root&gt;</code>, the directory the
+program&rsquo;s pins live in, the one <code>luaebpf run</code> was given or, for a program <code>lunatik run</code> attached,
+<code>/sys/fs/bpf/lunatik/&lt;script&gt;</code>, prints a line for each place the program stopped at, the count, a
 space and the line, as <code>uniq -c</code> counts the lines of the trace ring, in the order the compiler met
 the places, and nothing for a program that has not stopped:</p>
 
-<pre><code> $ sudo lunatik bpf --errors protocols
+<pre><code> $ sudo luaebpf --errors /sys/fs/bpf/lunatik/protocols
  3 protocols.bpf.lua:18: out of bounds
 </code></pre>
 
 <p>The count takes every stop, those the rate limit keeps out of the trace ring among them, on every
-CPU, and lasts while the script runs: each run starts it at zero, and <code>lunatik stop</code> takes it down
-with the program. The trace ring says when a stop happened and on which CPU, and laps; the count
-says how many there were. The object keeps the counts in a map of its own, <code>luaebpf_errors</code>, an
-entry per place and CPU, which <code>lunatik run</code> pins beside the maps the file declares, at
-<code>/sys/fs/bpf/lunatik/&lt;script&gt;/luaebpf_errors</code>, and the lines of the places beside it, at
-<code>luaebpf_errors-lines</code>, so a map of the file cannot take that name: &ldquo;&lsquo;luaebpf_errors&rsquo; is the map a
-program&rsquo;s errors are counted in&rdquo;. A
-program that may stop nowhere declares neither. A stop costs a lookup of its place&rsquo;s entry and an
-add before its line is logged; where the program does not stop, nothing changes.</p>
+CPU, and lasts while the program runs: each run starts it at zero, as a replacement of its object
+does, and <code>luaebpf stop</code> or <code>lunatik stop</code> takes it down with the program. The trace ring says when
+a stop happened and on which CPU, and laps; the count says how many there were. The object keeps
+the counts in a map of its own, <code>luaebpf_errors</code>, an entry per place and CPU, which the run pins
+beside the maps the file declares, at <code>&lt;root&gt;/luaebpf_errors</code>, and the lines of the places beside
+it, at <code>luaebpf_errors-lines</code>, so a map of the file cannot take that name: &ldquo;&lsquo;luaebpf_errors&rsquo; is the
+map a program&rsquo;s errors are counted in&rdquo;. A program that may stop nowhere declares neither. A stop
+costs a lookup of its place&rsquo;s entry and an add before its line is logged; where the program does
+not stop, nothing changes.</p>
 
 <p><a name="The_Lua_a_program_may_use"></a></p>
 
 <h2 id="the-lua-a-program-may-use">The Lua a program may use</h2>
 
 <p>A compiled function computes what the kernel&rsquo;s Lua computes, or stops, or is refused. &ldquo;Stops&rdquo;
-means the program returns <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code>, which drop the packet; &ldquo;refused&rdquo; means
-<code>lunatik bpf</code> refuses the file at that line. Each construct links to its listing.</p>
+means the program returns its error verdict, <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code>, which drop the packet,
+where it names none; &ldquo;refused&rdquo; means
+<a href="../modules/luaebpf.html#">luaebpf</a> refuses the file at that line. Each construct links to its listing.</p>
 
 <table>
 <thead>
@@ -466,10 +511,28 @@ means the program returns <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code>, 
 <td> a layer is given </td>
 </tr>
 <tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#the-context"><code>skb:mark(v)</code></a> </td>
+<td> <code>v</code>, stored as the packet&rsquo;s mark </td>
+<td> <code>v</code> is outside 0 to <code>U32_MAX</code> </td>
+<td> a known <code>v</code> is outside it </td>
+</tr>
+<tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#the-context"><code>skb:priority(v)</code></a> </td>
 <td> <code>v</code>, stored as the packet&rsquo;s priority </td>
-<td> <code>v</code> is outside 0 to 4294967295 </td>
+<td> <code>v</code> is outside 0 to <code>U32_MAX</code> </td>
 <td> a known <code>v</code> is outside it </td>
+</tr>
+<tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#the-context"><code>skb:vlan()</code></a> </td>
+<td> the ID of the VLAN tag the skb carries, 0 to 4095, or nil where it carries none </td>
+<td> never </td>
+<td> never </td>
+</tr>
+<tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#the-context"><code>if v then</code>, <code>v == nil</code>, <code>v</code> what <code>skb:vlan()</code> answered</a> </td>
+<td> the branch Lua takes: <code>v</code> is the ID on one, an ID of 0 among them, nil on the other </td>
+<td> never </td>
+<td> <code>v</code> is used before one of these tests reads it; <code>v</code> is the answer on one path and another value on another </td>
 </tr>
 <tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#maps"><code>m[k]</code></a> </td>
@@ -482,6 +545,30 @@ means the program returns <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code>, 
 <td> the entry inserted or replaced, or deleted </td>
 <td> the map refuses; <code>k</code> or <code>v</code> does not fit its spec </td>
 <td> a known <code>k</code> or <code>v</code> does not fit it </td>
+</tr>
+<tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#a-struct-key"><code>m[{len = 32, addr = addr}]</code>, <code>m</code> an <code>lpm_trie</code></a> </td>
+<td> the value of the longest prefix the map holds that contains the address, no longer than <code>len</code>, or nil </td>
+<td> a field does not fit its width and sign </td>
+<td> as <code>m[k]</code> keyed by a <code>struct</code> is </td>
+</tr>
+<tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#a-struct-key"><code>m[{saddr = saddr, dport = dport}]</code>, <code>m</code> keyed by a <code>struct</code></a> </td>
+<td> the key <code>codec:pack</code> writes for the same fields, as <code>m[k]</code> takes it </td>
+<td> a field does not fit its width and sign </td>
+<td> a field is missing or the codec lacks it; a known field does not fit; the key is an integer </td>
+</tr>
+<tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#a-struct-key"><code>local flow = {proto = proto}</code>, then <code>flow.dport = dport</code></a> </td>
+<td> a key of a map keyed by a <code>struct</code>, or a record of a queue of one, its fields given by name </td>
+<td> never </td>
+<td> a field is given by index or a computed name, or is not a number; <code>flow</code> is used other than as a map&rsquo;s key or a push&rsquo;s value, or copied into another local </td>
+</tr>
+<tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#queues"><code>q:push(n)</code>, <code>q:push({port = port, length = length})</code>, <code>q</code> a queue</a> </td>
+<td> <code>true</code> with the record queued, or <code>false</code> where it is not, as where the queue is full </td>
+<td> <code>n</code> does not fit its spec, or a field its width and sign </td>
+<td> the push takes no value or more than one; <code>n</code> is not a number, or the value of a <code>struct</code> spec not a table the function builds; a field is missing or the codec lacks it; a known value does not fit; a field&rsquo;s offset is not a multiple of its width; <code>q[k]</code>, <code>q[k] = v</code>, another method </td>
 </tr>
 <tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#maps"><code>v.field</code>, <code>v</code> a struct value</a> </td>
@@ -499,9 +586,17 @@ means the program returns <code>XDP_ABORTED</code> or <code>TC_ACT_SHOT</code>, 
 </table>
 
 
-<p>Besides what the table refuses, these are refused: a table constructor, <code>..</code>, a closure, an
-assignment to an upvalue or a global, a write to a table that is not a map, a generic <code>for</code>,
-<code>while</code>, <code>repeat</code>, a vararg function and a to-be-closed variable.
+<p>Besides what the table refuses, these are refused: a table constructor but as the key of a map
+keyed by a <code>struct</code> or the value of a push, <code>..</code>, a closure, an assignment to an upvalue or a global, a write to a table
+that is not a map, a generic <code>for</code>, <code>while</code>, <code>repeat</code>, a vararg function and a to-be-closed variable.
+So is a function with a jump that spans more instructions than a jump&rsquo;s offset holds, at the line the
+function is defined at.
+The offset is the <code>off</code> of <code>struct bpf_insn</code>, an <code>s16</code> on every architecture
+(<a href="https://www.kernel.org/doc/html/latest/bpf/standardization/instruction-set.html">the instruction set</a>),
+so a jump reaches <code>S16_MAX</code> instructions ahead, the bound the compiler reads from <code>linux.limits</code>. A
+read of the packet compiles to some fifty instructions, so one function of eleven hundred reads is
+refused. Moved in part to a function it calls, it compiles, since each function is compiled apart,
+with jumps of its own.
 <a href="#messages">Messages</a> lists what each refusal says.</p>
 
 <p><a name="The_packet"></a></p>
@@ -525,13 +620,13 @@ hook, and opens the packet:</p>
 </tr>
 <tr>
 <td> TC </td>
-<td> <code>skb:data()</code>, the packet; <code>#skb</code>, its length; <code>skb:ifindex()</code>, the index of its device; <code>skb:hash()</code>, its flow hash; <code>skb:priority()</code>, its priority, which <code>skb:priority(v)</code> sets and returns </td>
+<td> <code>skb:data()</code>, the packet; <code>#skb</code>, its length; <code>skb:ifindex()</code>, the index of its device; <code>skb:hash()</code>, its flow hash; <code>skb:mark()</code>, its mark, which <code>skb:mark(v)</code> sets and returns; <code>skb:priority()</code>, its priority, which <code>skb:priority(v)</code> sets and returns; <code>skb:vlan()</code>, the ID of the VLAN tag it carries, or nil </td>
 </tr>
 </tbody>
 </table>
 
 
-<p>Any other method is refused: <code>skb:mark()</code> gives &ldquo;the context has no method &lsquo;mark&rsquo;&rdquo;. The packet
+<p>Any other method is refused: <code>skb:connmark()</code> gives &ldquo;the context has no method &lsquo;connmark&rsquo;&rdquo;. The packet
 is a read-only view of its bytes, with the reads of the kernel&rsquo;s <code>data</code> object. An offset counts
 from 0, the first byte of the Ethernet header. On TC the packet is the whole skb, the bytes past
 its linear head included, as the kernel&rsquo;s <code>skb:data()</code> reads it in a tc callback: a segment the
@@ -611,19 +706,41 @@ byte is refused (#2047): &ldquo;&lsquo;getuint16&rsquo; reads more than a byte, 
 unaligned access&rdquo;; a TC read is not, since it copies its bytes before it reads them.
 <code>skb:data(layer)</code> is refused: &ldquo;&lsquo;data&rsquo; with a layer is not compiled yet&rdquo;.</p>
 
+<p>The kernel keeps a frame&rsquo;s VLAN tag in the skb and not in the packet&rsquo;s bytes, so <code>skb:vlan()</code> is what
+tells a tagged frame from the same frame without its tag. The program tests what it answers before it
+uses it, with <code>if v then</code>, <code>if not v then</code>, <code>v == nil</code> or <code>v ~= nil</code>, and a tag of ID 0, which gives a
+frame a priority and no VLAN, is a tag:</p>
+
+<pre>
+<span class="keyword">local</span> id = skb:<span class="function-name">vlan</span>()
+<span class="keyword">if</span> id <span class="keyword">and</span> id == <span class="number">10</span> <span class="keyword">then</span> <span class="keyword">return</span> action.SHOT <span class="keyword">end</span>
+</pre>
+
+
+<ul>
+<li>At the ingress of a device, the tag is the frame&rsquo;s first, which the kernel or the device took out
+before the program runs. A second tag stays in the bytes, where <code>skb:data()</code> reads it.</li>
+<li>At the egress, with <code>{egress = true}</code>, it is the tag a VLAN device such as <code>eth0.10</code> left in the skb
+for the device under it, where the program runs, to insert.</li>
+</ul>
+
+
 <p><a name="Maps"></a></p>
 
 <h2 id="maps">Maps</h2>
 
-<p>The body declares a map with <a href="../modules/bpf.map.html#">bpf.map</a>: <code>map.hash(name, spec)</code>, <code>map.array(name, spec)</code> or
-<code>map.lru_hash(name, spec)</code>. The spec is <code>{key = ..., value = ..., entries = ...}</code>: the key is a
-<a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of one integer, four bytes wide in an array, the value one of those or a
-<code>struct</code> codec, both in the kernel&rsquo;s byte order but for a field the codec&rsquo;s layout marks
-<code>bigendian</code>, and <code>entries</code> the map&rsquo;s capacity. <code>lunatik run</code>
-creates the map and pins it at <code>/sys/fs/bpf/lunatik/&lt;script&gt;/&lt;name&gt;</code>, where a kernel script opens
-it with the constructor of the same name of the kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a>, which takes the path and the
-two specs: <code>map.hash(path, &quot;I4&quot;, &quot;I8&quot;)</code>. A map takes any name but <code>luaebpf_errors</code>, which the
-compiler gives the map it counts the errors in
+<p>The body declares a map with <a href="../modules/bpf.map.html#">bpf.map</a>: <code>map.hash(name, spec)</code>, <code>map.array(name, spec)</code>,
+<code>map.lru_hash(name, spec)</code>, <code>map.percpu_hash(name, spec)</code>, <code>map.percpu_array(name, spec)</code>,
+<code>map.lpm_trie(name, spec)</code> or <code>map.queue(name, spec)</code>, whose spec has no key (<a href="#queues">below</a>). The
+spec is <code>{key = ..., value = ..., entries = ...}</code>: the key is a <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format of one integer, four bytes wide in an array, or, in a hash, an LRU hash or a
+per-CPU hash, a <code>struct</code> codec, the only key an <code>lpm_trie</code> takes, the value one of those or a
+<code>struct</code> codec, each in the kernel&rsquo;s byte order but for a field the codec&rsquo;s layout marks
+<code>bigendian</code>, and <code>entries</code> the map&rsquo;s capacity. <code>lunatik run</code> creates the map and pins it at
+<code>/sys/fs/bpf/lunatik/&lt;script&gt;/&lt;name&gt;</code>, where a kernel script opens it with the constructor of the
+same name of the kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a>, which takes the path and the two specs:
+<code>map.hash(path, &quot;I4&quot;, &quot;I8&quot;)</code>, or <code>map.hash(path, tuple, &quot;I8&quot;)</code> for a map keyed by the codec <code>tuple</code>,
+which that script keys by a table of the codec&rsquo;s fields, as a compiled function does.
+A map takes any name but <code>luaebpf_errors</code>, which the compiler gives the map it counts the errors in
 (<a href="#when-a-program-cannot-be-compiled-or-computed">When a program cannot be compiled or computed</a>).</p>
 
 <p>In a compiled function a map reads as a table.</p>
@@ -635,8 +752,15 @@ array within its entries always finds a value, 0 where nothing was written.</li>
 <li><code>m[k] = v</code> inserts or replaces the entry, and <code>m[k] = nil</code> deletes it; deleting a key the map
 does not hold is not an error.</li>
 <li>A key or a value its spec cannot pack stops the program, and so does an update or a delete the
-map refuses: an update of a full hash map, an index past an array&rsquo;s entries, a delete from an
-array. One the compiler knows is refused: &ldquo;the map key -1 does not fit &lsquo;I4&rsquo;&rdquo;.</li>
+map refuses: an update of a full hash map or <code>lpm_trie</code>, a prefix longer than its address, an
+index past an array&rsquo;s entries, a delete from an array. One the compiler knows is refused: &ldquo;the map
+key -1 does not fit &lsquo;I4&rsquo;&rdquo;.</li>
+<li>A map keyed by a <code>struct</code> codec takes as its key a table the function builds, giving each field
+of the codec&rsquo;s layout by name, in the constructor or by assignment, a number each. Its bytes are
+those <code>codec:pack</code> writes for the same values: each field at its offset, which need not be aligned
+to its width, in the kernel&rsquo;s byte order, most significant byte first where the layout marks it
+<code>bigendian</code>, and zero between the fields and over the layout&rsquo;s bitfields, which <code>codec:pack</code> does
+not pack. Each field is 1, 2, 4 or 8 bytes wide.</li>
 <li>A <code>struct</code> value is read-only and read by field name, <code>v.ttl</code>, as its codec decodes it: a field
 the layout marks <code>bigendian</code>, as <a href="../modules/bpf.vmlinux.html#bpf.vmlinux.layout">bpf.vmlinux.layout</a> marks a <code>__be16</code>, reads most
 significant byte first, so <code>v.tot_len</code> of an IPv4 header whose total length is 28 is 28, and a
@@ -645,6 +769,197 @@ takes it. A field wider than a byte, or a bitfield whose load is, is refused on 
 efficient unaligned access, as a packet read is.</li>
 </ul>
 
+
+<p>This program keeps a count per TCP flow:</p>
+
+<pre>
+<span class="keyword">local</span> map     = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
+<span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
+<span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
+<span class="keyword">local</span> eth     = <span class="global">require</span>(<span class="string">"linux.eth"</span>)
+
+<span class="keyword">local</span> IHL   &lt;const&gt; = <span class="number">4</span>  <span class="comment">-- bytes in a unit of ihl
+</span><span class="keyword">local</span> SADDR &lt;const&gt; = <span class="number">26</span> <span class="comment">-- the IPv4 addresses, past the Ethernet header
+</span><span class="keyword">local</span> DADDR &lt;const&gt; = <span class="number">30</span>
+
+<span class="keyword">local</span> iphdr  = <span class="function-name">struct</span>(vmlinux.<span class="function-name">layout</span>(<span class="string">"iphdr"</span>))
+<span class="keyword">local</span> tcphdr = <span class="function-name">struct</span>(vmlinux.<span class="function-name">layout</span>(<span class="string">"tcphdr"</span>))
+<span class="keyword">local</span> tuple  = <span class="function-name">struct</span>{size = <span class="number">16</span>, fields = {
+    {name = <span class="string">"saddr"</span>, offset = <span class="number">0</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>},
+    {name = <span class="string">"daddr"</span>, offset = <span class="number">4</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>},
+    {name = <span class="string">"sport"</span>, offset = <span class="number">8</span>, size = <span class="number">2</span>, signed = <span class="keyword">false</span>, bigendian = <span class="keyword">true</span>},
+    {name = <span class="string">"dport"</span>, offset = <span class="number">10</span>, size = <span class="number">2</span>, signed = <span class="keyword">false</span>, bigendian = <span class="keyword">true</span>},
+    {name = <span class="string">"proto"</span>, offset = <span class="number">12</span>, size = <span class="number">1</span>, signed = <span class="keyword">false</span>},
+}}
+
+<span class="keyword">local</span> flows = map.<span class="function-name">lru_hash</span>(<span class="string">"flows"</span>, {key = tuple, value = <span class="string">"I8"</span>, entries = <span class="number">65536</span>})
+
+<span class="keyword">return</span> xdp.<span class="function-name">program</span>(<span class="keyword">function</span>(ctx)
+    <span class="keyword">local</span> packet = ctx:<span class="function-name">packet</span>()
+    <span class="keyword">local</span> ip = iphdr:<span class="function-name">view</span>(packet, eth.HLEN)
+    <span class="keyword">local</span> tcp = tcphdr:<span class="function-name">view</span>(packet, eth.HLEN + ip.ihl * IHL)
+    <span class="keyword">local</span> flow = {saddr = packet:<span class="function-name">getuint32</span>(SADDR), daddr = packet:<span class="function-name">getuint32</span>(DADDR), proto = ip.protocol}
+    flow.sport = tcp.source
+    flow.dport = tcp.dest
+    flows[flow] = (flows[flow] <span class="keyword">or</span> <span class="number">0</span>) + <span class="number">1</span>
+    <span class="keyword">return</span> action.PASS
+<span class="keyword">end</span>, {default = action.PASS})
+</pre>
+
+
+<p>A kernel script reads the same entries through <code>map.lru_hash(path, tuple, &quot;I8&quot;)</code>, keyed by a table
+of the same fields, and a program on the host writes one with the bytes <code>tuple:pack</code> gives. A field
+the program computes outside its width and sign stops the program with <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a>&rsquo;s &ldquo;unsigned
+overflow&rdquo; or &ldquo;integer overflow&rdquo;. The table is a key, or a <a href="#queues">queue</a>&rsquo;s record, and nothing
+else: it is given every field of the layout on every path to its use, by name, it is used where its
+constructor built it and not through a copy, and any other use is refused, each at its line with a
+message of <a href="#messages">Messages</a>. Each field it is given takes a word of the function&rsquo;s stack, and the key&rsquo;s
+bytes take its size below them while the map&rsquo;s helper reads them.</p>
+
+<p>A longest-prefix-match map, <code>lpm_trie</code>, holds a value per network, and a program looks an address up
+in it. Its key is a <code>struct</code> codec of the kernel&rsquo;s layout: four bytes that hold the prefix&rsquo;s length in
+bits, in the kernel&rsquo;s byte order, then the address, most significant byte first. This program,
+<code>blocklist.bpf.lua</code>, returns the verdict its map holds for the network an IPv4 packet comes from:</p>
+
+<pre>
+<span class="keyword">local</span> map     = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
+<span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
+<span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
+<span class="keyword">local</span> eth     = <span class="global">require</span>(<span class="string">"linux.eth"</span>)
+
+<span class="keyword">local</span> SADDR &lt;const&gt; = eth.HLEN + <span class="number">12</span> <span class="comment">-- the source address of an IPv4 header
+</span>
+<span class="keyword">local</span> ethhdr = <span class="function-name">struct</span>(vmlinux.<span class="function-name">layout</span>(<span class="string">"ethhdr"</span>))
+<span class="keyword">local</span> address = <span class="function-name">struct</span>{size = <span class="number">4</span>, fields = {
+    {name = <span class="string">"addr"</span>, offset = <span class="number">0</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>, bigendian = <span class="keyword">true</span>},
+}}
+<span class="keyword">local</span> prefix = <span class="function-name">struct</span>{size = <span class="number">8</span>, fields = {
+    {name = <span class="string">"len"</span>, offset = <span class="number">0</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>},
+    {name = <span class="string">"addr"</span>, offset = <span class="number">4</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>, bigendian = <span class="keyword">true</span>},
+}}
+
+<span class="keyword">local</span> networks = map.<span class="function-name">lpm_trie</span>(<span class="string">"networks"</span>, {key = prefix, value = <span class="string">"I4"</span>, entries = <span class="number">100000</span>})
+
+<span class="keyword">return</span> xdp.<span class="function-name">program</span>(<span class="keyword">function</span>(ctx)
+    <span class="keyword">local</span> packet = ctx:<span class="function-name">packet</span>()
+    <span class="keyword">if</span> ethhdr:<span class="function-name">view</span>(packet, <span class="number">0</span>).h_proto == eth.proto.IP <span class="keyword">then</span>
+        <span class="keyword">local</span> source = address:<span class="function-name">view</span>(packet, SADDR)
+        <span class="keyword">return</span> networks[{len = <span class="number">32</span>, addr = source.addr}] <span class="keyword">or</span> action.PASS
+    <span class="keyword">end</span>
+    <span class="keyword">return</span> action.PASS
+<span class="keyword">end</span>, {default = action.PASS})
+</pre>
+
+
+<p>A kernel script, with the same codec <code>prefix</code>, fills it, and changes it while the program runs:</p>
+
+<pre>
+<span class="keyword">local</span> networks &lt;close&gt; = map.<span class="function-name">lpm_trie</span>(<span class="string">"/sys/fs/bpf/lunatik/blocklist/networks"</span>, prefix, <span class="string">"I4"</span>)
+networks[{len = <span class="number">16</span>, addr = <span class="number">0xc0000000</span>}] = action.DROP <span class="comment">-- 192.0.0.0/16
+</span>networks[{len = <span class="number">24</span>, addr = <span class="number">0xc0000200</span>}] = action.PASS <span class="comment">-- 192.0.2.0/24, let through
+</span>networks[{len = <span class="number">24</span>, addr = <span class="number">0xc0000200</span>}] = <span class="keyword">nil</span>         <span class="comment">-- and removed</span>
+</pre>
+
+
+<ul>
+<li><code>m[k]</code> is the value of the longest prefix that contains the key&rsquo;s address: with both networks above,
+<code>PASS</code> for 192.0.2.1 and <code>DROP</code> for 192.0.3.1, and nil for 198.51.100.1, which neither contains.
+The key&rsquo;s own length bounds the answer, so a program gives the whole address, 32 bits for IPv4 and
+128 for IPv6.</li>
+<li><code>m[k] = v</code> adds or replaces the prefix <code>k</code> itself, and <code>m[k] = nil</code> deletes it and no other.</li>
+<li><code>entries</code> counts prefixes. The kernel takes memory for each as it is added, so an update stops the
+program too where it has none to give. A lookup visits at most 33 entries for IPv4 and 129 for IPv6,
+one per length, however many the map holds.</li>
+<li>An IPv6 key is 20 bytes, its address in two fields of eight, <code>hi</code> at offset 4 and <code>lo</code> at offset 12,
+each <code>signed</code> and <code>bigendian</code>, and a program reads both from the packet through a view of a codec
+that lays them out at 0 and 8: <code>networks[{len = 128, hi = source.hi, lo = source.lo}]</code>.</li>
+<li>A key of one integer is refused, since the kernel&rsquo;s byte order would decide which half of it is the
+length, and so is a codec outside the bytes the kernel takes: &ldquo;a longest-prefix-match map is keyed by a
+struct codec of 5 to 260 bytes&rdquo;.</li>
+</ul>
+
+
+<p>A per-CPU map, <code>percpu_hash</code> or <code>percpu_array</code>, holds a value for each CPU under one key, and a
+compiled function reaches the value of the CPU it runs on alone:</p>
+
+<ul>
+<li><code>m[k]</code> is that CPU&rsquo;s value, and <code>m[k] = v</code> writes it and no other. A key a <code>percpu_hash</code> does
+not hold is inserted with <code>v</code> on that CPU and 0 on every other.</li>
+<li><code>m[k] = nil</code> deletes the key from every CPU of a <code>percpu_hash</code>, and stops the program on a
+<code>percpu_array</code>, as on an array.</li>
+<li>A count loses no add: XDP and TC run with bottom halves off, so no other run of the program
+reaches the CPU&rsquo;s value between the lookup and the update. A <code>PREEMPT_RT</code> kernel from v6.18
+without <code>PREEMPT_RT_NEEDS_BH_LOCK</code>, its default, is the exception: there two runs on one CPU may
+interleave between the lookup and the update, and an add may be lost.</li>
+</ul>
+
+
+<pre>
+<span class="keyword">local</span> counts = map.<span class="function-name">percpu_hash</span>(<span class="string">"counts"</span>, {key = <span class="string">"I4"</span>, value = <span class="string">"I8"</span>, entries = <span class="number">1024</span>})
+
+<span class="comment">-- in the compiled function, k the key it counts under
+</span>counts[k] = (counts[k] <span class="keyword">or</span> <span class="number">0</span>) + <span class="number">1</span>
+</pre>
+
+
+<p>A reader sums each CPU&rsquo;s value under the key, which <code>bpftool map lookup</code> prints one by one. The
+kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a> has no constructor of either name, so a kernel script does not open a per-CPU map.</p>
+
+<h3 id="queues">Queues</h3>
+
+<p>A queue, <code>map.queue(name, {value = ..., entries = ...})</code>, hands a kernel script a stream of records
+without a call into Lua for each. A compiled function appends one with <code>q:push(value)</code>, and a kernel
+script pops them, first in first out:</p>
+
+<pre>
+<span class="keyword">local</span> event = <span class="function-name">struct</span>{size = <span class="number">8</span>, fields = {
+    {name = <span class="string">"port"</span>, offset = <span class="number">0</span>, size = <span class="number">2</span>, signed = <span class="keyword">false</span>},
+    {name = <span class="string">"length"</span>, offset = <span class="number">4</span>, size = <span class="number">4</span>, signed = <span class="keyword">false</span>},
+}}
+
+<span class="keyword">local</span> events = map.<span class="function-name">queue</span>(<span class="string">"events"</span>, {value = event, entries = <span class="number">1024</span>})
+<span class="keyword">local</span> drops  = map.<span class="function-name">array</span>(<span class="string">"drops"</span>, {key = <span class="string">"I4"</span>, value = <span class="string">"I8"</span>, entries = <span class="number">1</span>})
+
+<span class="comment">-- in the compiled function, port and length two numbers it read
+</span><span class="keyword">if</span> <span class="keyword">not</span> events:<span class="function-name">push</span>({port = port, length = length}) <span class="keyword">then</span>
+    drops[<span class="number">0</span>] = (drops[<span class="number">0</span>] <span class="keyword">or</span> <span class="number">0</span>) + <span class="number">1</span>
+<span class="keyword">end</span>
+</pre>
+
+
+<p>The kernel script opens it with the kernel&rsquo;s <code>map.queue</code>, which takes the path and the value&rsquo;s spec,
+<code>map.queue(&quot;/sys/fs/bpf/lunatik/&lt;script&gt;/events&quot;, event)</code>, and <code>events:pop()</code> answers
+<code>{port = ..., length = ...}</code>, or nil once the queue is empty.</p>
+
+<ul>
+<li><code>push</code> takes one value, as the kernel&rsquo;s <code>push</code> takes it: a number for a <a href="https://www.lua.org/manual/5.5/manual.html#pdf-string.pack">string.pack</a> format,
+<code>seen:push(port)</code>, and a table of the codec&rsquo;s fields by name for a <code>struct</code> codec, so the same line
+pushes a record in a kernel script. It queues the bytes the spec&rsquo;s <code>pack</code> writes, zero over the
+layout&rsquo;s bitfields.</li>
+<li>The table is built as <a href="#maps">a struct key</a> is, in the call or in a local given its fields before it.
+A record that lacks a field is refused, &ldquo;the map value lacks field &lsquo;length&rsquo;&rdquo;, as the kernel&rsquo;s <code>push</code>
+raises on it, and so is one that names a field the codec has not or a bitfield, &ldquo;a map value has no
+field &lsquo;len&rsquo;&rdquo;, which the kernel&rsquo;s <code>push</code> leaves out.</li>
+<li><code>push</code> answers <code>true</code> for a record it queued and <code>false</code> for one it did not, and the program goes
+on: a full queue keeps the records it holds. From Linux 6.15 <code>false</code> is also the answer where the
+kernel gives up on the queue&rsquo;s lock, whose wait it bounds.</li>
+<li>A value its field cannot pack stops the program, as one a map&rsquo;s spec cannot pack does.</li>
+<li>A field whose offset is not a multiple of its width is refused: &ldquo;a push stores a field whole, and 2
+is not a multiple of its 4 bytes&rdquo;.</li>
+<li>A compiled function has no other use of a queue: <code>q[k]</code>, <code>q[k] = v</code>, <code>q:pop()</code> and <code>q:peek()</code> are
+refused.</li>
+</ul>
+
+
+<p>A push calls a helper the kernel gives a program under any license, and needs no module&rsquo;s BTF. A value
+the program computes for a field narrower than eight bytes may stop it, and a program that may stop
+loads only under a GPL-compatible license (<a href="#the-license">The license</a>). The helper&rsquo;s number is
+<code>map_push_elem</code> of Lunatik&rsquo;s <code>linux.bpf</code>: over the kernel scripts of a Lunatik without it, a file that
+pushes is refused, &ldquo;carries no &lsquo;func.map_push_elem&rsquo;&rdquo; (<a href="#messages">Messages</a>).</p>
 
 <p><a name="Calls"></a></p>
 
@@ -742,7 +1057,7 @@ xdp.<span class="function-name">attach</span>(callback)
 
 <pre>
 sudo install -m <span class="number">0644</span> limits.lua /lib/modules/lua/limits.lua
-sudo lunatik bpf -o /usr/<span class="keyword">local</span>/lib/bpf/luaebpf/ports.bpf.o ports.bpf.lua
+sudo luaebpf -o /usr/<span class="keyword">local</span>/lib/bpf/luaebpf/ports.bpf.o ports.bpf.lua
 sudo lunatik run <span class="comment">--context=softirq limits
 </span>sudo lunatik run <span class="comment">--dev=eth0 ports</span>
 </pre>
@@ -783,7 +1098,7 @@ shares with the function&rsquo;s own values; a call they do not fit is refused, 
 bytes of stack, over the 512 eBPF allows&rdquo;, one with a name of 480 bytes among them.</li>
 <li>Each call runs the kernel&rsquo;s Lua interpreter on the packet path, the cost of a Lua call on every
 packet that reaches it: a program decides what it can by itself, a map in front, and calls Lua
-for the rest. <code>lunatik bpf</code> prints on stdout a line for each call it compiled,
+for the rest. <a href="../modules/luaebpf.html#">luaebpf</a> prints on stdout a line for each call it compiled,
 <code>&lt;file&gt;:&lt;line&gt;: calls the runtime &apos;&lt;name&gt;&apos;</code>, in the order it met them, and nothing for a file
 with none; for the file above, <code>ports.bpf.lua:19: calls the runtime &apos;limits&apos;</code>.</li>
 <li>The object loads where the module of its call, <code>luaxdp</code> or <code>luatc</code>, carries BTF, which a module
@@ -895,12 +1210,30 @@ value here comes from more than one map&rdquo;. Which map it came from decides h
 other, tested where the two paths meet: &ldquo;a runtime answer joined another value here, whose nil is
 0 and not -1; test it before the paths join&rdquo;. The kernel holds the answer&rsquo;s nil as -1 and every
 other nil as 0, and the word does not say which path it came from. Tested on the path of the
-call, the answer is a verdict or the nil every other path holds, and the paths join as any two do.</li>
+call, the answer is a verdict or the nil every other path holds, and the paths join as any two do.
+What <code>skb:vlan()</code> answers is held and refused alike, as &ldquo;a context answer&rdquo;.</li>
 <li>A variable that holds a view of one struct on one path and of another struct on the other: &ldquo;a
 view here is of more than one struct&rdquo;. Which struct it views decides where a field is read.</li>
 <li>A view read in a function that has assigned the parameter its context or its packet came in: &ldquo;a
 view is read through the context or a packet, which no parameter of the function holds here&rdquo;. A
 view keeps the offset it starts at and no packet, and its fields are read through that parameter.</li>
+<li>A method of the packet, the context or a codec called on a variable that a loop sets to nil, or
+to another value, after a pass that called it on its receiver: &ldquo;&lsquo;<method>&rsquo; takes the <receiver>,
+not a <type>&rdquo;, e.g. &ldquo;&lsquo;getbyte&rsquo; takes the packet, not a packet that may be nil&rdquo; for <code>p:getbyte(i)</code>
+in a loop that sets <code>p = nil</code>. Lua raises on the pass where the variable is not the receiver, and
+the method would read through whatever word the register holds there.</li>
+<li>A method read into a variable and called through it, <code>m = p[k]</code> with <code>k</code> holding its name and then
+<code>m(p, 0)</code>: &ldquo;&lsquo;<method>&rsquo; is called through a variable, not where it was read&rdquo;, e.g. &ldquo;&lsquo;getbyte&rsquo; is
+called through a variable, not where it was read&rdquo;, and for the <code>run</code> of a runtime, &ldquo;a runtime is
+called through its method; write &lsquo;limits:run(&hellip;)&rsquo;&rdquo;. Lua calls whatever the variable holds, which
+where two paths join may be either of two methods, and the compiler lowers a method for the call
+it is read for.</li>
+<li>A field read by a name a variable holds, <code>v = ip[k]</code>, or by any name past the function&rsquo;s 256th
+constant, into the variable just below the one the receiver was copied into before it:
+<code>local v, w</code>, then <code>w = ip; v = ip[k]</code>. Lua writes that pair as it writes <code>ip:protocol(...)</code>, a
+<code>MOVE</code> and a <code>GETTABLE</code>, and the compiler reads it as the method, which only its call takes: &ldquo;a
+method cannot be compared with a number here&rdquo;, and refused as a method wherever else it is read.
+Lua reads the field, or nil where the receiver has none. Copy the receiver after the read.</li>
 <li>A verdict that may be nil: &ldquo;the verdict may be nil here; test it first&rdquo;. The kernel would read
 nil as 0, which is an action.</li>
 <li>A verdict that may be a boolean: &ldquo;the verdict may be a boolean here; return an action&rdquo;. The
@@ -915,7 +1248,7 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 
 <h2 id="messages">Messages</h2>
 
-<p>Each refusal reads <code>lunatik: &lt;file&gt;:&lt;line&gt;: &lt;message&gt;</code>.</p>
+<p>Each refusal reads <code>luaebpf: &lt;file&gt;:&lt;line&gt;: &lt;message&gt;</code>.</p>
 
 <table>
 <thead>
@@ -948,8 +1281,108 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 </tr>
 <tr>
 <td> a table constructor cannot run in the kernel; build it in the file body </td>
-<td> <code>{}</code> in the function </td>
+<td> <code>{1, 2}</code> in the function </td>
 <td> the table in the body </td>
+</tr>
+<tr>
+<td> a map key spec packs one value or is a struct codec </td>
+<td> <code>map.hash(&quot;flows&quot;, {key = &quot;I4I4&quot;, ...})</code> </td>
+<td> a <code>struct</code> codec </td>
+</tr>
+<tr>
+<td> an array map is keyed by an integer, not a struct codec </td>
+<td> <code>map.array(&quot;hits&quot;, {key = tuple, ...})</code> </td>
+<td> <code>map.hash</code> </td>
+</tr>
+<tr>
+<td> a longest-prefix-match map is keyed by a struct codec of 5 to 260 bytes </td>
+<td> <code>map.lpm_trie(&quot;networks&quot;, {key = &quot;I8&quot;, ...})</code>, or a codec of the length alone </td>
+<td> a <code>struct</code> codec, the length then the address </td>
+</tr>
+<tr>
+<td> a map key has no field &lsquo;sprot&rsquo; </td>
+<td> <code>flows[{sprot = sport, ...}]</code> </td>
+<td> the names of the codec&rsquo;s layout </td>
+</tr>
+<tr>
+<td> the map key lacks field &lsquo;dport&rsquo; </td>
+<td> <code>flows[flow]</code>, <code>flow.dport</code> given on one path only </td>
+<td> the field on every path </td>
+</tr>
+<tr>
+<td> the map key field &lsquo;proto&rsquo; 300 does not fit &lsquo;I1&rsquo; </td>
+<td> <code>{proto = 300, ...}</code> </td>
+<td> a value the field&rsquo;s width and sign hold </td>
+</tr>
+<tr>
+<td> a map key or value is given its fields by name </td>
+<td> <code>flow[1] = saddr</code>, <code>flow[name] = saddr</code> </td>
+<td> <code>flow.saddr = saddr</code> </td>
+</tr>
+<tr>
+<td> the map &lsquo;flows&rsquo; is keyed by a struct; its key is a table of its fields </td>
+<td> <code>flows[1]</code> </td>
+<td> <code>flows[{saddr = saddr, ...}]</code> </td>
+</tr>
+<tr>
+<td> a map key or value cannot be copied in a compiled function </td>
+<td> <code>local copy = flow</code>, then <code>flows[copy]</code> or <code>events:push(copy)</code>; <code>flow = {...}</code>, <code>flow</code> a local declared above </td>
+<td> <code>flows[flow]</code>; <code>local flow = {...}</code> </td>
+</tr>
+<tr>
+<td> &lsquo;a map key or value&rsquo; is read from a value the compiler cannot resolve </td>
+<td> <code>flow.saddr</code>, <code>flow[1]</code>, <code>flow</code> a map key or a queue&rsquo;s record </td>
+<td> the value the field was given </td>
+</tr>
+<tr>
+<td> a map key or value field is a number here </td>
+<td> <code>{saddr = true, ...}</code> </td>
+<td> a number </td>
+</tr>
+<tr>
+<td> a queue map has no key </td>
+<td> <code>map.queue(&quot;events&quot;, {key = &quot;I4&quot;, ...})</code> </td>
+<td> <code>{value = ..., entries = ...}</code> </td>
+</tr>
+<tr>
+<td> &lsquo;events&rsquo; is a queue, which a compiled function only pushes to </td>
+<td> <code>events[1]</code>, <code>events[1] = 1</code>, <code>events.x</code> </td>
+<td> <code>events:push(...)</code> </td>
+</tr>
+<tr>
+<td> a queue has no method &lsquo;pop&rsquo; in a compiled function, which only pushes to it </td>
+<td> <code>events:pop()</code>, <code>events:peek()</code> </td>
+<td> the kernel&rsquo;s <a href="../modules/bpf.map.html#">bpf.map</a> in a kernel script </td>
+</tr>
+<tr>
+<td> a push to &lsquo;events&rsquo; takes one value, not 2 </td>
+<td> <code>events:push(port, length)</code>, <code>events:push()</code> </td>
+<td> <code>events:push({port = port, length = length})</code> </td>
+</tr>
+<tr>
+<td> the queue &lsquo;events&rsquo; holds a struct; its value is a table of its fields </td>
+<td> <code>events:push(port)</code>, or a table of the body </td>
+<td> a table the function builds, <code>events:push({port = port, ...})</code> </td>
+</tr>
+<tr>
+<td> the map value lacks field &lsquo;length&rsquo; </td>
+<td> <code>events:push({port = port})</code>, <code>length</code> given on one path only </td>
+<td> the field on every path </td>
+</tr>
+<tr>
+<td> a map value has no field &lsquo;len&rsquo; </td>
+<td> <code>events:push({len = length, ...})</code>, <code>v.len</code>, <code>v</code> a struct value </td>
+<td> the names of the codec&rsquo;s layout; a push takes no bitfield </td>
+</tr>
+<tr>
+<td> a push stores a field whole, and 2 is not a multiple of its 4 bytes </td>
+<td> a push to a queue whose codec has a four-byte field at offset 2 </td>
+<td> the field at a multiple of its width </td>
+</tr>
+<tr>
+<td> the map value field &lsquo;port&rsquo; 65536 does not fit &lsquo;I2&rsquo; </td>
+<td> <code>events:push({port = 65536, ...})</code> </td>
+<td> a value the field&rsquo;s width and sign hold </td>
 </tr>
 <tr>
 <td> &lsquo;..&rsquo; cannot be applied in a compiled function </td>
@@ -1007,8 +1440,8 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> the reads of <a href="#the-packet">The packet</a> </td>
 </tr>
 <tr>
-<td> the context has no method &lsquo;mark&rsquo; </td>
-<td> <code>skb:mark()</code>, <code>ctx:argument()</code> </td>
+<td> the context has no method &lsquo;connmark&rsquo; </td>
+<td> <code>skb:connmark()</code>, <code>ctx:argument()</code> </td>
 <td> the methods of <a href="#the-packet">The packet</a> </td>
 </tr>
 <tr>
@@ -1018,7 +1451,7 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 </tr>
 <tr>
 <td> &lsquo;flows&rsquo; may be nil here; test it first </td>
-<td> a lookup, or the answer of a call into a runtime, used untested </td>
+<td> a lookup, the answer of a call into a runtime, or <code>skb:vlan()</code>, used untested </td>
 <td> <code>if v then</code> </td>
 </tr>
 <tr>
@@ -1030,6 +1463,16 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> a runtime answer joined another value here, whose nil is 0 and not -1; test it before the paths join </td>
 <td> <code>if v then</code>, <code>v</code> the answer on one path and nil on another </td>
 <td> <code>if v then</code> on the path of the call </td>
+</tr>
+<tr>
+<td> attempt to compare a context answer with a number </td>
+<td> <code>skb:vlan() &lt; 5</code> </td>
+<td> <code>if v then</code>, then <code>v &lt; 5</code> </td>
+</tr>
+<tr>
+<td> a context answer joined another value here, whose nil is 0 and not -1; test it before the paths join </td>
+<td> <code>if v then</code>, <code>v</code> what <code>skb:vlan()</code> answered on one path and nil on another </td>
+<td> <code>if v then</code> on the path of <code>skb:vlan()</code> </td>
 </tr>
 <tr>
 <td> &lsquo;limits&rsquo; can only be called from the program&rsquo;s own function </td>
@@ -1067,6 +1510,26 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> a shorter name </td>
 </tr>
 <tr>
+<td> the function compiles to <code>&lt;n&gt;</code> instructions, and a jump in it spans more than the <code>&lt;S16_MAX&gt;</code> a jump reaches </td>
+<td> a function of eleven hundred reads of the packet </td>
+<td> part of it in a function it calls </td>
+</tr>
+<tr>
+<td> <code>&apos;&lt;method&gt;&apos; takes the &lt;receiver&gt;, not a &lt;type&gt;</code>, e.g. &lsquo;getbyte&rsquo; takes the packet, not a packet that may be nil </td>
+<td> a method called on a variable a loop sets to another value, e.g. <code>p:getbyte(i)</code> in a loop that sets <code>p = nil</code> </td>
+<td> a variable of its own for the other value </td>
+</tr>
+<tr>
+<td> <code>&apos;&lt;method&gt;&apos; is called through a variable, not where it was read</code>, e.g. &lsquo;getbyte&rsquo; is called through a variable, not where it was read </td>
+<td> a method read into a variable and called through it, e.g. <code>local m, s, k</code>, then <code>k = &quot;getbyte&quot;; s = p; m = p[k]</code> and <code>m(s, 0)</code> </td>
+<td> the call where the method is read, <code>p:getbyte(0)</code> </td>
+</tr>
+<tr>
+<td> a method cannot be compared with a number here </td>
+<td> <code>local v, w</code>, then <code>w = ip; v = ip[k]</code> and <code>v == 6</code>, <code>k</code> a field&rsquo;s name </td>
+<td> the copy after the read, <code>v = ip[k]; w = ip</code> </td>
+</tr>
+<tr>
 <td> a number that may be nil cannot be compared with a number here </td>
 <td> <code>==</code> on a variable nil on one path </td>
 <td> <code>local v = 0</code> </td>
@@ -1093,18 +1556,18 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 </tr>
 <tr>
 <td> xdp.program&rsquo;s default verdict is not an XDP action </td>
-<td> <code>{default = 5}</code> </td>
-<td> <code>{default = action.DROP}</code> </td>
+<td> <code>xdp.program(fn)</code>, <code>{default = 5}</code>, <code>{default = &quot;drop&quot;}</code> </td>
+<td> <code>{default = action.DROP}</code>, and <code>tc.program</code> alike </td>
+</tr>
+<tr>
+<td> xdp.program&rsquo;s error verdict is not an XDP action </td>
+<td> <code>{error = 5}</code>, <code>{error = &quot;pass&quot;}</code>, <code>{error = true}</code> </td>
+<td> <code>{error = action.PASS}</code>, or no <a href="https://www.lua.org/manual/5.5/manual.html#pdf-error">error</a>, and <code>tc.program</code> alike </td>
 </tr>
 <tr>
 <td> &lsquo;luaebpf_errors&rsquo; is the map a program&rsquo;s errors are counted in </td>
 <td> <code>map.hash(&quot;luaebpf_errors&quot;, spec)</code> </td>
 <td> another name </td>
-</tr>
-<tr>
-<td> xdp.program&rsquo;s default verdict is not an integer </td>
-<td> <code>xdp.program(fn)</code>, <code>{default = &quot;drop&quot;}</code> </td>
-<td> <code>xdp.program(fn, {default = action.PASS})</code>, and <code>tc.program</code> alike </td>
 </tr>
 <tr>
 <td> xdp.program&rsquo;s license is not a string </td>
@@ -1150,11 +1613,161 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 </table>
 
 
+<p>The body requires a kernel script from <code>/lib/modules/lua/</code>, where Lunatik installs them, and one
+missing there from the ones luaebpf installs, the <code>linux.*</code> tables, <code>class</code> and <code>struct</code>, which a host
+with no Lunatik compiles with. The directory <code>--scripts</code> names is read alone.</p>
+
+<p>Kernel scripts older than the compiler, under <code>/lib/modules/lua/</code> or the directory <code>--scripts</code> names,
+stop a compile at the first table or entry it reads that they do not carry, with no file and line of
+the program file: <code>luaebpf: /lib/modules/lua/linux/bpf.lua carries no 'max': the kernel scripts under
+/lib/modules/lua predate the compiler</code>. The directory takes the kernel scripts of the Lunatik the
+compiler&rsquo;s release names, or of a later one, with the action tables of <code>linux/xdp.lua</code> and <code>linux/tc.lua</code>
+whole. The verdicts of a program type run from the lowest action of its table to the highest: where the
+table lacks one of the two, the compile refuses that verdict, or the program stops where it computes it.</p>
+
+<p><a name="The_command"></a></p>
+
+<h2 id="the-command">The command</h2>
+
+<pre><code> luaebpf [--btf=&lt;file&gt;] [--scripts=&lt;dir&gt;] [-o &lt;object&gt;] &lt;program&gt;
+ luaebpf --errors &lt;root&gt;
+ luaebpf run --dev=&lt;ifname&gt; &lt;object&gt; &lt;root&gt;
+ luaebpf stop &lt;root&gt;...
+</code></pre>
+
+<p><a href="../modules/luaebpf.html#">luaebpf</a> runs on a host with no Lunatik. The first form compiles <code>&lt;program&gt;</code> into <code>&lt;object&gt;</code>, or, with
+no <a href="../topics/08-luaebpf.md.html#dumbo">-o</a>, into the file&rsquo;s own name with <code>.o</code> in place of <code>.lua</code>, and needs no <code>sudo</code> where the user may
+write the object. <code>--btf</code> and <code>--scripts</code> name what it reads of a kernel other than the running one, its
+BTF and its kernel scripts. The second reports the errors of the program whose pins live in the
+directory <code>&lt;root&gt;</code>, and needs <code>sudo</code>, since the pins are root&rsquo;s
+(<a href="#when-a-program-cannot-be-compiled-or-computed">When a program cannot be compiled or computed</a>).
+<code>run</code> and <code>stop</code> attach a program and take it down
+(<a href="#running-a-program-without-lunatik">Running a program without Lunatik</a>). Each is a verb as the first
+word alone: a program file of that name compiles as <code>luaebpf ./run</code>.</p>
+
+<p>It exits 0 when done, 1 with <code>luaebpf: &lt;message&gt;</code> on stderr for a program file it refuses, an object it
+cannot write, errors it cannot read, a run or a stop that fails or a directory with no program running,
+and 2 with the message and the usage for a wrong command line.</p>
+
+<p><a name="Running_a_program_without_Lunatik"></a></p>
+
+<h2 id="running-a-program-without-lunatik">Running a program without Lunatik</h2>
+
+<p><code>luaebpf run</code> attaches every program of an object to a device, and <code>luaebpf stop</code> takes them down:</p>
+
+<pre>
+luaebpf -o runt.bpf.o runt.bpf.lua
+sudo luaebpf run <span class="comment">--dev=eth0 runt.bpf.o /sys/fs/bpf/runt
+</span>sudo luaebpf <span class="comment">--errors /sys/fs/bpf/runt
+</span>sudo luaebpf stop /sys/fs/bpf/runt
+</pre>
+
+
+<p>The last word is the run&rsquo;s root, the directory its maps and its links are pinned in, on the BPF
+filesystem at <code>/sys/fs/bpf</code>, which refuses a name with a dot. There is no default. <code>run</code> makes the
+directory where it is missing, in one that exists, and <code>stop</code> removes it.</p>
+
+<ul>
+<li>The program runs until its stop, though the command has exited. Until then the run holds the device&rsquo;s
+XDP hook, or a place on its tcx chain after the programs already there, its maps and what they count,
+and the kernel module of a runtime the program calls.</li>
+<li>A root is one run&rsquo;s. A run over a directory that holds pins is refused, &ldquo;/sys/fs/bpf/runt already
+holds pins&rdquo;, and what runs there goes on. A second device takes a second root, whose maps are its own.
+Two commands at once over one root are not told apart.</li>
+<li>A run that fails exits 1, with the verifier&rsquo;s log where the kernel refused the program, and leaves
+nothing attached and nothing pinned.</li>
+<li><code>stop</code> has the program off the device when it returns. It takes several roots, and goes on past one it
+cannot stop. It opens every file of the directory first, and removes nothing where one is no pin. It
+also takes down the pins a run left that was killed halfway.</li>
+<li>A root belongs to the command that made it. Lunatik keeps its own, <code>/sys/fs/bpf/lunatik/&lt;script&gt;</code>,
+which <code>lunatik stop</code> takes down with the script, and <code>lunatik unload</code> takes down no run of
+<code>luaebpf run</code>.</li>
+</ul>
+
+
+<p>A program that <a href="#calls-into-a-kernel-lua-runtime">calls a runtime</a> is run by <code>lunatik run --dev</code>, on a
+host with Lunatik, whose runtime it calls. <code>luaebpf run</code> starts no runtime, and what it attaches keeps
+<code>luaxdp</code> or <code>luatc</code> loaded, past a <code>lunatik unload</code>, until <code>luaebpf stop</code>.</p>
+
+<p>From Lua, <code>luaebpf.run(object, root, device)</code> and <code>luaebpf.stop(root)</code> do the same, and answer <code>true</code>,
+or <code>nil</code> and the message:</p>
+
+<pre>
+<span class="keyword">local</span> luaebpf = <span class="global">require</span>(<span class="string">"luaebpf"</span>)
+
+<span class="global">assert</span>(luaebpf.<span class="function-name">run</span>(<span class="string">"runt.bpf.o"</span>, <span class="string">"/sys/fs/bpf/runt"</span>, <span class="string">"eth0"</span>))
+<span class="global">assert</span>(luaebpf.<span class="function-name">stop</span>(<span class="string">"/sys/fs/bpf/runt"</span>))
+</pre>
+
+
+<p><a name="Schedulers"></a></p>
+
+<h2 id="schedulers">Schedulers</h2>
+
+<p>A program file may declare a <strong>scheduler</strong> instead of a device program. A scheduler is a
+<code>struct sched_ext_ops</code>, the kernel&rsquo;s <code>sched_ext</code> (<code>CONFIG_SCHED_CLASS_EXT</code>, Linux 6.12 and later)
+registers as a unit: the functions it carries are its callbacks, each compiled to eBPF and run by
+the kernel at a scheduling event, and its scalar fields configure it. <a href="../modules/bpf.scx.html#bpf.scx.scheduler">bpf.scx.scheduler</a> declares
+one, and the object <code>lunatik bpf</code> writes carries a <code>.struct_ops.link</code> section rather than a program
+per device hook, which needs libbpf 1.2.0 or later on the machine that loads it: below it <code>lunatik run</code>
+refuses with <code>sched_ext needs libbpf 1.2.0</code>.</p>
+
+<p>This first slice is the minimal scheduler, a <code>name</code> and an <code>init</code> callback that takes no argument
+and returns <code>0</code> to let it load:</p>
+
+<pre>
+<span class="keyword">local</span> scx = <span class="global">require</span>(<span class="string">"bpf.scx"</span>)
+
+<span class="keyword">return</span> scx.<span class="function-name">scheduler</span>{
+    name = <span class="string">"minimal"</span>,
+    init = <span class="keyword">function</span>() <span class="keyword">return</span> <span class="number">0</span> <span class="keyword">end</span>,
+}
+</pre>
+
+
+
+
+<pre>
+sudo lunatik bpf -o /usr/<span class="keyword">local</span>/lib/bpf/luaebpf/minimal.bpf.o minimal.bpf.lua
+sudo lunatik run minimal
+</pre>
+
+
+<p>A scheduler takes <strong>no device</strong>: the kernel attaches it to no interface, it registers its
+<code>struct_ops</code> with <code>sched_ext</code> as a whole, and from then on it schedules every task. So <code>lunatik run</code>
+takes no <code>--dev</code>, and one given a scheduler is refused, <code>minimal is a scheduler and takes no device</code>,
+as a device program given no <code>--dev</code> is refused the missing one. The run registers the scheduler and
+pins the link that holds it at <code>/sys/fs/bpf/lunatik/minimal/&lt;name&gt;-link</code>, the way it pins a device
+program&rsquo;s link, so the scheduler stays registered once the command has exited; <code>lunatik stop minimal</code>
+unregisters it and the kernel&rsquo;s default scheduler takes over again.</p>
+
+<p><code>init</code> returns an <code>s32</code>, and one that returns no value returns <code>0</code>. A boolean is refused, <code>the verdict
+may be a boolean here; return an action&lt;code&gt;, and so is a value the compiler holds that no &lt;/code&gt;s32&lt;code&gt; does, &lt;/code&gt;the
+verdict 4294967296 is not an s32</code>. It <a href="#when-a-program-cannot-be-compiled-or-computed">stops</a> where a
+device program does, and where it computes such a value, and returns <code>-1</code> there. <code>sched_ext</code> then disables the scheduler as it enables it and logs
+<code>ops.init() failed (-1)</code>, and the run reports no failure, since <code>sched_ext</code> reports a failed <code>init</code>
+in the kernel&rsquo;s log rather than to the registration. A program file declares one scheduler, since
+<code>sched_ext</code> enables one at a time, and no device program beside it, which <code>lunatik run</code> would not
+attach.</p>
+
+<p>A scheduler names a kernel Lua script beside it as a device program does, <code>minimal.lua</code>, whose
+runtime <code>lunatik run</code> starts before it registers the scheduler. No callback
+<a href="#calls-into-a-kernel-lua-runtime">calls into it</a> yet: the call passes the context, which a
+scheduler&rsquo;s callback does not take, and is refused, <code>a call into the runtime passes the context,
+which the program's parameter does not hold</code>. The minimal scheduler names none, so no runtime starts
+and <code>lunatik list</code> does not name it.</p>
+
+<p><code>lunatik bpf</code> reads the kernel&rsquo;s <code>sched_ext_ops</code> from its BTF, so it compiles a scheduler only where
+that BTF carries the struct, a kernel built with <code>CONFIG_SCHED_CLASS_EXT</code>: elsewhere the file is
+refused, <code>the kernel BTF has no struct &apos;sched_ext_ops&apos;</code>. The members the object sets, <code>init</code> and
+<code>name</code> here, libbpf matches to the kernel&rsquo;s struct by name, at the kernel&rsquo;s own byte offsets and
+whole size, so the object carries only those and loads on any kernel of that layout.</p>
+
 <p><a name="How_a_program_file_becomes_a_program"></a></p>
 
 <h2 id="how-a-program-file-becomes-a-program">How a program file becomes a program</h2>
 
-<pre><code>   lunatik bpf -o filter.bpf.o filter.bpf.lua               on the host
+<pre><code>   luaebpf -o filter.bpf.o filter.bpf.lua                   on the host
 
    filter.bpf.lua
    +----------------------------------------------------+
@@ -1171,14 +1784,14 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
           |
           | 2. the Lua of the CLI (lua5.5) runs the body from that chunk;
           |    require finds bpf.xdp, bpf.tc, bpf.map and lunatik,
-          |    then the kernel scripts under /lib/modules/lua/, or the
-          |    --scripts directory
+          |    then the kernel scripts under /lib/modules/lua/ and the ones
+          |    luaebpf installs, or the --scripts directory alone
           v
    the programs and the maps the body declared
           |
           | 3. the translator turns each program function, and each Lua
           |    function it calls, into eBPF instructions; outside the
-          |    subset, lunatik: file:line: reason, exit 1, no object
+          |    subset, luaebpf: file:line: reason, exit 1, no object
           v
    eBPF instructions, each one tagged with its Lua line
           |
@@ -1189,11 +1802,14 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 </code></pre>
 
 <p>A program file, <code>&lt;name&gt;.bpf.lua</code>, may declare several programs. Each is named by the <code>name</code> its
-constructor takes, or after the file, and <code>lunatik run --dev</code> attaches every one of them, as
+constructor takes, or after the file, and a run attaches every one of them, the TC
+programs of a hook one after the other on its tcx chain in the order the file declares them, as
 <a href="https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#compiled-programs">Compiled programs</a> describes.</p>
 
-<p><code>lunatik bpf</code> compiles for the kernel <code>lunatik.config</code> names, which <code>make</code> writes from the kernel
-tree Lunatik is built against. Three facts of that kernel change what compiles:</p>
+<p><a href="../modules/luaebpf.html#">luaebpf</a> compiles for the kernel <code>lunatik.config</code> names, the one whose tree <code>make</code> was handed, the
+running kernel&rsquo;s by default, and not the one a compile runs on: a host that changes its kernel builds
+and installs again. It is an installed Lunatik&rsquo;s, or luaebpf&rsquo;s copy where there is none. Three facts of
+that kernel change what compiles:</p>
 
 <ul>
 <li>Linux 6.9 or later compiles a <code>for</code> whose bounds the program computes; an earlier kernel
@@ -1224,10 +1840,10 @@ the machine that loads it.</p>
 
 <footer class="site-footer">
 <div>
-<span>luaebpf 0.1 ·
+<span>luaebpf 0.2 ·
 <a href="../master/topics/08-luaebpf.md.html">master docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-11-22 21:19:23</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:22:17</span>
 </div>
 </footer>
 </body>

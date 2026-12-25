@@ -14,11 +14,6 @@ local frames   = require("luaebpf.emit.frame")
 local loads    = require("luaebpf.emit.loads")
 local map      = require("luaebpf.emit.map")
 
-local BOOL  <const> = abstract.BOOL
-local INT   <const> = abstract.INT
-local MAYBE <const> = map.MAYBE
-local NIL   <const> = abstract.NIL
-
 local branch = {}
 
 local relations = {
@@ -66,7 +61,7 @@ local function equality(frame, pc, a, b)
 		if a.t ~= b.t then
 			return false -- Lua's '==' is false across types
 		end
-		if a.t == INT or a.t == BOOL then
+		if a.t == abstract.INT or a.t == abstract.BOOL then
 			return nil
 		end
 	end
@@ -104,7 +99,7 @@ end
 
 local function compareconst(frame, pc, ins, state, relation, value)
 	local a, b = state[ins.a], abstract.value{t = abstract.typeof(value), k = value}
-	if relation == "EQ" and b.t == NIL and a:isoptional() then
+	if relation == "EQ" and b.t == abstract.NIL and a:isoptional() then
 		return frame:testoptional(pc, ins, state, not ins.k)
 	end
 	local answer = decided(frame, pc, relation, a, b)
@@ -130,7 +125,7 @@ end
 function branch.TEST(frame, pc, ins, state)
 	local value = state[ins.a]
 	-- a register nil on one path holds 0 there, the word a lookup that found nothing leaves
-	if value.t | NIL == MAYBE | NIL then
+	if value.t | abstract.NIL == map.MAYBE | abstract.NIL then
 		return map.testlookup(frame, pc, ins, state)
 	end
 	if value:isoptional() then

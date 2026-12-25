@@ -20,28 +20,23 @@ local frames   = require("luaebpf.emit.frame")
 local reads = {}
 
 local ANSWER <const> = abstract.type("context answer", "word", "untested", "optional")
-local BYTE   <const> = frames.BYTE
-local CTX    <const> = abstract.type("context", "proxy", reads)
-local INT    <const> = abstract.INT
 
 -- a setter is called with the receiver and the value, both of which OP_CALL counts
 local VALUEARGS <const> = 2
-
-local kinds = {}
 
 local context = {}
 
 ---
 -- The type of a register that holds the context.
 -- @field luaebpf.emit.context.CTX
-context.CTX = CTX
+context.CTX = abstract.type("context", "proxy", reads)
 
 ---
 -- What a method of the context does, a function per kind, which the method's row in the context's table
 -- names, called as `lower(frame, pc, ins, state, name, row)`, `name` the method's. `luaebpf.emit.packet`
 -- adds `packet`, since the packet is read through the context.
 -- @field luaebpf.emit.context.kinds
-context.kinds = kinds
+context.kinds = {}
 
 ---
 -- The kernel's own layout of the context struct, from its BTF, read once per program.
@@ -73,7 +68,7 @@ reads.SETFIELD = reads.GETFIELD
 local function loadfield(frame, state, dst, ctx, field)
 	frame.code:load(insn.reg.R2, frame:fetch(ctx, insn.reg.R1), field.offset, field.size)
 	frame:setreg(dst, insn.reg.R2)
-	state[dst] = abstract.value{t = INT, name = field.name}
+	state[dst] = abstract.value{t = abstract.INT, name = field.name}
 end
 
 ---
@@ -98,7 +93,7 @@ local function storefield(frame, pc, ins, state, field)
 	local value = state[ins.a + 2]
 	frame:checktype(pc, value:isinteger(), field.name, "a number", value)
 	local src = frame:getreg(pc, state, ins.a + 2, insn.reg.R2)
-	local bits = field.size * BYTE
+	local bits = field.size * frames.BYTE
 	if value.k == nil then
 		frame:fitsunsigned(pc, src, field.size, "out of bounds")
 	else
@@ -107,21 +102,21 @@ local function storefield(frame, pc, ins, state, field)
 	frame.code:store(frame:fetch(ins.a + 1, insn.reg.R1), field.offset, src, field.size)
 end
 
-function kinds.read(frame, _, ins, state, _, row)
+function context.kinds.read(frame, _, ins, state, _, row)
 	loadfield(frame, state, ins.a, ins.a + 1, context.layout(frame)[row.member])
 end
 
 -- a setter answers the field it stored, read back
-function kinds.readwrite(frame, pc, ins, state, name, row)
+function context.kinds.readwrite(frame, pc, ins, state, name, row)
 	if ins.b > VALUEARGS then
 		storefield(frame, pc, ins, state, context.layout(frame)[row.member])
 	end
-	kinds.read(frame, pc, ins, state, name, row)
+	context.kinds.read(frame, pc, ins, state, name, row)
 end
 
 -- a number the context may lack: 0 is a value of its field, so `present`, a field of its own, says
 -- whether the context has it
-function kinds.optional(frame, _, ins, state, name, row)
+function context.kinds.optional(frame, _, ins, state, name, row)
 	local code, fields, absent = frame.code, context.layout(frame), frame.code:label()
 	local present, field = fields[row.present], fields[row.member]
 	local ctx = frame:fetch(ins.a + 1, insn.reg.R1)
@@ -138,7 +133,7 @@ end
 function reads.method(frame, pc, ins, state, callee)
 	local row = frame.unit.context.methods[callee.name]
 	frame:check(pc, row, "the context has no method '%s'", callee.name)
-	kinds[row.kind](frame, pc, ins, state, callee.name, row)
+	context.kinds[row.kind](frame, pc, ins, state, callee.name, row)
 end
 
 return context

@@ -13,8 +13,6 @@ local insn     = require("luaebpf.insn")
 local abstract = require("luaebpf.emit.abstract")
 local frames   = require("luaebpf.emit.frame")
 
-local INT <const> = abstract.INT
-
 local MININT <const> = 1 << 63
 
 local INTSIZE <const> = 4 -- bpf_iter_num_new answers an int, and bpf_iter_num_next points at one
@@ -31,7 +29,7 @@ local forloop = {}
 local function bounded(state, a)
 	for i = a, a + 2 do
 		local value = state[i]
-		if value.t ~= INT or value.k == nil then
+		if value.t ~= abstract.INT or value.k == nil then
 			return false
 		end
 	end
@@ -142,9 +140,9 @@ function forloop.FORPREP(frame, pc, ins, state)
 		if not proven then
 			iterated(frame, pc, ins, state, a)
 		end
-		state[a] = abstract.value{t = INT}
-		state[a + 1] = abstract.value{t = INT, k = step}
-		state[a + 2] = abstract.value{t = INT}
+		state[a] = abstract.value{t = abstract.INT}
+		state[a + 1] = abstract.value{t = abstract.INT, k = step}
+		state[a + 2] = abstract.value{t = abstract.INT}
 		frame:reach(pc + ins.bx + 2, state)
 		frame:reach(pc + 1, state)
 	end
@@ -192,8 +190,8 @@ function forloop.FORLOOP(frame, pc, ins, state)
 	else
 		iterating(frame, pc, ins, state, frame.loops[#frame.loops])
 	end
-	state[a] = abstract.value{t = INT}
-	state[a + 2] = abstract.value{t = INT}
+	state[a] = abstract.value{t = abstract.INT}
+	state[a + 2] = abstract.value{t = abstract.INT}
 	frame:reach(pc + 1 - ins.bx, state)
 	frame:reach(pc + 1, state)
 	return false

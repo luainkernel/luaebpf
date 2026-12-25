@@ -19,11 +19,11 @@ local frames   = require("luaebpf.emit.frame")
 -- holds, declared in place below
 local packetreads, viewreads, codecreads = {}, {}, {}
 
-local CTX    <const> = context.CTX
-local INT    <const> = abstract.INT
-local PACKET <const> = abstract.type("packet", "proxy", packetreads)
-local VALUE  <const> = frames.VALUE
-local VIEW   <const> = abstract.type("view", "proxy", viewreads)
+local packet = {}
+
+packet.PACKET = abstract.type("packet", "proxy", packetreads)
+
+local VIEW <const> = abstract.type("view", "proxy", viewreads)
 
 -- MAX_PACKET_OFF: the verifier refuses arithmetic between a packet pointer and a register whose
 -- range it does not know, and find_good_pkt_pointers leaves a pointer no range at all once the
@@ -53,8 +53,6 @@ local ACCESSARGS <const> = 2
 
 -- a view is made with the receiver, the packet and the offset, each of which OP_CALL counts
 local VIEWARGS <const> = 3
-
-local packet = {PACKET = PACKET}
 
 -- how the packet is read, by the kind the context names, declared in place below: `load`, R1 := the
 -- access's bytes at the offset in Lua register at plus a constant, of the packet in Lua register
@@ -104,13 +102,13 @@ function packets.copied.load(frame, pc, source, at, plus, access)
 	frame:move(frame:fetch(source, insn.reg.R1), insn.reg.R1)
 	code:branchi(insn.jump.JGT, insn.reg.R2, packet.copymax, past)
 	code:alu(insn.alu.MOV, insn.reg.R3, insn.reg.FP)
-	code:alui(insn.alu.ADD, insn.reg.R3, VALUE)
+	code:alui(insn.alu.ADD, insn.reg.R3, frames.VALUE)
 	code:set(insn.reg.R4, access.size)
 	code:helper(packet.loadbytes)
 	if frame.drop ~= "loadbytes" then
 		code:branchi(insn.jump.JNE, insn.reg.R0, 0, past)
 	end
-	code:load(insn.reg.R1, insn.reg.FP, VALUE, access.size)
+	code:load(insn.reg.R1, insn.reg.FP, frames.VALUE, access.size)
 end
 
 local function packetof(frame)
@@ -132,7 +130,7 @@ end
 
 function packets.direct.len(frame, _, ins, state)
 	frame:setreg(ins.a, span(frame, frame:fetch(ins.b, insn.reg.R3)))
-	state[ins.a] = abstract.value{t = INT}
+	state[ins.a] = abstract.value{t = abstract.INT}
 end
 packets.copied.len = context.len
 
@@ -151,7 +149,7 @@ function context.kinds.packet(frame, pc, ins, state, name, row)
 	frame:check(pc, not row.layered or ins.b <= LAYERARGS, "'%s' with a layer is not compiled yet", name)
 	local ctx = frame:fetch(ins.a + 1, insn.reg.R3)
 	frame:setreg(ins.a, ctx)
-	state[ins.a] = abstract.value{t = PACKET, name = name}
+	state[ins.a] = abstract.value{t = packet.PACKET, name = name}
 end
 
 -- whether a value the body holds is a struct codec, whose view a compiled function makes
@@ -167,7 +165,7 @@ function codecreads.method(frame, pc, ins, state, callee)
 	frame:check(pc, callee.name == "view", "a codec's '%s' cannot be called in a compiled function", callee.name)
 	frame:check(pc, ins.b - 1 >= VIEWARGS, "'view' takes the packet and an offset")
 	local data, at = state[ins.a + 2], state[ins.a + 3]
-	frame:checktype(pc, data.t == PACKET, "view", "the packet", data)
+	frame:checktype(pc, data.t == packet.PACKET, "view", "the packet", data)
 	frame:checktype(pc, at:isinteger(), "view", "an offset", at)
 	frame:setreg(ins.a, frame:fetch(ins.a + 3, insn.reg.R1))
 	state[ins.a] = abstract.value{t = VIEW, codec = callee.recv.k}
@@ -219,7 +217,7 @@ end
 local function holder(frame, pc, state)
 	for i = 0, frame.proto.numparams - 1 do
 		local value = state[i]
-		if value.t == CTX or value.t == PACKET then
+		if value.t == context.CTX or value.t == packet.PACKET then
 			return i
 		end
 	end
@@ -228,7 +226,7 @@ end
 
 -- a field of a view: one packet read, at the view's offset plus the field's, of the field's width or
 -- of the load that covers a bitfield, then read as the codec reads it
-local function viewfield(frame, pc, ins, state, value, key)
+function viewreads.GETFIELD(frame, pc, ins, state, value, key)
 	frame:check(pc, value.codec, "a view here is of more than one struct")
 	local field = fieldof(value.codec, key)
 	frame:check(pc, field, "a view has no field '%s'", key)
@@ -237,7 +235,6 @@ local function viewfield(frame, pc, ins, state, value, key)
 		string.format("field '%s'", key))
 	frame:decode(state, ins.a, field, key)
 end
-viewreads.GETFIELD = viewfield
 
 return packet
 

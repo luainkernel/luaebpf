@@ -23,9 +23,6 @@ local KEYTABLE <const> = abstract.type("map key or value", keyreads)
 local COPIED <const> = "a map key or value cannot be copied in a compiled function"
 local FIELD  <const> = "map key or value field"
 
--- a map holds what its spec packs, and a compiled function has only numbers to pack
-local NUMBER <const> = "a %s is a number here"
-
 ---
 -- A map key, or a queue's record, in the abstract state: the `NEWTABLE` that built it, as `site`, the
 -- fields it was given, each with the number the compiler holds for it or `true`, as `given`, and the
@@ -37,9 +34,10 @@ local mapkey = abstract.base:new{}
 local key = {}
 
 ---
--- What a refusal says of a value a map would pack that is no number, a format of what the value is.
+-- What a refusal says of a value a map would pack that is no number, a format of what the value is: a
+-- map holds what its spec packs, and a compiled function has only numbers to pack.
 -- @field luaebpf.emit.key.NUMBER
-key.NUMBER = NUMBER
+key.NUMBER = "a %s is a number here"
 
 local function new(site, given, copied)
 	return mapkey:new{t = KEYTABLE, site = site, given = given, copied = copied}
@@ -200,12 +198,12 @@ end
 local function fieldvalue(frame, pc, ins, state)
 	if ins.k then
 		local held = frame:constant(pc, ins.c)
-		frame:check(pc, math.type(held) == "integer", NUMBER, FIELD)
+		frame:check(pc, math.type(held) == "integer", key.NUMBER, FIELD)
 		frame.code:set(insn.reg.R1, held)
 		return insn.reg.R1, held
 	end
 	local value = state[ins.c]
-	frame:check(pc, value:isinteger(), NUMBER, FIELD)
+	frame:check(pc, value:isinteger(), key.NUMBER, FIELD)
 	return frame:getreg(pc, state, ins.c, insn.reg.R1), value.k
 end
 

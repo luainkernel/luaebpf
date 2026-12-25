@@ -20,12 +20,12 @@ local queue    = require("luaebpf.emit.queue")
 -- declared in place below
 local mapreads, recordreads = {}, {}
 
-local KEY    <const> = frames.KEY
-local MAYBE  <const> = abstract.type("map value", "proxy", "untested") -- a map value the program has not tested yet
-local NIL    <const> = abstract.NIL
+local map = {}
+
+map.MAYBE = abstract.type("map value", "proxy", "untested") -- a map value the program has not tested yet
+
 -- a struct map value, read a field at a time
 local RECORD <const> = abstract.type("struct map value", "proxy", recordreads)
-local VALUE  <const> = frames.VALUE
 
 local LOOKUP <const> = 1 -- BPF_FUNC_map_lookup_elem
 local UPDATE <const> = 2 -- BPF_FUNC_map_update_elem
@@ -35,8 +35,6 @@ local ENOENT <const> = -2 -- what a delete of a key the map does not hold answer
 local NULL   <const> = 0  -- what a lookup of a key the map does not hold answers
 
 local READONLY <const> = "a struct map value is read-only in a compiled function"
-
-local map = {MAYBE = MAYBE}
 
 -- the register a key or a value is in, held to its spec: at compile time when the compiler
 -- holds it, as the kernel's bpf.map packs it with string.pack
@@ -76,8 +74,8 @@ end
 local function keyed(frame, pc, state, register, map)
 	local spec = map.key
 	if spec.fields == nil then
-		mapslot(frame, KEY, packed(frame, pc, state, register, spec, "map key", insn.reg.R3), spec.size)
-		return KEY
+		mapslot(frame, frames.KEY, packed(frame, pc, state, register, spec, "map key", insn.reg.R3), spec.size)
+		return frames.KEY
 	end
 	local built = state[register]
 	tabled(frame, pc, mapkey.is(built), map)
@@ -89,15 +87,15 @@ local function constkey(frame, pc, map, index)
 	tabled(frame, pc, map.key.fields == nil, map)
 	frame:packable(pc, map.key.format, index, "map key")
 	frame.code:set(insn.reg.R3, index)
-	mapslot(frame, KEY, insn.reg.R3, map.key.size)
-	return KEY
+	mapslot(frame, frames.KEY, insn.reg.R3, map.key.size)
+	return frames.KEY
 end
 
-local function maplookup(frame, ins, state, map, at)
-	maphelper(frame, map, at)
+local function maplookup(frame, ins, state, target, at)
+	maphelper(frame, target, at)
 	frame.code:helper(LOOKUP)
 	frame:setreg(ins.a, insn.reg.R0)
-	state[ins.a] = abstract.value{t = MAYBE, map = map, name = map.name}
+	state[ins.a] = abstract.value{t = map.MAYBE, map = target, name = target.name}
 end
 
 -- the value a store writes, held to the map's spec, or nil for the assignment that deletes the entry
@@ -113,7 +111,7 @@ local function stored(frame, pc, ins, state, map)
 		return insn.reg.R4
 	end
 	local held = state[ins.c]
-	if held.t == NIL then
+	if held.t == abstract.NIL then
 		return nil
 	end
 	return packed(frame, pc, state, ins.c, map.value, "map value", insn.reg.R4)
@@ -133,9 +131,9 @@ local function mapstore(frame, pc, ins, state, map, at)
 		code:place(absent)
 		return
 	end
-	mapslot(frame, VALUE, value, map.value.size)
+	mapslot(frame, frames.VALUE, value, map.value.size)
 	maphelper(frame, map, at)
-	frame:address(insn.reg.R3, VALUE)
+	frame:address(insn.reg.R3, frames.VALUE)
 	code:set(insn.reg.R4, ANY)
 	code:helper(UPDATE)
 	-- the kernel's bpf.map raises on an update the map refuses
@@ -160,7 +158,7 @@ end
 
 -- one field of a struct value, at the offset and the width its codec carries, read as the codec reads
 -- it
-local function mapfield(frame, pc, ins, state, value, key)
+function recordreads.GETFIELD(frame, pc, ins, state, value, key)
 	frame:tested(pc, value)
 	local field = mapfrom(frame, pc, value).value.fields[key]
 	frame:check(pc, field, "a map value has no field '%s'", key)
@@ -169,8 +167,6 @@ local function mapfield(frame, pc, ins, state, value, key)
 	frame.code:load(insn.reg.R1, ptr, at, field.size)
 	frame:decode(state, ins.a, field, key)
 end
-
-recordreads.GETFIELD = mapfield
 
 function recordreads.SETFIELD(frame, pc)
 	frame:refuse(pc, READONLY)
@@ -187,7 +183,7 @@ recordreads.GETTABLE = recordreads.GETI
 local function isrecord(value)
 	return value.map ~= nil and value.map.value.fields ~= nil
 end
-abstract.kind(MAYBE, isrecord, recordreads)
+abstract.kind(map.MAYBE, isrecord, recordreads)
 
 -- a map holds what its spec packs, a number or a struct, so a name is no key of one
 local function keynumber(frame, pc, _, _, container)

@@ -17,19 +17,22 @@ local abstract = require("luaebpf.emit.abstract")
 
 local NREGS    <const> = 4   -- Lua registers 0..3 live in r6..r9; the rest spill to the frame
 local FIRST    <const> = insn.reg.R6
-local SLOT     <const> = 8
-local NBITS    <const> = 64
-local BYTE     <const> = 8   -- bits
+
+local frames = {}
+
+frames.SLOT  = 8
+frames.NBITS = 64
+frames.BYTE  = 8 -- bits
 
 -- the words every frame reserves: the flag a callee raises through the pointer its caller
 -- passed, where the callee keeps that pointer, since R1-R5 do not survive a nested call, and
 -- the key and the value a map helper is handed by address, the value also where a packet read
 -- copies its bytes
 local RESERVED <const> = 4
-local ABORTED  <const> = -SLOT
-local CALLER   <const> = -SLOT * 2
-local KEY      <const> = -SLOT * 3
-local VALUE    <const> = -SLOT * 4
+frames.ABORTED = -frames.SLOT
+frames.CALLER  = -frames.SLOT * 2
+frames.KEY     = -frames.SLOT * 3
+frames.VALUE   = -frames.SLOT * 4
 
 local PAST     <const> = math.maxinteger -- where an abort jumps to: past every loop
 
@@ -38,12 +41,7 @@ local widths = {8, 4, 2, 1}
 
 -- the kfuncs of the kernel's open-coded iterator (kernel/bpf/bpf_iter.c), which counts the passes of
 -- a loop whose bound the program computes, and which the kernel holds until the program destroys it
-local iterator = {new = "bpf_iter_num_new", next = "bpf_iter_num_next", destroy = "bpf_iter_num_destroy"}
-
-local frames = {
-	NREGS = NREGS, SLOT = SLOT, NBITS = NBITS, BYTE = BYTE, RESERVED = RESERVED, ABORTED = ABORTED,
-	CALLER = CALLER, KEY = KEY, VALUE = VALUE, iterator = iterator,
-}
+frames.iterator = {new = "bpf_iter_num_new", next = "bpf_iter_num_next", destroy = "bpf_iter_num_destroy"}
 
 ---
 -- The frame of a function being lowered: the function, the code its lowering emits, and what the walk
@@ -173,7 +171,7 @@ local function spilled(i)
 end
 
 local function offset(i)
-	return -SLOT * (i - NREGS + 1 + RESERVED)
+	return -frames.SLOT * (i - NREGS + 1 + RESERVED)
 end
 
 -- the words above those the lowerings hold: the ones every frame reserves and the Lua registers that spill
@@ -187,7 +185,7 @@ end
 -- @function luaebpf.emit.frame.stackframe:depth
 -- @treturn integer
 function stackframe:depth()
-	return (above(self) + self.holds + #self.loops) * SLOT
+	return (above(self) + self.holds + #self.loops) * frames.SLOT
 end
 
 ---
@@ -219,7 +217,7 @@ function stackframe:hold(pc, owner)
 		self.changed = true
 		self:stack(pc, self:depth())
 	end
-	return -SLOT * (above(self) + word)
+	return -frames.SLOT * (above(self) + word)
 end
 
 ---
@@ -231,7 +229,7 @@ end
 -- @treturn integer the offset of the lowest of them from the frame pointer
 -- @raise what `stack` raises, where they take the frame past what eBPF allows
 function stackframe:below(pc, size)
-	local bottom = self:depth() + (size + SLOT - 1) // SLOT * SLOT
+	local bottom = self:depth() + (size + frames.SLOT - 1) // frames.SLOT * frames.SLOT
 	self:stack(pc, bottom)
 	return -bottom
 end
@@ -245,8 +243,8 @@ end
 -- @raise what `below` raises
 function stackframe:zeroed(pc, size)
 	local at = self:below(pc, size)
-	for word = 0, (size + SLOT - 1) // SLOT - 1 do
-		self.code:storei(insn.reg.FP, at + word * SLOT, 0)
+	for word = 0, (size + frames.SLOT - 1) // frames.SLOT - 1 do
+		self.code:storei(insn.reg.FP, at + word * frames.SLOT, 0)
 	end
 	return at
 end
@@ -271,7 +269,7 @@ function stackframe:storebytes(at, size)
 	local done = 0
 	while done < size do
 		local width = piece(at + done, size - done)
-		local shift = (self.unit.bigendian and size - done - width or done) * BYTE
+		local shift = (self.unit.bigendian and size - done - width or done) * frames.BYTE
 		local src = insn.reg.R1
 		if shift ~= 0 then
 			src = self:move(insn.reg.R1, insn.reg.R2)
@@ -455,7 +453,7 @@ end
 -- @tparam integer dst the eBPF register
 -- @tparam integer size the bytes it holds
 function stackframe:extend(dst, size)
-	local shift = NBITS - size * BYTE
+	local shift = frames.NBITS - size * frames.BYTE
 	self.code:alui(insn.alu.LSH, dst, shift)
 	self.code:alui(insn.alu.ARSH, dst, shift)
 end
@@ -482,7 +480,7 @@ local function whole(frame, dst, field)
 	if field.bigendian and field.size > 1 then
 		frame.code:swap(dst, field.size)
 	end
-	if field.signed and field.size * BYTE < NBITS then
+	if field.signed and field.size * frames.BYTE < frames.NBITS then
 		frame:extend(dst, field.size)
 	end
 end
@@ -555,7 +553,7 @@ end
 -- @function luaebpf.emit.frame.stackframe:leave
 function stackframe:leave()
 	for i = #self.loops, 1, -1 do
-		self:iterate(iterator.destroy, self.loops[i])
+		self:iterate(frames.iterator.destroy, self.loops[i])
 	end
 	self.loops = {}
 end
@@ -583,7 +581,7 @@ function stackframe:exits()
 	for _, exit in ipairs(self.routes) do
 		self.code:source(exit.loop.line)
 		self.code:place(exit.label)
-		self:iterate(iterator.destroy, exit.loop)
+		self:iterate(frames.iterator.destroy, exit.loop)
 		self.code:jump(exit.to)
 	end
 end
@@ -653,7 +651,7 @@ end
 function stackframe:fitsunsigned(pc, src, size, reason)
 	local code = self.code
 	code:alu(insn.alu.MOV, insn.reg.R5, src)
-	code:alui(insn.alu.RSH, insn.reg.R5, size * BYTE)
+	code:alui(insn.alu.RSH, insn.reg.R5, size * frames.BYTE)
 	code:branchi(insn.jump.JNE, insn.reg.R5, 0, self:stop(pc, reason))
 end
 
@@ -665,7 +663,7 @@ end
 -- @tparam integer src the eBPF register holding the value
 -- @tparam table spec `{size, signed}`
 function stackframe:fits(pc, src, spec)
-	if spec.size * BYTE == NBITS then
+	if spec.size * frames.BYTE == frames.NBITS then
 		return
 	end
 	if not spec.signed then

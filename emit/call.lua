@@ -14,12 +14,6 @@ local abstract = require("luaebpf.emit.abstract")
 local frames   = require("luaebpf.emit.frame")
 local packet   = require("luaebpf.emit.packet")
 
-local ABORTED <const> = frames.ABORTED
-local BOOL    <const> = abstract.BOOL
-local INT     <const> = abstract.INT
-local NIL     <const> = abstract.NIL
-local PACKET  <const> = packet.PACKET
-
 local MAXARGS <const> = 4 -- MAX_BPF_FUNC_REG_ARGS, less the register the abort pointer takes
 
 local call = {}
@@ -33,8 +27,8 @@ end
 -- a verdict is one of its program type's actions, which no bits of nil or of a boolean are
 local function checkverdict(frame, pc, value)
 	-- a register carries nil and 0 as one word
-	frame:check(pc, value.t & NIL == 0, "the verdict may be nil here; test it first")
-	frame:check(pc, value.t & BOOL == 0, "the verdict may be a boolean here; return an action")
+	frame:check(pc, value.t & abstract.NIL == 0, "the verdict may be nil here; test it first")
+	frame:check(pc, value.t & abstract.BOOL == 0, "the verdict may be a boolean here; return an action")
 	local actions = frame.unit.actions
 	frame:check(pc, not isoutside(actions, value), "the verdict %d is not %s", value.k, actions.name)
 end
@@ -66,8 +60,8 @@ end
 
 local function returns(frame, pc, state, i)
 	frame:leave()
-	if i == nil or state[i].t == NIL then -- the hook reads 'return' and 'return nil' alike
-		frame.rettype = frame.rettype | NIL
+	if i == nil or state[i].t == abstract.NIL then -- the hook reads 'return' and 'return nil' alike
+		frame.rettype = frame.rettype | abstract.NIL
 		if frame.drop ~= "verdict" then
 			frame.code:set(insn.reg.R0, frame.isprogram and frame.default or 0)
 		end
@@ -111,7 +105,7 @@ local function parameters(frame, pc, ins, state)
 	local params = {}
 	for i = 1, nargs do
 		local value = state[ins.a + i]
-		frame:check(pc, value.t == INT or value.t == PACKET,
+		frame:check(pc, value.t == abstract.INT or value.t == packet.PACKET,
 			"argument #%d is a %s, and a compiled call passes numbers and packets", i, value:typename())
 		params[i] = value.t
 	end
@@ -119,10 +113,10 @@ local function parameters(frame, pc, ins, state)
 end
 
 local function invoke(frame, target, nargs)
-	frame.code:storei(insn.reg.FP, ABORTED, 0)
-	frame:address(insn.reg.R1 + nargs, ABORTED)
+	frame.code:storei(insn.reg.FP, frames.ABORTED, 0)
+	frame:address(insn.reg.R1 + nargs, frames.ABORTED)
 	frame.code:call(target.name)
-	frame.code:load(insn.reg.R1, insn.reg.FP, ABORTED)
+	frame.code:load(insn.reg.R1, insn.reg.FP, frames.ABORTED)
 	frame.code:branchi(insn.jump.JNE, insn.reg.R1, 0, frame:abort())
 end
 

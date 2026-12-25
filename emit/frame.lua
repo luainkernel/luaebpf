@@ -101,10 +101,10 @@ end
 -- @param cond whether `name` takes the value
 -- @tparam string name what takes the value, a method, a setter or `for`
 -- @tparam string expected what it takes, `a number` or `the packet`
--- @tparam[opt] table value the value it is given
+-- @tparam table value the value it is given
 -- @raise `<file>:<line>: '<name>' takes <expected>, not a <type>`, `an` before a vowel
 function stackframe:checktype(pc, cond, name, expected, value)
-	local given = abstract.typename(value)
+	local given = value:typename()
 	self:check(pc, cond, "'%s' takes %s, not %s %s", name, expected, given:match("^[aeiou]") and "an" or "a", given)
 end
 
@@ -157,8 +157,8 @@ function stackframe:reach(pc, state)
 	end
 	for i, value in pairs(state) do
 		local previous = entry[i]
-		local merged = previous == nil and value or previous:join(value)
-		if previous == nil or not previous:same(merged) then
+		local merged = previous:join(value)
+		if not previous:same(merged) then
 			entry[i] = merged
 			self.changed = true
 		end
@@ -302,10 +302,10 @@ end
 -- pointer be used only where the program has tested it.
 -- @function luaebpf.emit.frame.stackframe:tested
 -- @tparam integer pc the instruction, whose line a refusal names
--- @tparam[opt] table value the value in the abstract state
+-- @tparam table value the value in the abstract state
 -- @raise `<chunk>:<line>: '<name>' may be nil here; test it first`, `a value` for one with no name
 function stackframe:tested(pc, value)
-	if value ~= nil and (value.t & abstract.classes.untested) ~= 0 then
+	if (value.t & abstract.classes.untested) ~= 0 then
 		self:refuse(pc, "%s may be nil here; test it first", value:named("a value"))
 	end
 end
@@ -322,10 +322,10 @@ end
 --   no value in the kernel here` for a register whose type holds no word or that no path set
 function stackframe:getreg(pc, state, i, scratch)
 	local value = state[i]
-	local mask = value ~= nil and value.t or 0
+	local mask = value.t
 	self:tested(pc, value)
 	self:check(pc, mask ~= 0 and (mask & ~abstract.classes.word) == 0, "a %s has no value in the kernel here",
-		abstract.typename(value))
+		value:typename())
 	return self:fetch(i, scratch)
 end
 
@@ -403,7 +403,7 @@ end
 -- @raise `<chunk>:<line>: a <type> has no truth value in a compiled function`
 function stackframe:truth(pc, state, i)
 	local value = state[i]
-	local mask = value ~= nil and value.t or 0
+	local mask = value.t
 	if mask == abstract.INT then
 		return true
 	end
@@ -411,7 +411,7 @@ function stackframe:truth(pc, state, i)
 		return false
 	end
 	self:check(pc, mask ~= 0 and (mask & ~(abstract.BOOL | abstract.NIL | abstract.classes.untested)) == 0,
-		"a %s has no truth value in a compiled function", abstract.typename(value))
+		"a %s has no truth value in a compiled function", value:typename())
 	return nil
 end
 

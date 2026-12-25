@@ -215,9 +215,11 @@ and the handlers it reads by, while the name a refusal gives the value and the j
 alone.
 
 `emit/init.lua` walks a function's bytecode carrying an abstract state, the type of each register
-and the value the compiler holds for it, if any. Each edge leaves its state at the instruction it
-reaches, and where two paths meet, the join in `abstract.lua` keeps the types of both and a value only
-where both agree. A numeric `for` jumps backwards, so the walk runs again until no state widens, at
+and the value the compiler holds for it, if any. A register no path has set holds `abstract.unset`, a
+value of no type, so a lowering calls a method on whatever a register holds. Each edge leaves its
+state at the instruction it reaches, and where two paths meet, the join in `abstract.lua` keeps the
+types of both and a value only where both agree, or the other path's value where one left the register
+unset. A numeric `for` jumps backwards, so the walk runs again until no state widens, at
 most 16 times, and the code of the last walk is the one kept; a function whose types do not settle
 is refused: "the compiler did not settle on the types of this function".
 

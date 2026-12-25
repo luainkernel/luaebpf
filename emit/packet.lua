@@ -108,7 +108,7 @@ contextreads.LEN = contextlen
 -- the compiler holds is refused at its line
 local function contextstore(frame, pc, ins, state, field)
 	local value = state[ins.a + 2]
-	frame:checktype(pc, abstract.isinteger(value), field.name, "a number", value)
+	frame:checktype(pc, value:isinteger(), field.name, "a number", value)
 	local src = frame:getreg(pc, state, ins.a + 2, insn.reg.R2)
 	local bits = field.size * BYTE
 	if value.k == nil then
@@ -271,8 +271,8 @@ function codecreads.method(frame, pc, ins, state, callee)
 	frame:check(pc, callee.name == "view", "a codec's '%s' cannot be called in a compiled function", callee.name)
 	frame:check(pc, ins.b - 1 >= VIEWARGS, "'view' takes the packet and an offset")
 	local data, at = state[ins.a + 2], state[ins.a + 3]
-	frame:checktype(pc, data ~= nil and data.t == PACKET, "view", "the packet", data)
-	frame:checktype(pc, abstract.isinteger(at), "view", "an offset", at)
+	frame:checktype(pc, data.t == PACKET, "view", "the packet", data)
+	frame:checktype(pc, at:isinteger(), "view", "an offset", at)
 	frame:setreg(ins.a, frame:fetch(ins.a + 3, insn.reg.R1))
 	state[ins.a] = abstract.value{t = VIEW, codec = callee.recv.k}
 end
@@ -300,7 +300,7 @@ function packetreads.method(frame, pc, ins, state, callee)
 	-- getreg takes any word, so an unchecked offset reads where the interpreter would raise
 	frame:check(pc, ins.b - 1 >= ACCESSARGS, "'%s' takes an offset", callee.name)
 	local at = state[ins.a + 2]
-	frame:checktype(pc, abstract.isinteger(at), callee.name, "a number", at)
+	frame:checktype(pc, at:isinteger(), callee.name, "a number", at)
 	packetread(frame, pc, ins, state, access, callee.name)
 end
 

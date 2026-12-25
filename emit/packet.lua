@@ -64,6 +64,15 @@ local VALUEARGS <const> = 2
 
 local packet = {CTX = CTX, PACKET = PACKET}
 
+-- what a method of the context does, by the kind its row in the context's table names, declared in
+-- place below
+local kinds = {}
+
+-- how the packet is read, by the kind the context names, declared in place below: `load`, R1 := the
+-- access's bytes at the offset in Lua register at plus a constant, of the packet in Lua register
+-- source, unextended, and `len`, its length
+local packets = {copied = {}, direct = {}}
+
 -- the kernel's own layout of the context struct, from its BTF, read once per program
 local function layout(frame)
 	local unit = frame.unit
@@ -119,36 +128,38 @@ local function contextstore(frame, pc, ins, state, field)
 	frame.code:store(frame:fetch(ins.a + 1, insn.reg.R1), field.offset, src, field.size)
 end
 
+function kinds.read(frame, _, ins, state, _, row)
+	contextload(frame, state, ins.a, ins.a + 1, layout(frame)[row.member])
+end
+
+-- a setter answers the field it stored, read back
+function kinds.readwrite(frame, pc, ins, state, name, row)
+	if ins.b > VALUEARGS then
+		contextstore(frame, pc, ins, state, layout(frame)[row.member])
+	end
+	kinds.read(frame, pc, ins, state, name, row)
+end
+
 -- a number the context may lack: 0 is a value of its field, so `present`, a field of its own, says
 -- whether the context has it
-local function contextoptional(frame, ins, state, name, optional)
+function kinds.optional(frame, _, ins, state, name, row)
 	local code, fields, absent = frame.code, layout(frame), frame.code:label()
-	local present, field = fields[optional.present], fields[optional.member]
+	local present, field = fields[row.present], fields[row.member]
 	local ctx = frame:fetch(ins.a + 1, insn.reg.R1)
 	code:load(insn.reg.R3, ctx, present.offset, present.size)
 	code:set(insn.reg.R2, abstract.ABSENT)
 	code:branchi(insn.jump.JEQ, insn.reg.R3, 0, absent)
 	code:load(insn.reg.R2, ctx, field.offset, field.size)
-	code:alui(insn.alu.AND, insn.reg.R2, optional.mask)
+	code:alui(insn.alu.AND, insn.reg.R2, row.mask)
 	code:place(absent)
 	frame:setreg(ins.a, insn.reg.R2)
 	state[ins.a] = abstract.value{t = ANSWER, name = name}
 end
 
--- a method reads the field its context maps it to, after storing there the value a setter is
--- called with, or the number the context may lack
-local function contextcall(frame, pc, ins, state, name)
-	local context = frame.unit.context
-	local member = context.methods[name]
-	frame:check(pc, member, "the context has no method '%s'", name)
-	if type(member) == "table" then
-		return contextoptional(frame, ins, state, name, member)
-	end
-	local field = layout(frame)[member]
-	if context.writable[name] and ins.b > VALUEARGS then
-		contextstore(frame, pc, ins, state, field)
-	end
-	contextload(frame, state, ins.a, ins.a + 1, field)
+function contextreads.method(frame, pc, ins, state, callee)
+	local row = frame.unit.context.methods[callee.name]
+	frame:check(pc, row, "the context has no method '%s'", callee.name)
+	kinds[row.kind](frame, pc, ins, state, callee.name, row)
 end
 
 -- data and data_end, which the kernel rewrites a four-byte context load of into a full pointer
@@ -167,7 +178,7 @@ end
 
 -- One access, self-contained: data and data_end are re-read from the context rather than kept
 -- live, so the proxy is one register that survives a call and cannot go stale.
-local function directread(frame, pc, source, at, plus, access, what)
+function packets.direct.load(frame, pc, source, at, plus, access, what)
 	local code, base, limit = frame.code, bounds(frame)
 	frame:aligned(pc, what, access.size)
 	offset(frame, at, plus, insn.reg.R4)
@@ -188,8 +199,8 @@ end
 -- holds them, and answers non-zero past the packet, where the interpreter raises. It takes the low
 -- 32 bits of the offset, so the offset is tested against copymax first: one above it whose low 32
 -- bits fall in the packet would read there.
-local function copyread(frame, pc, source, at, plus, access, packet)
-	local code, past = frame.code, frame:stop(pc, BOUNDS)
+function packets.copied.load(frame, pc, source, at, plus, access)
+	local code, past, packet = frame.code, frame:stop(pc, BOUNDS), frame.unit.context.packet
 	offset(frame, at, plus, insn.reg.R2)
 	frame:move(frame:fetch(source, insn.reg.R1), insn.reg.R1)
 	code:branchi(insn.jump.JGT, insn.reg.R2, packet.copymax, past)
@@ -203,19 +214,12 @@ local function copyread(frame, pc, source, at, plus, access, packet)
 	code:load(insn.reg.R1, insn.reg.FP, VALUE, access.size)
 end
 
--- R1 := the access's bytes at the offset in Lua register at plus a constant, of the packet in Lua
--- register source, unextended
-local function packetload(frame, pc, source, at, plus, access, what)
-	local packet = frame.unit.context.packet
-	if packet.loadbytes ~= nil then
-		copyread(frame, pc, source, at, plus, access, packet)
-	else
-		directread(frame, pc, source, at, plus, access, what)
-	end
+local function packetof(frame)
+	return packets[frame.unit.context.packet.kind]
 end
 
 local function packetread(frame, pc, ins, state, access, name)
-	packetload(frame, pc, ins.a + 1, ins.a + 2, 0, access, string.format("'%s'", name))
+	packetof(frame).load(frame, pc, ins.a + 1, ins.a + 2, 0, access, string.format("'%s'", name))
 	frame:decode(state, ins.a, access)
 end
 
@@ -227,35 +231,28 @@ local function span(frame, ptr)
 	return insn.reg.R2
 end
 
--- the length is what '#' on the kernel's data object answers and what the interpreted twin reads
--- off the same bytes: the distance between the bounds, or the skb's own where a read copies them
-local function packetlen(frame, pc, ins, state)
-	if frame.unit.context.packet.loadbytes ~= nil then
-		return contextlen(frame, pc, ins, state)
-	end
+function packets.direct.len(frame, _, ins, state)
 	frame:setreg(ins.a, span(frame, frame:fetch(ins.b, insn.reg.R3)))
 	state[ins.a] = abstract.value{t = INT}
 end
-packetreads.LEN = packetlen
+packets.copied.len = contextlen
+
+-- the length is what '#' on the kernel's data object answers and what the interpreted twin reads
+-- off the same bytes: the distance between the bounds, or the skb's own where a read copies them
+function packetreads.LEN(frame, pc, ins, state)
+	packetof(frame).len(frame, pc, ins, state)
+end
 
 -- a method that takes a layer is called with the receiver and the layer, both of which OP_CALL counts
 local LAYERARGS <const> = 2
 
 -- the packet proxy is the context register under another type: one register, passed to a
 -- subprogram in one argument, with nothing to keep live across a call
-local function contextpacket(frame, pc, ins, state, name)
-	local packet = frame.unit.context.packet
-	frame:check(pc, not packet.layered or ins.b <= LAYERARGS, "'%s' with a layer is not compiled yet", name)
+function kinds.packet(frame, pc, ins, state, name, row)
+	frame:check(pc, not row.layered or ins.b <= LAYERARGS, "'%s' with a layer is not compiled yet", name)
 	local ctx = frame:fetch(ins.a + 1, insn.reg.R3)
 	frame:setreg(ins.a, ctx)
 	state[ins.a] = abstract.value{t = PACKET, name = name}
-end
-
-function contextreads.method(frame, pc, ins, state, callee)
-	if callee.name == frame.unit.context.packet.method then
-		return contextpacket(frame, pc, ins, state, callee.name)
-	end
-	contextcall(frame, pc, ins, state, callee.name)
 end
 
 -- whether a value the body holds is a struct codec, whose view a compiled function makes
@@ -337,7 +334,8 @@ local function viewfield(frame, pc, ins, state, value, key)
 	local field = fieldof(value.codec, key)
 	frame:check(pc, field, "a view has no field '%s'", key)
 	frame:check(pc, insn.loadable(field.size), "a view reads 1, 2, 4 or 8 bytes at a time, not %d", field.size)
-	packetload(frame, pc, holder(frame, pc, state), ins.b, field.offset, field, string.format("field '%s'", key))
+	packetof(frame).load(frame, pc, holder(frame, pc, state), ins.b, field.offset, field,
+		string.format("field '%s'", key))
 	frame:decode(state, ins.a, field, key)
 end
 viewreads.GETFIELD = viewfield

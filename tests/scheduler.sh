@@ -57,13 +57,13 @@ init() {
 	program "$1" "$1.bpf.lua:$2" "return scx.scheduler{name = \"sched\", init = function($3) $4 end}"
 }
 
-program second "lunatik: a program file declares one scheduler" \
+program second "luaebpf: a program file declares one scheduler" \
 	$'scx.scheduler{name = "one", init = zero}\nreturn scx.scheduler{name = "two", init = zero}'
-program hyphen "lunatik: a scheduler name is a C identifier, not 'my-sched'" \
+program hyphen "luaebpf: a scheduler name is a C identifier, not 'my-sched'" \
 	'return scx.scheduler{name = "my-sched", init = zero}'
-program mapname "lunatik: 'sched' is declared twice" \
+program mapname "luaebpf: 'sched' is declared twice" \
 	$'map.array("sched", {key = "I4", value = "I4", entries = 1})\nreturn scx.scheduler{name = "sched", init = zero}'
-program noinit "lunatik: scx.scheduler takes a Lua function" 'return scx.scheduler{name = "sched"}'
+program noinit "luaebpf: scx.scheduler takes a Lua function" 'return scx.scheduler{name = "sched"}'
 init argument "6: a program takes no argument" task 'return 0'
 init boolean "6: the verdict may be a boolean here; return an action" '' 'return false'
 init maybenil "6: the verdict may be nil here; test it first" '' 'local v if PASS < 3 then v = 7 end return v'

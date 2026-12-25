@@ -275,7 +275,8 @@ another CPU counts in its own. A count in `.data`, a word beside each line, woul
 two CPUs stop at one place at once, and the atomic add that would keep it is an instruction the arm
 and 32-bit x86 JITs do not take. The count is taken before the rate limit decides, so it takes
 every stop, those the window keeps out of the trace ring among them, and the caller that reads a
-callee's flag counts nothing, as it logs nothing.
+callee's flag counts nothing, as it logs nothing. `emit/stops.lua` emits the block and declares the
+map.
 
 The block hands `bpf_trace_printk` the format `%s` and the line as its argument, so a byte of the
 path past ASCII, which the helper refuses in a format before 7.1, and a `%` reach the ring as they

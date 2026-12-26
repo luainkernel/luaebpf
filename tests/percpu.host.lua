@@ -5,7 +5,8 @@
 -- Prints the sum over every possible CPU of the u64 under a 4-byte key of a pinned per-CPU map, and
 -- each CPU's value after it, for the percpu case (see percpu.sh).
 
-local values = assert(require("luaebpf.loader").lookup(arg[1], tonumber(arg[2])))
+local map = assert(require("luaebpf.loader").openmap(arg[1]))
+local values = assert(map:lookup(tonumber(arg[2])))
 assert(type(values) == "table", "the map is not per-CPU")
 local sum, each = 0, {}
 for cpu, value in ipairs(values) do

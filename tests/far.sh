@@ -16,10 +16,10 @@
 #     and of a runtime, a codec's method, a field of a view and the context's packet bound, and a
 #     method named by more than 40 bytes
 #   - a method read by index, k = "getbyte"; s = p; m = p[k] on three locals, is refused where it is
-#     called on another value, with no argument, from the variable it sits in, and compared, and a
-#     runtime's run read the same way where it is called from that variable; a codec's view and a
-#     queue's push are refused on another codec and on another queue, by a message that names the one
-#     each was read off
+#     called on another value, with no argument, from the variable it sits in, and compared, and so is a
+#     runtime's run where it is called from that variable, on another runtime or on a number, read off a
+#     runtime with no name, and compared; a codec's view and a queue's push are refused on another codec
+#     and on another queue, by a message that names the one each was read off
 #   - a write by name, which Lua writes as SETTABLE there (luaK_indexed), is refused by the message the
 #     short form gives: a field of the context, its packet bound, a field of a struct map value and a
 #     global
@@ -33,7 +33,7 @@ source "$DIR/common.sh"
 
 trap cleanup EXIT
 
-luaebpf_start 21
+luaebpf_start 24
 
 PAD=300
 HEADER=11 # the lines written writes before the pad, where a row passes no declaration
@@ -131,8 +131,14 @@ row noargs 2 "'getbyte' takes the packet, not an undefined value" $'\tk = "getby
 row variable 2 "'getbyte' is called through a variable, not where it was read" "$byindex"$'\n\tlocal v = m(s, 0)'
 row compared 2 "a method cannot be compared with a number here" \
 	"$byindex"$'\n\tif m == 6 then return action.DROP end'
-row run 3 "a runtime is called through its method; write 'limits:run(...)'" \
-	$'\tlocal r = limits\n\tk = "run"; s = r; m = r[k]\n\tlocal v = m(s, 1)'
+runbyindex=$'\tlocal r = limits\n\tk = "run"; s = r; m = r[k]'
+row run 3 "'run' is called through a variable, not where it was read" "$runbyindex"$'\n\tlocal v = m(s, 1)'
+row runother 3 "'run' takes the runtime 'limits', not a runtime" "$runbyindex"$'\n\tlocal v = m(words, 1)' \
+	'local words = lunatik.runtime("words")'
+row rununnamed 3 "'run' takes the runtime, not a number" \
+	$'\tlocal r = both[1]\n\tk = "run"; s = r; m = r[k]\n\tlocal v = m(5, 1)' 'local both = {limits}'
+row runcompared 3 "a method cannot be compared with a number here" \
+	"$runbyindex"$'\n\tif m == 6 then return action.DROP end'
 row viewother 3 "'view' takes the codec 'ethhdr', not a codec" \
 	$'\tlocal c = ethhdr\n\tk = "view"; s = c; m = c[k]\n\tlocal v = m(iphdr, p, 0)' \
 	'local iphdr = struct(vmlinux.layout("iphdr"))'

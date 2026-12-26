@@ -540,11 +540,12 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   the short form gives, a method named by more than 40 bytes among them, and a
   method read by index, `m = p[k]`, is refused where it is called on another
   value, with no argument or from that variable, and where `==` compares it,
-  and so is a runtime's `run` called from such a variable; a codec's `view` and a
-  queue's `push` are refused on another codec and another queue, and the message
-  names the codec or the queue the method was read off. A write by name, which
-  Lua writes there as `SETTABLE`, is refused by the short form's message: a field
-  of the context, its packet bound, a field of a struct map value and a global.
+  and so is a runtime's `run`, called on another runtime or on a number among
+  them; a codec's `view` and a queue's `push` are refused on another codec and
+  another queue, and the message names the runtime, the codec or the queue the
+  method was read off. A write by name, which Lua writes there as `SETTABLE`, is
+  refused by the short form's message: a field of the context, its packet bound,
+  a field of a struct map value and a global.
 - **refuse**: every construct the phase 1 subset refuses, one program file per
   row, asserted on its exact message and Lua line, on the non-zero exit, and
   on no object being left behind; a global, a table of the body and a map's

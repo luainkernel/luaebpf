@@ -239,12 +239,11 @@ function abstract.base:ismethod()
 end
 
 ---
--- Whether a method can be read off a value: a runtime, a proxy, or a value whose type lowers a method
--- called on it.
+-- Whether a method can be read off a value: a proxy, or a value whose type lowers a method called on it.
 -- @function luaebpf.emit.abstract.base:hasmethods
 -- @treturn boolean
 function abstract.base:hasmethods()
-	return (self.t & abstract.classes.proxy) ~= 0 or self:handler("SELF") ~= nil or self:handler("method") ~= nil
+	return (self.t & abstract.classes.proxy) ~= 0 or self:handler("method") ~= nil
 end
 
 --- What a register holds.

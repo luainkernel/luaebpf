@@ -17,7 +17,7 @@
 -- local seen  = map.queue("seen", {value = "I4", entries = 1024})
 
 local check    = require("luaebpf.check")
-local insn     = require("luaebpf.insn")
+local codecs   = require("luaebpf.codec")
 local maps     = require("luaebpf.maps")
 local emit     = require("luaebpf.emit")
 local proto    = require("luaebpf.proto")
@@ -35,66 +35,6 @@ local IDENTIFIER <const> = "^[%a_][%w_]*$"
 
 local map = {}
 
-local function measure(spec)
-	local size = string.packsize(spec)
-	return size, select("#", string.unpack(spec, ("\0"):rep(size))), string.unpack(spec, ("\xff"):rep(size))
-end
-
--- padding packs as zeros, so all ones packs back whole only where the integer fills the spec
-local function isinteger(spec, size, values, value)
-	return values == 2 and math.type(value) == "integer" and string.pack(spec, value) == ("\xff"):rep(size)
-end
-
--- an eBPF load and store take the kernel's byte order, and nothing here swaps; "=" or none names it there
-local function isnative(spec, size)
-	local order = emit.bigendian and ">" or "<"
-	return string.pack(order .. spec:gsub("=", order), 1) == string.pack(order .. "I" .. size, 1)
-end
-
--- a spec the kernel reads as one fixed-size integer: the format itself says how wide it is, and
--- all ones comes back negative exactly when it is signed. Protected, since a format Lua can
--- size but not read back raises rather than answering.
-local function scalar(spec)
-	if type(spec) ~= "string" then
-		return nil
-	end
-	local read, size, values, value = pcall(measure, spec)
-	if not read or not isinteger(spec, size, values, value) then
-		return nil
-	end
-	return {format = spec, size = size, signed = value < 0, native = isnative(spec, size)}
-end
-
--- the width in a spec that no eBPF load covers, or nil where every one of them is covered
-local function unreadable(spec)
-	for _, field in pairs(spec.fields or {spec}) do
-		if not insn.loadable(field.size) then
-			return field.size
-		end
-	end
-end
-
-local function isstruct(spec)
-	return type(spec) == "table" and spec.pack ~= nil and spec.layout ~= nil
-end
-
--- a struct codec, whose layout says where every field sits and how wide it is, and its fields in the
--- order codec:pack takes them; a value reads its bitfields too, which a key packs as padding, as
--- codec:pack does
-local function record(spec, bitfields)
-	if not isstruct(spec) then
-		return nil
-	end
-	local fields = {}
-	for _, field in ipairs(spec.layout.fields) do
-		fields[field.name] = field
-	end
-	for _, field in ipairs(bitfields and spec.layout.bitfields or {}) do
-		fields[field.name] = field
-	end
-	return {size = spec.size, fields = fields, order = spec.fields, native = true}
-end
-
 local function isdeclaration(name, spec)
 	return type(name) == "string" and type(spec) == "table" and math.type(spec.entries) == "integer"
 end
@@ -107,10 +47,10 @@ end
 
 -- the codec of a map's key or value, `what` it is in a refusal
 local function codecof(format, what, bitfields)
-	local codec = scalar(format) or record(format, bitfields)
+	local codec = codecs.scalar(format) or codecs.record(format, bitfields)
 	check(codec, "a map %s spec packs one value or is a struct codec", what)
 	check(codec.native, "a map is read in the kernel's byte order, not '%s'", format)
-	local width = unreadable(codec)
+	local width = codecs.unreadable(codec)
 	check(width == nil, "a map reads 1, 2, 4 or 8 bytes at a time, not %d", width)
 	return codec
 end

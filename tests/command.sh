@@ -22,6 +22,8 @@
 #     another pin holds the link, and leaves no root
 #   - run attaches every program of an object, an XDP one and a TC one at each hook, and stop has all of
 #     them off, though other pins hold their links; it skips where luaebpf.loader's libbpf is older than tcx
+#   - run attaches every program of an object with several at one tcx hook, and stop has them off, with
+#     CAP_SYS_ADMIN out of the bounding set; it skips where setpriv drops none and where tcx skips
 #   - a root under another is a run of its own, which the stop of the one above leaves running
 #   - a run of an object that is not there or that the verifier refuses, to a device that is not there,
 #     to one that takes the first of the object's two programs and refuses the second, under a root
@@ -46,16 +48,17 @@ source "$DIR/common.sh"
 
 trap cleanup EXIT
 
-luaebpf_start 14
+luaebpf_start 15
 luaebpf_device || fail "luaebpf: the case could not create $LUAEBPF_DEV"
 
 ROOT="$LUAEBPF_PINS/root"
 NOBODY="setpriv --reuid=65534 --regid=65534 --clear-groups"
+NOADMIN="setpriv --inh-caps=-sys_admin --bounding-set=-sys_admin"
 NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, loader.c
 # what LUA_INIT takes for a run to get the signal $LUAEBPF_SIGNAL names once its object is loaded
 INTERRUPTED="@$LUAEBPF_SRC/interrupted.host.lua"
 
-cp "$LUAEBPF_SRC"/{pass,report,zerostep,stopper,nowhere,hooks}.bpf.lua "$LUAEBPF_WORK/"
+cp "$LUAEBPF_SRC"/{pass,report,zerostep,stopper,nowhere,hooks,links}.bpf.lua "$LUAEBPF_WORK/"
 cp "$LUAEBPF_SRC/pass.bpf.lua" "$LUAEBPF_WORK/run"
 mkdir "$LUAEBPF_WORK/empty"
 
@@ -217,6 +220,23 @@ every() {
 	sweep
 }
 
+# whether $NOADMIN runs a command without CAP_SYS_ADMIN, the bit 21 of its effective set
+droppable() {
+	local effective
+	effective=$($NOADMIN sed -n 's/^CapEff:\t/0x/p' /proc/self/status 2>/dev/null) &&
+		[ $((effective >> 21 & 1)) -eq 0 ]
+}
+
+bounded() {
+	local carried
+	AS=$NOADMIN attach links
+	carried=$(luaebpf_attached | wc -l)
+	[ "$carried" -eq 8 ] || echo "$LUAEBPF_DEV carries $carried programs, not 8"
+	AS=$NOADMIN answers 0 "" "" stop "$ROOT"
+	left
+	sweep
+}
+
 nested() {
 	local inner="$ROOT/inner"
 	attach stopper
@@ -296,6 +316,15 @@ luaebpf: ls: *" stop "$files" "$empty" none "$ROOT"
 	sweep
 }
 
+# tcxcase <title> <check>: luaebpf_case over a check that runs a TC program, which skips where the
+# loader has no tcx
+tcxcase() {
+	local output
+	output=$("$2")
+	grep -qF "$NOTCX" <<< "$output" && { ktap_skip "luaebpf: $1 ($NOTCX)"; return; }
+	luaebpf_case "$1" printf %s "$output"
+}
+
 luaebpf_case "the command compiles a program file with no Lunatik, and lists its calls into Lua" compiled
 luaebpf_case "a program file named run compiles as ./run and after --" namedrun
 luaebpf_case "a refused compile exits 1 with its message and leaves no object" refused
@@ -303,12 +332,12 @@ luaebpf_case "a wrong command line exits 2 with its message and the usage" misus
 luaebpf_case "--errors reports the place a program stopped at, by its line, and pins it cannot open" counted
 luaebpf_case "--errors exits 1 for a root with no program, and 0 for a program that stops nowhere" absent
 luaebpf_case "run attaches a program compiled with no Lunatik, and stop leaves nothing of it" ran
-title="run attaches every program of an object, and stop has all of them off the device"
-output=$(every)
-if grep -qF "$NOTCX" <<< "$output"; then
-	ktap_skip "luaebpf: $title ($NOTCX)"
+tcxcase "run attaches every program of an object, and stop has all of them off the device" every
+title="run and stop need no CAP_SYS_ADMIN"
+if droppable; then
+	tcxcase "$title" bounded
 else
-	luaebpf_case "$title" printf %s "$output"
+	ktap_skip "luaebpf: $title (setpriv does not drop it here)"
 fi
 luaebpf_case "a root under another is a run of its own, which the stop of the one above leaves" nested
 luaebpf_case "a run that fails exits 1 and leaves nothing pinned or attached" undone

@@ -333,7 +333,7 @@ too; a device the run does not hold, and a detach that would leave the run on no
 refused before anything is detached, since `stop` is what takes a run down. Neither takes a
 context or `-p`, and neither touches the runtime or the maps. A script with no link pinned is
 not running on any device, and `attach` refuses it. The loader answers what a pinned link holds,
-its program, its kind and its hook (`loader.linkinfo`), and links a program by its id to a device
+its program, its kind and its hook (`loader.openlink`), and links a program to a device
 at a hook and a place on a tcx chain, pinning the link where it is told (`loader.link`). The CLI
 reads the pins of one device the run holds in the order of their links' ids, the order their file
 declares them, and links each program to the new device, the first at the place a run takes and

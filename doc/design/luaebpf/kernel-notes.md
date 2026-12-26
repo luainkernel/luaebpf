@@ -128,10 +128,11 @@ Capabilities are `current`'s: `bpf_prog_load` checks `CAP_BPF` at
 [syscall.c#L3015](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/syscall.c#L3015) and
 `CAP_NET_ADMIN` for network types at
 [#L3043](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/syscall.c#L3043). `link_create`
-checks none, but the loader opens the program it links by its id, and `bpf_prog_get_fd_by_id` checks
-`CAP_SYS_ADMIN` at
-[#L4959](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/syscall.c#L4959). The CLI runs
-under `sudo`.
+checks none, nor do `link_update` and `link_detach`, and the loader links a program through the
+descriptor its load left, so `luaebpf run` and `luaebpf stop` need no `CAP_SYS_ADMIN`.
+`bpf_prog_get_fd_by_id` checks it at
+[#L4959](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/syscall.c#L4959), so
+`link:program`, which opens the program a pinned link runs, takes it. The CLI runs under `sudo`.
 
 ### What the loader rests on
 
@@ -163,8 +164,8 @@ under `sudo`.
   `prog_id`, and a tcx link's its direction, `tcx.attach_type`, which `tcx_link_fill_info` fills
   even once the device is gone
   ([kernel/bpf/tcx.c#L267-L281](https://github.com/torvalds/linux/blob/v6.6/kernel/bpf/tcx.c#L267-L281)),
-  where a program's info carries no expected attach type. So `loader.linkinfo` answers both, and
-  `loader.link` takes the program by its id and links it with `BPF_LINK_CREATE`, as libbpf's own
+  where a program's info carries no expected attach type. So `link:info` answers both, `link:program`
+  opens the program, and `loader.link` links it with `BPF_LINK_CREATE`, as libbpf's own
   attach of an object's program does (`bpf_program_attach_fd`), and the same programs run over the
   same maps on every device. The host's uapi headers may predate tcx, so the loader reads a link's
   info through a head of `struct bpf_link_info` of its own, laid out as Linux 6.6's.
@@ -174,7 +175,7 @@ under `sudo`.
   and `luaebpf.links` links a run's programs to a device in the order their file declares them, so the
   ids of a device's links rise in that order unless they wrap past `INT_MAX` between two of its
   links. So the CLI links the programs of a held device's pins to another device in the order of
-  `loader.linkid`, and a device a running script adds holds them in the order `links.attach`
+  the ids `link:info` answers, and a device a running script adds holds them in the order `links.attach`
   gives the devices of its run.
 * **Removing a link's pin detaches it later; `BPF_LINK_DETACH` detaches it now.** The pin's put
   ([inode.c#L73-L83](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/inode.c#L73-L83))
@@ -199,7 +200,7 @@ under `sudo`.
   and tcx one of another type alone, through the old program's id it hands `bpf_mprog_attach`
   ([mprog.c#L244-L246](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/mprog.c#L244-L246),
   [#L43](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/mprog.c#L43)), so an egress program
-  would take an ingress link's slot, and the CLI compares `linkinfo`'s hook with `programs`' before
+  would take an ingress link's slot, and the CLI compares `link:info`'s hook with `programs`' before
   any update. Either kind of link then puts its reference on the old program
   ([tcx.c#L237-L238](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/tcx.c#L237-L238),
   [dev.c#L10661-L10662](https://github.com/torvalds/linux/blob/v7.2/net/core/dev.c#L10661-L10662)),

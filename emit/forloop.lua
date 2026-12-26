@@ -13,8 +13,6 @@ local insn     = require("luaebpf.insn")
 local abstract = require("luaebpf.emit.abstract")
 local frames   = require("luaebpf.emit.frame")
 
-local MININT <const> = 1 << 63
-
 local INTSIZE <const> = 4 -- bpf_iter_num_new answers an int, and bpf_iter_num_next points at one
 
 -- what a stop of the kernel's counting logs, where Lua makes every pass and raises nothing
@@ -36,21 +34,17 @@ local function bounded(state, a)
 	return true
 end
 
-local function ult(a, b)
-	return (a ~ MININT) < (b ~ MININT)
-end
-
 -- the iteration count is unsigned, and Lua's '//' is not; halving first keeps the dividend
 -- positive, and one correction step recovers the bit that shifted out
 local function udiv(a, b)
 	if b < 0 then
-		return ult(a, b) and 0 or 1
+		return math.ult(a, b) and 0 or 1
 	end
 	if a >= 0 then
 		return a // b
 	end
 	local q = ((a >> 1) // b) << 1
-	if not ult(a - q * b, b) then
+	if not math.ult(a - q * b, b) then
 		q = q + 1
 	end
 	return q

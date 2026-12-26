@@ -8,10 +8,10 @@
 # under a name of 15 bytes, the most a device's name takes, and the program calls no kernel script.
 #   - `luaebpf run --dev` on it attaches the program and pins its link as `<program>-<device>-link`,
 #     the dot spelled `%`, and nothing else
-#   - the loader's `linkinfo` finds the program through that pin, and its `link` attaches the same
-#     program to the other end, whose name holds no dot, beside the first
-#   - the loader's `detach` of that pin takes the program off the device, whose pin is then removed,
-#     and the other end keeps its program and its pin
+#   - the link the loader opens at that pin answers its program, which the loader's `link` attaches to
+#     the other end too, whose name holds no dot, beside the first
+#   - `links.detach` of that pin takes the program off the device, whose pin is then removed, and the
+#     other end keeps its program and its pin
 #   - `luaebpf stop` then takes the program off the other end and leaves no pin
 # Every step runs before the first verdict, and each verdict reads what its step answered, the pins
 # left and the program each end carries.

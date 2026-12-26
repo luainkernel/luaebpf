@@ -77,14 +77,26 @@ abstract.OTHER = abstract.type("compile-time value")
 -- Tells apart, among the values of a type, those a lowering reads in a way of its own: a value of the
 -- type that `is` answers true for reads by `reads` in place of its type's handlers. A table the body
 -- holds is a compile-time value whether it is a map, a queue, a codec or a runtime, and a lookup is a
--- map value whether or not its map holds a struct, while the name a refusal gives the value, and the
--- join, read the type alone. The kinds of a type are tried in the order they were declared.
+-- map value whether or not its map holds a struct, while the join reads the type alone. The kinds of a
+-- type are tried in the order they were declared.
 -- @function luaebpf.emit.abstract.kind
 -- @tparam integer bit the type
 -- @tparam function is whether a value of the type is of the kind, handed the value
 -- @tparam table reads the handlers of the kind, as `luaebpf.emit.abstract.type` takes them
-function abstract.kind(bit, is, reads)
-	table.insert(declared[bit].kinds, {is = is, reads = reads})
+-- @tparam[opt] string name what a refusal calls a value of the kind, by default what it calls one of
+-- the type
+function abstract.kind(bit, is, reads, name)
+	table.insert(declared[bit].kinds, {is = is, reads = reads, name = name})
+end
+
+-- the kind of the value's type that the value is of, nil for one of none
+local function kindof(value)
+	local of = declared[value.t]
+	for _, kind in ipairs(of and of.kinds or {}) do
+		if kind.is(value) then
+			return kind
+		end
+	end
 end
 
 ---
@@ -104,16 +116,8 @@ abstract.base = class{}
 -- @tparam string op the opcode's name, `GETFIELD`, or `method` for the call of a method read off it
 -- @treturn function|nil the handler
 function abstract.base:handler(op)
-	local of = declared[self.t]
-	if of == nil then
-		return nil
-	end
-	for _, kind in ipairs(of.kinds) do
-		if kind.is(self) then
-			return kind.reads[op]
-		end
-	end
-	return of.reads[op]
+	local of = kindof(self) or declared[self.t]
+	return of and of.reads[op]
 end
 
 -- a join reads as the type it holds first and what else it may be, nil last, so that a refusal never
@@ -135,12 +139,16 @@ local function joinname(t)
 end
 
 ---
--- The name a refusal gives a value: the Lua type of one the compiler holds, its type's name, or a
--- join's as the type it holds first and what else it may be, nil last, so that a refusal never names
--- it as one type.
+-- The name a refusal gives a value: its kind's, where the kind has one, the Lua type of one the
+-- compiler holds, its type's name, or a join's as the type it holds first and what else it may be, nil
+-- last, so that a refusal never names it as one type.
 -- @function luaebpf.emit.abstract.base:typename
 -- @treturn string
 function abstract.base:typename()
+	local kind = kindof(self)
+	if kind and kind.name then
+		return kind.name
+	end
 	if self.t == abstract.OTHER and self.k ~= nil then
 		return type(self.k)
 	end

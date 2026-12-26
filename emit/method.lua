@@ -54,10 +54,17 @@ function method.isbound(ins, state, callee)
 	return callee.register == ins.a and callee.recv:same(receiverof(ins, state))
 end
 
+-- the receiver a method takes, as a refusal names it: the packet's name is the method that gave it, not
+-- one of the source
+local function expected(recv)
+	local name = recv:held() and recv:named()
+	return "the " .. recv:typename() .. (name and " " .. name or "")
+end
+
 -- a join keeps the method a loop's first pass read, while a later pass may pass another receiver
 local function checkreceiver(frame, pc, ins, state, callee)
 	local recv = receiverof(ins, state)
-	frame:checktype(pc, callee.recv:same(recv), callee.name, "the " .. callee.recv:typename(), recv)
+	frame:checktype(pc, callee.recv:same(recv), callee.name, expected(callee.recv), recv)
 	-- a variable may hold either of two methods, of which a join keeps one
 	frame:check(pc, callee.register == ins.a, "'%s' is called through a variable, not where it was read", callee.name)
 end

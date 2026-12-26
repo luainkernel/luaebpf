@@ -222,9 +222,9 @@ value's type, the value's `handler`, and does its own, a read of a table the bod
 with a value whose type declares none, which a register several types joined in is. A value of
 one type may read in more than one way: a table the body holds is a compile-time value whether it
 is a map, a queue, a struct codec or a runtime, and a lookup a map value whether its map holds a
-struct, so the module that reads it declares a kind of the type, `abstract.kind`, a test of the value
-and the handlers it reads by, while the name a refusal gives the value and the join read the type
-alone.
+struct, so the module that reads it declares a kind of the type, `abstract.kind`, a test of the value,
+the handlers it reads by and, for a runtime, a codec and a queue, the name a refusal gives the value,
+while the join reads the type alone.
 
 `emit/init.lua` walks a function's bytecode carrying an abstract state, the type of each register
 and the value the compiler holds for it, if any. A register no path has set holds `abstract.unset`, a
@@ -363,7 +363,8 @@ what `frame.lua` holds of the function and `abstract.lua` of a register:
   read into too, since a variable may hold either of two methods where paths join, and to a call
   that passes that value, since one with no argument passes nothing past the method. The `run` of
   a runtime is held alike in `runtime.lua`, which keeps the runtime it was read off as a method
-  keeps its receiver, outside the field a table of the body is read from.
+  keeps its receiver, outside the field a table of the body is read from. A refusal names the
+  receiver where the compiler holds it and the source names it.
 * `arithmetic.lua`: the arithmetic and bitwise opcodes and their forms with a constant, `UNM`,
   `BNOT` and `NOT`, with Lua's semantics over 64-bit integers. `MMBIN` and its kin, which the VM
   runs only when an operand is not a number, emit nothing, since an operand that is not a number is

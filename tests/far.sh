@@ -17,7 +17,9 @@
 #     method named by more than 40 bytes
 #   - a method read by index, k = "getbyte"; s = p; m = p[k] on three locals, is refused where it is
 #     called on another value, with no argument, from the variable it sits in, and compared, and a
-#     runtime's run read the same way where it is called from that variable
+#     runtime's run read the same way where it is called from that variable; a codec's view and a
+#     queue's push are refused on another codec and on another queue, by a message that names the one
+#     each was read off
 #   - a write by name, which Lua writes as SETTABLE there (luaK_indexed), is refused by the message the
 #     short form gives: a field of the context, its packet bound, a field of a struct map value and a
 #     global
@@ -31,7 +33,7 @@ source "$DIR/common.sh"
 
 trap cleanup EXIT
 
-luaebpf_start 19
+luaebpf_start 21
 
 PAD=300
 HEADER=11 # the lines written writes before the pad, where a row passes no declaration
@@ -131,6 +133,13 @@ row compared 2 "a method cannot be compared with a number here" \
 	"$byindex"$'\n\tif m == 6 then return action.DROP end'
 row run 3 "a runtime is called through its method; write 'limits:run(...)'" \
 	$'\tlocal r = limits\n\tk = "run"; s = r; m = r[k]\n\tlocal v = m(s, 1)'
+row viewother 3 "'view' takes the codec 'ethhdr', not a codec" \
+	$'\tlocal c = ethhdr\n\tk = "view"; s = c; m = c[k]\n\tlocal v = m(iphdr, p, 0)' \
+	'local iphdr = struct(vmlinux.layout("iphdr"))'
+QUEUE='require("bpf.map").queue'
+row pushother 3 "'push' takes the queue 'flows', not a queue" \
+	$'\tlocal q = flows\n\tk = "push"; s = q; m = q[k]\n\tlocal v = m(events, 1)' \
+	"local flows, events = $QUEUE('flows', {value = 'I4', entries = 1}), $QUEUE('events', {value = 'I4', entries = 1})"
 row setmark 1 "the context has no field 'mark'" $'\tctx.mark = 1'
 row setbound 1 "'data_end' is a packet bound, not a number; '#' on the packet is its length" $'\tctx.data_end = 1'
 row setrecord 2 "a struct map value is read-only in a compiled function" \

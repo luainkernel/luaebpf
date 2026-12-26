@@ -98,7 +98,7 @@ end
 function queue.is(value)
 	return maps.declares(value.k) and value.k.key == nil
 end
-abstract.kind(abstract.OTHER, queue.is, queuereads)
+abstract.kind(abstract.OTHER, queue.is, queuereads, "queue")
 
 return queue
 

@@ -140,6 +140,7 @@ compiled `xdp` and `tc` rows cases of its `xdp` and `tc` suites.
 | `verifierlog.sh` | a program the verifier rejects makes `run` print the log with the Lua line and exit non-zero |
 | `xdp compiled pass`/`drop`, `tc compiled pass`/`drop` | the `xdp` and `tc` suites' pass and drop cases from a compiled program, beside the C stubs rather than in place of them: the stubs are what exercises the kfunc, which no compiled program calls until phase 4 |
 | `device.sh` | a run on a device whose name holds a dot pins its link with the dot spelled `%`; the loader finds the program through that pin and links a second device to it, a detach through the pin leaves the second one attached, and a stop then takes that one down |
+| `links.sh` | `links.attach` puts the programs of an object on a device's tcx chains in the order of the list, beside programs that were there: last with no place, first, last, and right before or after a link; `programs` answers no id before the load and the id each link's pin holds after it; an XDP program given a place is refused by its name, with the program before it left under its pin |
 
 ### Phase 4: the escape hatch
 

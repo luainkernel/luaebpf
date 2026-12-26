@@ -642,6 +642,16 @@ its verdict.
   pair too, whose name holds no dot; `detach` through the pin takes it off the
   first device, whose pin is then removed, while the second keeps its program
   and its pin; and `luaebpf stop` then leaves no pin and no program on either.
+- **links**: `links.attach` of `luaebpf.links`, driven from `links.host.lua`,
+  puts three TC programs of an object at the ingress of a device and one at its
+  egress, beside programs it attached there before. Each chain, read with
+  `bpftool`, runs them in the order their file declares them: last with no
+  place and with `"after"` alone, first with `"before"` alone, and right after
+  or right before the program of the link a call names. `programs` answers no id
+  before the load, and after it the id each link's pin holds. An XDP program
+  given a place is refused by its name, and the program before it stays
+  attached under its pin, while the one after it is not attached. Skips where
+  the kernel or the loader has no tcx.
 
 The runtime cases load program files whose programs call the kernel Lua
 runtime with bpftool, run them with `bpftool prog run` and start the runtime
@@ -725,8 +735,9 @@ call.
   links and maps are and give its links the programs of a new object, driven
   from `relink.host.lua` over a `luaebpf run` on the suite's device.
   `linkinfo` reads an XDP link's type and the program the device carries, and
-  the link at each tcx hook its hook, and `programs` reads each program's type
-  and hook from its section; `mapinfo` of a pinned map answers what `maps`
+  the link at each tcx hook its hook, `programs` reads each program's type
+  and hook from its section, and `chain` reads at each tcx hook the program and
+  the link its pin there holds; `mapinfo` of a pinned map answers what `maps`
   answers of its file, which lists the declared maps and not
   `luaebpf_errors`. A load that names the map the root pins pins nothing and
   leaves the map its entry; an update gives an XDP link, and then the two tcx

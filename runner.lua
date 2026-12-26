@@ -9,6 +9,7 @@
 -- @module luaebpf.runner
 
 local loader = require("luaebpf.loader")
+local links  = require("luaebpf.links")
 local shell  = require("luaebpf.shell")
 
 local runner = {}
@@ -46,7 +47,7 @@ local function claim(root)
 	return true
 end
 
-local function links(found)
+local function linkpins(found)
 	local named = {}
 	for _, pin in ipairs(found) do
 		if pin:match("%-link$") then
@@ -68,7 +69,7 @@ end
 
 local function takedown(root, found)
 	-- removing a link's pin alone leaves its detach to a work item, after the call has returned
-	local done, err = each(links(found), loader.detach)
+	local done, err = each(linkpins(found), loader.detach)
 	if done then
 		done, err = each(found, os.remove)
 	end
@@ -88,7 +89,7 @@ end
 -- raises, so run undoes a step an error or an interrupt ends too
 local function deploy(program, root, device)
 	step(program:load(root))
-	step(program:attach(root, device))
+	step(links.attach(program:programs(), root, device))
 end
 
 ---

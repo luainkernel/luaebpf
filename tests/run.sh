@@ -17,7 +17,7 @@ LIB=/usr/local/share/luaebpf/tests/lib.sh
 SEP=""
 CASES="helpers host scripts standalone object check types order pass lineinfo arith divzero verdict branch forconst forvar call"
 CASES="$CASES btfview ctx packet bounds nonlinear mark vlan mapget mapset lpm percpu queue struct structkey view far refuse"
-CASES="$CASES count budget scheduler license device callback miss partition nobtf report command relink alone"
+CASES="$CASES count budget scheduler license device links callback miss partition nobtf report command relink alone"
 
 for t in $CASES; do
 	echo "${SEP}# --- $t.sh ---"

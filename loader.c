@@ -5,14 +5,14 @@
 
 /*
 * luaebpf.loader: the libbpf half of `luaebpf run` and of `lunatik run`, a C module of the CLI's Lua.
-* It opens a compiled program, pins the maps the program declares under the run's root, attaches
-* every program to a device, a TC one at the place the caller names, registers a scheduler's
-* `struct_ops` maps, and pins each link, which keeps the program attached once the command has
-* exited, links a loaded program by its id to a device, and reads back a pinned map's entry, a
-* pinned link's id, program and hook, and a device's tcx chain. For a new object of a running
-* script, it reads what a pinned map is and what the object declares, loads the object keeping the
-* maps the caller names, gives the links their new programs, and pins the rest of the maps. Every
-* function answers nil and a message rather than raising, so the caller decides what to undo.
+* It opens a compiled program, pins the maps the program declares under the run's root, lists the
+* object's programs, links a loaded program by its id to a device, a TC one at the place the caller
+* names, registers a scheduler's `struct_ops` maps, and pins each link, which keeps the program
+* attached once the command has exited, and reads back a pinned map's entry, a pinned link's id,
+* program and hook, and a device's tcx chain. For a new object of a running script, it reads what a
+* pinned map is and what the object declares, loads the object keeping the maps the caller names,
+* gives the links their new programs, and pins the rest of the maps. Every function answers nil and a
+* message rather than raising, so the caller decides what to undo.
 */
 
 #include <errno.h>
@@ -36,10 +36,6 @@
 
 /* the verifier's log of a rejected program, which the CLI prints as the error */
 #define LUALOADER_LOGSIZE	(1 << 16)
-
-/* bpffs refuses a dot in a name (bpf_lookup), and a map name is a C identifier, so a hyphen tells
- * a link's pin from a map's; a program's name holds no hyphen, so the first one ends it */
-#define LUALOADER_LINK		"%s/%s-%s-link"
 
 /* the map an object counts the stops of its programs in, a name no map of a program file takes */
 #define LUALOADER_ERRORS	"luaebpf_errors"
@@ -105,15 +101,11 @@ typedef struct lualoader_s {
 	char log[LUALOADER_LOGSIZE];
 } lualoader_t;
 
-/* where a call attaches: the root its links pin under, the device as a pin spells it, its index,
- * the place the caller names, and the program attached last at each hook, which the next follows */
+/* where a link attaches: the device's index and the place the caller names */
 typedef struct lualoader_target_s {
-	const char *root;
-	const char *device;
 	int ifindex;
 	__u32 flags;
 	__u32 relative;
-	int previous[2];
 } lualoader_target_t;
 
 typedef int (*lualoader_pin_t)(struct bpf_map *map, const char *path);
@@ -214,25 +206,6 @@ static void lualoader_pushdeclared(lua_State *L, const struct bpf_map *map)
 	lualoader_setstring(L, "name", bpf_map__name(map));
 }
 
-#if LUALOADER_HASTCX
-static void lualoader_place(lualoader_target_t *target, int program, enum bpf_attach_type type,
-	struct bpf_link_create_opts *opts)
-{
-	int *previous = &target->previous[type == LUALOADER_EGRESS];
-
-	/* programs each put first, or each after one link, run in the reverse of the file's order */
-	if (*previous != 0) {
-		opts->flags = BPF_F_AFTER;
-		opts->tcx.relative_fd = *previous;
-	}
-	else {
-		opts->flags = target->flags;
-		opts->tcx.relative_id = target->relative;
-	}
-	*previous = program; /* a failed attach ends the call, which reads it no more */
-}
-#endif
-
 /* 0, or 2 with nil and the message pushed */
 static int lualoader_pinlink(lua_State *L, int program, int ifindex, enum bpf_attach_type type,
 	const struct bpf_link_create_opts *opts, const char *path, const char *name)
@@ -245,26 +218,6 @@ static int lualoader_pinlink(lua_State *L, int program, int ifindex, enum bpf_at
 	close(link); /* its pin holds the link, or the close detaches it */
 	if (err != 0)
 		return lualoader_fail(L, "couldn't pin %s: %s", path, lualoader_strerror(err));
-	return 0;
-}
-
-/* 0, or 2 with nil and the message pushed */
-static int lualoader_attachprogram(lua_State *L, lualoader_target_t *target, int program,
-	enum bpf_attach_type type, const char *name)
-{
-	const char *path = lua_pushfstring(L, LUALOADER_LINK, target->root, name, target->device);
-	LIBBPF_OPTS(bpf_link_create_opts, opts);
-	int err;
-
-	if (type == BPF_XDP && target->flags != 0)
-		return lualoader_fail(L, "couldn't attach %s: an XDP program takes no place", name);
-#if LUALOADER_HASTCX
-	if (type != BPF_XDP)
-		lualoader_place(target, program, type, &opts);
-#endif
-	if ((err = lualoader_pinlink(L, program, target->ifindex, type, &opts, path, name)) != 0)
-		return err;
-	lua_pop(L, 1);
 	return 0;
 }
 
@@ -388,52 +341,11 @@ static void lualoader_checkplace(lua_State *L, int ix, lualoader_target_t *targe
 		target->flags |= BPF_F_LINK;
 }
 
-/* the device and the place from the index on: 0 with the device's spelling pushed, which
- * target->device points into, or 2 with nil and the message pushed */
-static int lualoader_checktarget(lua_State *L, int ix, lualoader_target_t *target)
-{
-	const char *device = luaL_checkstring(L, ix);
-
-	lualoader_checkplace(L, ix + 1, target);
-	if ((target->ifindex = (int)if_nametoindex(device)) == 0)
-		return lualoader_fail(L, "couldn't find device %s", device);
-	/* bpffs refuses a dot (bpf_lookup), and no device's final name holds a % (__dev_alloc_name) */
-	target->device = luaL_gsub(L, device, ".", "%");
-	return 0;
-}
-
 /***
-* Attaches every program to the device and pins each link under the root as
-* `<program>-<device>-link`, a dot of the device's name spelled `%`. The first TC program takes the
-* place `where` names on its hook's chain, and each one after goes right after the one before it.
-* @function attach
-* @tparam string root the script's root
-* @tparam string device the device's name
-* @tparam[opt] string where `"before"` or `"after"`; without it, every program attaches last
-* @tparam[opt] integer relative the id of the link `where` names; without it, first or last
-* @treturn boolean true, or nil and a message, `an XDP program takes no place` among them
-*/
-static int lualoader_attach(lua_State *L)
-{
-	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
-	lualoader_target_t target = {.root = luaL_checkstring(L, 2)};
-	struct bpf_program *program;
-	int err;
-
-	if ((err = lualoader_checktarget(L, 3, &target)) != 0)
-		return err;
-	bpf_object__for_each_program(program, loader->object)
-		if ((err = lualoader_attachprogram(L, &target, bpf_program__fd(program),
-			bpf_program__expected_attach_type(program), bpf_program__name(program))) != 0)
-			return err;
-	lua_pushboolean(L, 1);
-	return 1;
-}
-
-/***
-* Attaches a program by its id to the device at the hook, and pins the link at the path.
+* Attaches a program by its id to the device at the hook, and pins the link at the path. Opening a
+* program by its id takes `CAP_SYS_ADMIN`.
 * @function link
-* @tparam integer program the program's id, as `linkinfo` reads it
+* @tparam integer program the program's id, as `programs` or `linkinfo` answers it
 * @tparam string hook `"xdp"`, `"ingress"` or `"egress"`, the last two only with libbpf 1.3.0
 * @tparam string device the device's name
 * @tparam string path the link's pin
@@ -492,7 +404,7 @@ static int lualoader_scheduler(lua_State *L)
 }
 
 /* registers every struct_ops map and pins its link, which holds the scheduler once the command has
- * exited, the way attach pins a program's; the kernel attaches a scheduler to no device */
+ * exited, the way link pins a program's; the kernel attaches a scheduler to no device */
 static int lualoader_register(lua_State *L)
 {
 	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
@@ -539,8 +451,8 @@ static int lualoader_detach(lua_State *L)
 }
 
 /***
-* Reads the id of a pinned link, which `attach` and `link` take as their `relative`. The pin of a map or
-* of a program answers its id too, and a file that is no pin nil and a message.
+* Reads the id of a pinned link, which `link` takes as its `relative`. The pin of a map or of a program
+* answers its id too, and a file that is no pin nil and a message.
 * @function linkid
 * @tparam string path the link's pin
 * @treturn integer the id, or nil and a message
@@ -579,11 +491,22 @@ static int lualoader_linkinfo(lua_State *L)
 	return 1;
 }
 
+/* the program's id, or 0 before its load, which leaves it no descriptor to read */
+static __u32 lualoader_programid(const struct bpf_program *program)
+{
+	struct bpf_prog_info info;
+	__u32 size = sizeof(info);
+
+	memset(&info, 0, sizeof(info));
+	return bpf_obj_get_info_by_fd(bpf_program__fd(program), &info, &size) == 0 ? info.id : 0;
+}
+
 /***
 * Lists the object's programs, in its order.
 * @function programs
-* @treturn table `{name = <name>, type = <"xdp" or "tcx">, hook = <"ingress" or "egress">}` for each,
-*   read from its section, `hook` nil for one not tcx
+* @treturn table `{name = <name>, type = <"xdp" or "tcx">, hook = <"ingress" or "egress">, id = <id>}`
+*   for each, the type and the hook read from its section, `hook` nil for one not tcx, and `id` nil
+*   until the object is loaded
 */
 static int lualoader_programs(lua_State *L)
 {
@@ -593,9 +516,13 @@ static int lualoader_programs(lua_State *L)
 
 	lua_newtable(L);
 	bpf_object__for_each_program(program, loader->object) {
-		lua_createtable(L, 0, 3);
+		__u32 id = lualoader_programid(program);
+
+		lua_createtable(L, 0, 4);
 		lualoader_setstring(L, "name", bpf_program__name(program));
 		lualoader_sethook(L, lualoader_istcx(program), lualoader_isegress(program));
+		if (id != 0)
+			lualoader_setinteger(L, "id", id);
 		lua_rawseti(L, -2, ++n);
 	}
 	return 1;
@@ -781,13 +708,10 @@ static void lualoader_pushchain(lua_State *L, const __u32 *programs, const __u32
 	lua_createtable(L, (int)count, 0);
 	for (i = 0; i < count; i++) {
 		lua_createtable(L, 0, 2);
-		lua_pushinteger(L, programs[i]);
-		lua_setfield(L, -2, "program");
+		lualoader_setinteger(L, "program", programs[i]);
 		/* bpf_mprog_query @ kernel/bpf/mprog.c writes 0 for a program attached with no link */
-		if (links[i] != 0) {
-			lua_pushinteger(L, links[i]);
-			lua_setfield(L, -2, "link");
-		}
+		if (links[i] != 0)
+			lualoader_setinteger(L, "link", links[i]);
 		lua_rawseti(L, -2, (lua_Integer)i + 1);
 	}
 }
@@ -911,7 +835,6 @@ static int lualoader_mapinfo(lua_State *L)
 
 static const luaL_Reg lualoader_mt[] = {
 	{"load", lualoader_load},
-	{"attach", lualoader_attach},
 	{"scheduler", lualoader_scheduler},
 	{"register", lualoader_register},
 	{"programs", lualoader_programs},

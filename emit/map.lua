@@ -117,20 +117,19 @@ local function stored(frame, pc, ins, state, map)
 	return packed(frame, pc, state, ins.c, map.value, "map value", insn.reg.R4)
 end
 
-local function mapstore(frame, pc, ins, state, map, at)
+local function delete(frame, pc, map, at)
 	local code = frame.code
-	frame:check(pc, map.value.fields == nil, READONLY)
-	local value = stored(frame, pc, ins, state, map)
-	if value == nil then
-		local absent = code:label()
-		maphelper(frame, map, at)
-		code:helper(DELETE)
-		-- the kernel's bpf.map raises on any delete the map refuses but an absent key's (luabpf_map_checkret)
-		code:branchi(insn.jump.JEQ, insn.reg.R0, ENOENT, absent)
-		code:branchi(insn.jump.JNE, insn.reg.R0, 0, frame:stop(pc, "the map '%s' refused the delete", map.name))
-		code:place(absent)
-		return
-	end
+	local absent = code:label()
+	maphelper(frame, map, at)
+	code:helper(DELETE)
+	-- the kernel's bpf.map raises on any delete the map refuses but an absent key's (luabpf_map_checkret)
+	code:branchi(insn.jump.JEQ, insn.reg.R0, ENOENT, absent)
+	code:branchi(insn.jump.JNE, insn.reg.R0, 0, frame:stop(pc, "the map '%s' refused the delete", map.name))
+	code:place(absent)
+end
+
+local function update(frame, pc, map, at, value)
+	local code = frame.code
 	mapslot(frame, frames.VALUE, value, map.value.size)
 	maphelper(frame, map, at)
 	frame:address(insn.reg.R3, frames.VALUE)
@@ -138,6 +137,16 @@ local function mapstore(frame, pc, ins, state, map, at)
 	code:helper(UPDATE)
 	-- the kernel's bpf.map raises on an update the map refuses
 	code:branchi(insn.jump.JNE, insn.reg.R0, 0, frame:stop(pc, "the map '%s' refused the update", map.name))
+end
+
+local function mapstore(frame, pc, ins, state, map, at)
+	frame:check(pc, map.value.fields == nil, READONLY)
+	local value = stored(frame, pc, ins, state, map)
+	if value == nil then
+		delete(frame, pc, map, at)
+	else
+		update(frame, pc, map, at, value)
+	end
 end
 
 -- the map a lookup came from, or the refusal for a register two lookups merged into: a join

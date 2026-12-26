@@ -642,6 +642,16 @@ its verdict.
   pair too, whose name holds no dot; `detach` through the pin takes it off the
   first device, whose pin is then removed, while the second keeps its program
   and its pin; and `luaebpf stop` then leaves no pin and no program on either.
+- **links**: `links.attach` of `luaebpf.links`, driven from `links.host.lua`,
+  puts three TC programs of an object at the ingress of a device and one at its
+  egress, beside programs it attached there before. Each chain, read with
+  `bpftool`, runs them in the order their file declares them: last with no
+  place and with `"after"` alone, first with `"before"` alone, and right after
+  or right before the program of the link a call names. `programs` answers no id
+  before the load, and after it the id each link's pin holds. An XDP program
+  given a place is refused by its name, and the program before it stays
+  attached under its pin, while the one after it is not attached. Skips where
+  the kernel or the loader has no tcx.
 
 The runtime cases load program files whose programs call the kernel Lua
 runtime with bpftool, run them with `bpftool prog run` and start the runtime

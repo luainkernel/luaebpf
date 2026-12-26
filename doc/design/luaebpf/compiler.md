@@ -142,17 +142,15 @@ the program files uncompiled there.
 of `luaebpf run` and of `lunatik run` that takes the object to the kernel. It opens the object with a buffer for the
 verifier's log, gives each map a pin path under the script's root, the map of
 `.data.luaebpf_errors` `luaebpf_errors-lines`, whose hyphen keeps it from the names a program file
-gives a map, loads the object, which creates and pins the maps, attaches every program to the
-device, by XDP or by tcx as its section says, the latter from libbpf 1.3.0, and pins each link as
-`<program>-<device>-link`, so the CLI attaches one loaded object to each device of a run.
-The first TC program at a hook takes the place the CLI names on its chain, first, last, or before
-or after a link by its id, and each later one goes right after the one before; `linkinfo`
-answers the program, the kind and the hook of a pinned link, and `link` links a program by its id
-to a device at a hook and such a place and pins the link, which the CLI puts a running script's
-programs on another device with; `chain`, which a libbpf older than 1.3.0
-leaves out, answers the programs of a device's tcx chain at a hook in the order it runs them, each
-with its link's id, and `linkid` the id of a pinned link, which the CLI picks the place from.
-`detach` opens a pinned link
+gives a map, and loads the object, which creates and pins the maps. `programs` lists the object's
+programs, each with its kind and its hook, as its section says, and its id once the object is loaded.
+`link` links a program by its id to a device, by XDP or at a tcx hook, the latter from libbpf 1.3.0,
+and pins the link; a TC program takes the place the caller names on the hook's chain, first, last, or
+before or after a link by its id. `linkinfo` answers the program, the kind and the hook of a pinned
+link, from which the CLI puts a running script's programs on another device; `chain`, which a libbpf
+older than 1.3.0 leaves out, answers the programs of a device's tcx chain at a hook in the order it
+runs them, each with its link's id, and `linkid` the id of a pinned link, which the CLI picks the place
+from. `detach` opens a pinned link
 and detaches it, and `lookup` answers the bytes of a pinned map's entry, those of each possible CPU
 for a per-CPU map. `luaebpf.errors`, in `errors.lua`, reads a root's
 `luaebpf_errors` and `luaebpf_errors-lines` back through it, each place's line split into its file,
@@ -161,6 +159,11 @@ report reads the lines the kernel holds for the running program, not the object 
 `make install` or a `luaebpf -o` may have written again since the run. What
 `lunatik run`, `stop` and `unload` do with these is in
 [Compiled programs](https://luainkernel.github.io/lunatik/topics/02-running-scripts.md.html#compiled-programs).
+
+`links.lua` attaches a list of loaded programs, as `programs` answers them, to a device over `link`. It
+pins each link as `<program>-<device>-link`, so one loaded object takes several devices, and links the
+programs in the list's order: the first TC program at a hook takes the place the caller names, and each
+later one goes right after the link before it, whose id `linkid` reads from its pin.
 
 `runner.lua` is `luaebpf.run` and `luaebpf.stop` over the loader, the order of the steps and their undo
 with no path of Lunatik's. A run opens the object, claims its root, loads and attaches, and a step that

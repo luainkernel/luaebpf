@@ -127,7 +127,10 @@ attaches with the syscall, as `bpftool net attach` and `tc filter add` do in the
 Capabilities are `current`'s: `bpf_prog_load` checks `CAP_BPF` at
 [syscall.c#L3015](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/syscall.c#L3015) and
 `CAP_NET_ADMIN` for network types at
-[#L3043](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/syscall.c#L3043). The CLI runs
+[#L3043](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/syscall.c#L3043). `link_create`
+checks none, but the loader opens the program it links by its id, and `bpf_prog_get_fd_by_id` checks
+`CAP_SYS_ADMIN` at
+[#L4959](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/syscall.c#L4959). The CLI runs
 under `sudo`.
 
 ### What the loader rests on
@@ -168,10 +171,10 @@ under `sudo`.
 * **A link's id tells the order a device's links were made in.** The kernel gives each link it
   creates the next id (`idr_alloc_cyclic` in `bpf_link_alloc_id`,
   [kernel/bpf/syscall.c#L2936](https://github.com/torvalds/linux/blob/v6.6/kernel/bpf/syscall.c#L2936)),
-  and the loader links a run's programs to a device in the order their file declares them, so the
+  and `luaebpf.links` links a run's programs to a device in the order their file declares them, so the
   ids of a device's links rise in that order unless they wrap past `INT_MAX` between two of its
   links. So the CLI links the programs of a held device's pins to another device in the order of
-  `loader.linkid`, and a device a running script adds holds them in the order `program:attach`
+  `loader.linkid`, and a device a running script adds holds them in the order `links.attach`
   gives the devices of its run.
 * **Removing a link's pin detaches it later; `BPF_LINK_DETACH` detaches it now.** The pin's put
   ([inode.c#L73-L83](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/inode.c#L73-L83))

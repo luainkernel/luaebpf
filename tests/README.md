@@ -725,8 +725,9 @@ call.
   links and maps are and give its links the programs of a new object, driven
   from `relink.host.lua` over a `luaebpf run` on the suite's device.
   `linkinfo` reads an XDP link's type and the program the device carries, and
-  the link at each tcx hook its hook, and `programs` reads each program's type
-  and hook from its section; `mapinfo` of a pinned map answers what `maps`
+  the link at each tcx hook its hook, `programs` reads each program's type
+  and hook from its section, and `chain` reads at each tcx hook the program and
+  the link its pin there holds; `mapinfo` of a pinned map answers what `maps`
   answers of its file, which lists the declared maps and not
   `luaebpf_errors`. A load that names the map the root pins pins nothing and
   leaves the map its entry; an update gives an XDP link, and then the two tcx

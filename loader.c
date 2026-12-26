@@ -781,13 +781,10 @@ static void lualoader_pushchain(lua_State *L, const __u32 *programs, const __u32
 	lua_createtable(L, (int)count, 0);
 	for (i = 0; i < count; i++) {
 		lua_createtable(L, 0, 2);
-		lua_pushinteger(L, programs[i]);
-		lua_setfield(L, -2, "program");
+		lualoader_setinteger(L, "program", programs[i]);
 		/* bpf_mprog_query @ kernel/bpf/mprog.c writes 0 for a program attached with no link */
-		if (links[i] != 0) {
-			lua_pushinteger(L, links[i]);
-			lua_setfield(L, -2, "link");
-		}
+		if (links[i] != 0)
+			lualoader_setinteger(L, "link", links[i]);
 		lua_rawseti(L, -2, (lua_Integer)i + 1);
 	}
 }

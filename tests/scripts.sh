@@ -15,7 +15,8 @@
 #     linux/xdp.lua gives PASS another value and which lacks class, which raises, and then for the
 #     first directory, named by its absolute path, reads that directory the third time and writes
 #     the object luaebpf --scripts wrote: the modules an earlier body loaded, the one that raised
-#     included, are not the next one's
+#     included, are not the next one's; after the one that raises, package.path and package.cpath are
+#     what they were before the first
 #   - the directory's linux/bpf.lua given a stack limit no frame fits: the program is refused naming
 #     that limit, so the compiler's own read of the kernel scripts is the directory's too
 #   - a module the directory lacks, class, is not found: the message names the directory's paths and

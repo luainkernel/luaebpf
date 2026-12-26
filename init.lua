@@ -87,6 +87,17 @@ local function unload(kept)
 	end
 end
 
+local function runbody(chunk)
+	local host, cpath, kept = package.path, package.cpath, modnames()
+	package.path, package.cpath = LIBPATH, "" -- no host module, Lua or C, stands in for a kernel script
+	local ok, message = pcall(chunk)
+	package.path, package.cpath = host, cpath
+	unload(kept)
+	if not ok then
+		error(message, 0)
+	end
+end
+
 local function name(program, chunk)
 	return program.name or (chunk:match("([^/]+)$"):gsub("%.bpf%.lua$", ""):gsub("%.lua$", ""))
 end
@@ -120,14 +131,7 @@ function luaebpf.compile(path, btffile, scripts)
 	structops.reset()
 	vmlinux.open(btffile)
 	proto.scripts(scripts)
-	local host, cpath, kept = package.path, package.cpath, modnames()
-	package.path, package.cpath = LIBPATH, "" -- no host module, Lua or C, stands in for a kernel script
-	local ok, message = pcall(chunk)
-	package.path, package.cpath = host, cpath
-	unload(kept)
-	if not ok then
-		error(message, 0)
-	end
+	runbody(chunk)
 	local declared = programs.declared()
 	if #declared == 0 then
 		error(string.format("%s: no program declared", path), 0)

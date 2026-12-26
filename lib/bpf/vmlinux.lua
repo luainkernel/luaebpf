@@ -29,6 +29,7 @@ local BYTE     <const> = 8
 local WIDEST   <const> = 8 -- bytes of the widest load
 local POINTER  <const> = 8 -- a pointer is a word on the 64-bit kernels struct_ops runs on
 local NESTING  <const> = 16 -- qualifiers a member's type may be wrapped in, so a cycle ends
+local NOHEADER <const> = "carries no BTF header"
 
 -- uapi/linux/btf.h, BTF_KIND_*
 local INT        <const> = 1
@@ -70,6 +71,9 @@ local bigendians = {__be16 = true, __be32 = true, __be64 = true}
 -- the byte order a refusal names for each prefix string.unpack reads a BTF with
 local endianness = {["<"] = "little", [">"] = "big"}
 
+-- by the magic read little-endian, the prefix string.unpack reads the whole BTF with
+local orders = {[MAGIC] = "<", [SWAPPED] = ">"}
+
 local vmlinux = {}
 
 -- the file the layouts are read from, and one scan of it, which answers every struct a
@@ -80,34 +84,29 @@ local function name(self, at)
 	return (string.unpack("z", self.bytes, self.strings + at))
 end
 
--- the prefix string.unpack reads a BTF with, which its magic says
-local function order(bytes)
-	if #bytes < HDRLEN then
-		return nil
-	end
-	local magic = string.unpack("<I2", bytes)
-	return magic == MAGIC and "<" or magic == SWAPPED and ">" or nil
+local function refuse(reason)
+	error(string.format("%s %s", source, reason), 0)
 end
 
--- one pass over the type section: where each id starts, and the id of each named struct; or nil and
--- what the bytes are not
-local function index(bytes)
-	local endian = order(bytes)
-	if endian == nil then
-		return nil, "carries no BTF header"
-	end
+local function parseheader(bytes)
+	local endian = #bytes >= HDRLEN and orders[string.unpack("<I2", bytes)] or refuse(NOHEADER)
 	local _, _, _, hdrlen, typeoff, typelen, stroff, strlen = string.unpack(endian .. "I2I1I1I4I4I4I4I4", bytes)
 	if hdrlen < HDRLEN then
-		return nil, "carries no BTF header"
+		refuse(NOHEADER)
 	end
 	-- the bounds btf_parse_hdr checks, so a file cut short is refused rather than read past its end
 	if typeoff + typelen > stroff or hdrlen + stroff + strlen > #bytes then
-		return nil, "is shorter than its BTF header says"
+		refuse("is shorter than its BTF header says")
 	end
-	local self = {bytes = bytes, order = endian, strings = hdrlen + stroff + 1, offsets = {}, structs = {}}
-	local at, last, id = hdrlen + typeoff + 1, hdrlen + typeoff + typelen, 0
-	while at <= last do
-		local nameoff, info = string.unpack(endian .. "I4I4", bytes, at)
+	return {bytes = bytes, order = endian, types = hdrlen + typeoff + 1, last = hdrlen + typeoff + typelen,
+		strings = hdrlen + stroff + 1}
+end
+
+local function index(self)
+	self.offsets, self.structs = {}, {}
+	local at, id = self.types, 0
+	while at <= self.last do
+		local nameoff, info = string.unpack(self.order .. "I4I4", self.bytes, at)
 		local kind, vlen = (info >> 24) & 0x1f, info & 0xffff
 		id = id + 1
 		self.offsets[id] = at
@@ -219,11 +218,7 @@ local function reader()
 		end
 		local bytes = file:read("a")
 		file:close()
-		local reason
-		cached, reason = index(bytes or "")
-		if cached == nil then
-			error(("%s %s"):format(source, reason), 0)
-		end
+		cached = index(parseheader(bytes or ""))
 	end
 	return cached
 end
@@ -261,8 +256,8 @@ end
 function vmlinux.check(bigendian)
 	local expected = bigendian and ">" or "<"
 	if cached ~= nil and cached.order ~= expected then
-		error(("%s is a %s-endian BTF, for a %s-endian object"):format(source, endianness[cached.order],
-			endianness[expected]), 0)
+		refuse(string.format("is a %s-endian BTF, for a %s-endian object", endianness[cached.order],
+			endianness[expected]))
 	end
 end
 

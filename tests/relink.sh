@@ -11,6 +11,7 @@
 #   - linkinfo reads the link at XDP and at each tcx hook, its type, its hook and the program the
 #     device carries, and programs reads each program's name, type and hook from its section, of a
 #     file with a program at each; tcx
+#   - chain reads at each tcx hook the program and the link its pin there holds; tcx
 #   - mapinfo of a map a run pinned answers what maps answers of the file that declared it, and maps
 #     lists a file's declared maps, and not the map of the counts it declares too
 #   - a load that names a map the root pins pins nothing: the root lists what it listed, the map
@@ -39,7 +40,7 @@ source "$DIR/common.sh"
 
 trap cleanup EXIT
 
-luaebpf_start 12
+luaebpf_start 13
 luaebpf_device || fail "luaebpf: the case could not create $LUAEBPF_DEV"
 
 ROOT="$LUAEBPF_ROOT"
@@ -98,12 +99,16 @@ wrong=$([ -n "$carried" ] && [ "$info" = "xdp - $carried" ] ||
 luaebpf_case "linkinfo reads an XDP link's type and the program the device carries" printf %s "$wrong"
 
 TITLE="linkinfo reads the link at each hook, and programs the section of each program"
+CHAINS="chain reads the program and the link each tcx hook holds"
 if [ -z "$TCX" ]; then
 	ktap_skip "luaebpf: $TITLE (the loader has no tcx)"
+	ktap_skip "luaebpf: $CHAINS (the loader has no tcx)"
 else
 	attached hooks
 	links=$(for program in driver ingress egress; do host linkinfo "$ROOT/$program-$LUAEBPF_DEV-link"; done)
 	carried=$(luaebpf_attached | sort)
+	chains=$(for hook in ingress egress; do host chain "$LUAEBPF_DEV" "$hook"; done)
+	ids=$(for hook in ingress egress; do pinid link "$ROOT/$hook-$LUAEBPF_DEV-link"; done)
 	detached
 	programs=$(host programs "$LUAEBPF_WORK/hooks.bpf.o")
 	wrong=$(
@@ -114,6 +119,10 @@ else
 		[ "$programs" = $'driver xdp -\ningress tcx ingress\negress tcx egress' ] ||
 			echo "programs read the sections as '$programs'")
 	luaebpf_case "$TITLE" printf %s "$wrong"
+	held=$(paste -d' ' <(sed 1d <<< "$links" | cut -d' ' -f3) <(echo "$ids"))
+	wrong=$([ "$(wc -w <<< "$held")" -eq 4 ] && [ "$chains" = "$held" ] ||
+		echo "chain read '$chains', the links' pins holding '$held'")
+	luaebpf_case "$CHAINS" printf %s "$wrong"
 fi
 
 attached relink

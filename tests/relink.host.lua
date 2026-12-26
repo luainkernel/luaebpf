@@ -6,6 +6,7 @@
 -- per program, map or link, or what a call that refused answered, and exits 1 where one refused.
 --   hastcx                    exits 0 where the loader attaches tcx
 --   linkinfo <pin>            the link's type, its hook and its program's id
+--   chain <device> <hook>     the program's id and the link's of each program on the hook's tcx chain
 --   mapinfo <pin>             the map's type, key, value, entries and flags
 --   programs <object>         each program's name, type and hook
 --   maps <object>             each declared map's name, type, key, value, entries and flags
@@ -47,6 +48,12 @@ end
 function commands.linkinfo(path)
 	local info = answered("read", loader.linkinfo(path))
 	line(info.type, info.hook, info.program)
+end
+
+function commands.chain(device, hook)
+	for _, held in ipairs(answered("read", loader.chain(device, hook))) do
+		line(held.program, held.link)
+	end
 end
 
 function commands.mapinfo(path)

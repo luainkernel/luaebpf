@@ -3,12 +3,12 @@
 # SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
-# Tests the calls of luaebpf.loader that read what a running script's links and maps are and give its
-# links the programs of a new object. Each row attaches a program file with `luaebpf run` on the
-# suite's device and drives the calls from relink.host.lua; the tcx rows skip where the loader has no
-# tcx.
-#   - linkinfo reads an XDP link's type and the program the device carries
-#   - linkinfo reads the link at XDP and at each tcx hook, its type, its hook and the program the
+# Tests the calls of luaebpf.loader that read what a running script's links and maps are, and
+# links.update of luaebpf.links, which gives its links the programs of a new object. Each row attaches a
+# program file with `luaebpf run` on the suite's device and drives the calls from relink.host.lua; the
+# tcx rows skip where the loader has no tcx.
+#   - link:info reads an XDP link's type and the program the device carries
+#   - link:info reads the link at XDP and at each tcx hook, its type, its hook and the program the
 #     device carries, and programs reads each program's name, type and hook from its section, of a
 #     file with a program at each; tcx
 #   - chain reads at each tcx hook the program and the link its pin there holds; tcx
@@ -25,11 +25,25 @@
 #     carries, each link keeping its id and the XDP link its program; tcx
 #   - a list whose second link the kernel refuses, an XDP link given a TC program, answers the
 #     refusal, and the first link, a tcx one, runs its old program again; tcx
+#   - an error raised as the second link's update returns, as an interrupt's is, is answered, and both
+#     links run their old programs again, and so does the first link of a refused list whose give-back
+#     an error ends; tcx
+#   - the refusal of a list whose first link refuses its old program back names that link, which runs
+#     the new one; tcx. No kernel refuses it on demand, so the driver stands in for that update
+#   - every update closes the links and the programs it opened, or the driver prints how many it left
 #   - a list whose second pin holds no link, and one whose second program the object lacks, are each
 #     refused with its message, and the first link runs the program it ran
 #   - a load that names a map the object lacks is refused with its message, and the link it would
 #     have updated runs the program it ran
-#   - linkinfo and mapinfo of a path that pins nothing each answer nil and the message of the open
+#   - openlink and mapinfo of a path that pins nothing each answer nil and the message of the open
+#   - links.detach of a path that pins nothing answers nil and the message of the open, and of a map's
+#     pin, which is no link, nil and the kernel's refusal after the pin's name
+#   - a link and the program of a loaded object dropped open hold two descriptors, and none once the
+#     collector has run
+#   - programs of a loaded object answers nil and a message naming the program where the process has
+#     no descriptor left for it
+#   - a closed link, a closed program, a link or an id where a call takes a program and a program
+#     where it takes a link each raise, naming what is wrong
 #
 # Usage: sudo bash tests/relink.sh
 
@@ -40,7 +54,7 @@ source "$DIR/common.sh"
 
 trap cleanup EXIT
 
-luaebpf_start 13
+luaebpf_start 20
 luaebpf_device || fail "luaebpf: the case could not create $LUAEBPF_DEV"
 
 ROOT="$LUAEBPF_ROOT"
@@ -84,6 +98,37 @@ reads() {
 	echo ",$(bpftool prog show id "$1" | grep -oP 'map_ids \K[0-9,]+'),"
 }
 
+# the type, the hook and the program of the link of each program of hooks.bpf.lua
+hooked() {
+	local program
+	for program in driver ingress egress; do host linkinfo "$ROOT/$program-$LUAEBPF_DEV-link"; done
+}
+
+# the hook of each link whose program is another in $after than in $before
+changed() {
+	paste -d'|' <(echo "$before") <(echo "$after") | awk -F'|' '$1 != $2 {split($1, link, " "); print link[2]}'
+}
+
+# undoes <title> <message> <kept> <command> <program>=<new>...: a run of hooks.bpf.lua whose links the
+# driver's <command> gives new programs answers <message>, and each link runs the program it ran but
+# the one at the hook <kept>; skips where the loader has no tcx
+undoes() {
+	local title="$1" message="$2" kept="$3" command="$4" before after output status wrong swap pins=()
+	shift 4
+	[ -n "$TCX" ] || { ktap_skip "luaebpf: $title (the loader has no tcx)"; return; }
+	for swap in "$@"; do pins+=("$ROOT/${swap%%=*}-$LUAEBPF_DEV-link=${swap#*=}"); done
+	attached hooks
+	before=$(hooked)
+	output=$(host "$command" "$LUAEBPF_WORK/hooks.bpf.o" "$ROOT" - "${pins[@]}")
+	status=$?
+	after=$(hooked)
+	detached
+	wrong=$(
+		[ "$status" -eq 1 ] && [ "$output" = "update: $message" ] || echo "the update exited $status: $output"
+		[ "$(changed)" = "$kept" ] || echo "the update left the links '$after', from '$before'")
+	luaebpf_case "$title" printf %s "$wrong"
+}
+
 for name in relink relinked hooks; do
 	output=$(luaebpf_compile "$name") || { comment "$output"; fail "luaebpf: $name.bpf.lua did not compile"; }
 done
@@ -95,17 +140,17 @@ info=$(host linkinfo "$LINK")
 carried=$(luaebpf_attached)
 detached
 wrong=$([ -n "$carried" ] && [ "$info" = "xdp - $carried" ] ||
-	echo "linkinfo answered '$info', the device carrying '$carried'")
-luaebpf_case "linkinfo reads an XDP link's type and the program the device carries" printf %s "$wrong"
+	echo "link:info answered '$info', the device carrying '$carried'")
+luaebpf_case "link:info reads an XDP link's type and the program the device carries" printf %s "$wrong"
 
-TITLE="linkinfo reads the link at each hook, and programs the section of each program"
+TITLE="link:info reads the link at each hook, and programs the section of each program"
 CHAINS="chain reads the program and the link each tcx hook holds"
 if [ -z "$TCX" ]; then
 	ktap_skip "luaebpf: $TITLE (the loader has no tcx)"
 	ktap_skip "luaebpf: $CHAINS (the loader has no tcx)"
 else
 	attached hooks
-	links=$(for program in driver ingress egress; do host linkinfo "$ROOT/$program-$LUAEBPF_DEV-link"; done)
+	links=$(hooked)
 	carried=$(luaebpf_attached | sort)
 	chains=$(for hook in ingress egress; do host chain "$LUAEBPF_DEV" "$hook"; done)
 	ids=$(for hook in ingress egress; do pinid link "$ROOT/$hook-$LUAEBPF_DEV-link"; done)
@@ -113,9 +158,9 @@ else
 	programs=$(host programs "$LUAEBPF_WORK/hooks.bpf.o")
 	wrong=$(
 		[ "$(cut -d' ' -f1,2 <<< "$links")" = $'xdp -\ntcx ingress\ntcx egress' ] ||
-			echo "linkinfo read the links as '$links'"
+			echo "link:info read the links as '$links'"
 		[ "$(cut -d' ' -f3 <<< "$links" | sort)" = "$carried" ] ||
-			echo "linkinfo read programs the device does not carry, '$carried'"
+			echo "link:info read programs the device does not carry, '$carried'"
 		[ "$programs" = $'driver xdp -\ningress tcx ingress\negress tcx egress' ] ||
 			echo "programs read the sections as '$programs'")
 	luaebpf_case "$TITLE" printf %s "$wrong"
@@ -191,12 +236,12 @@ if [ -z "$TCX" ]; then
 	ktap_skip "luaebpf: $TITLE (the loader has no tcx)"
 else
 	attached hooks
-	before=$(for program in driver ingress egress; do host linkinfo "$ROOT/$program-$LUAEBPF_DEV-link"; done)
+	before=$(hooked)
 	links="$(pinid link "$ROOT/ingress-$LUAEBPF_DEV-link") $(pinid link "$ROOT/egress-$LUAEBPF_DEV-link")"
 	output=$(host replace "$LUAEBPF_WORK/hooks.bpf.o" "$ROOT" - "$ROOT/ingress-$LUAEBPF_DEV-link=ingress" \
 		"$ROOT/egress-$LUAEBPF_DEV-link=egress")
 	status=$?
-	after=$(for program in driver ingress egress; do host linkinfo "$ROOT/$program-$LUAEBPF_DEV-link"; done)
+	after=$(hooked)
 	relinked="$(pinid link "$ROOT/ingress-$LUAEBPF_DEV-link") $(pinid link "$ROOT/egress-$LUAEBPF_DEV-link")"
 	carried=$(luaebpf_attached | sort)
 	detached
@@ -212,23 +257,16 @@ else
 	luaebpf_case "$TITLE" printf %s "$wrong"
 fi
 
-TITLE="a link the kernel refuses gives the links updated before it their old programs back"
-if [ -z "$TCX" ]; then
-	ktap_skip "luaebpf: $TITLE (the loader has no tcx)"
-else
-	attached hooks
-	before=$(for program in driver ingress; do host linkinfo "$ROOT/$program-$LUAEBPF_DEV-link"; done)
-	output=$(host replace "$LUAEBPF_WORK/hooks.bpf.o" "$ROOT" - "$ROOT/ingress-$LUAEBPF_DEV-link=ingress" \
-		"$ROOT/driver-$LUAEBPF_DEV-link=ingress")
-	status=$?
-	after=$(for program in driver ingress; do host linkinfo "$ROOT/$program-$LUAEBPF_DEV-link"; done)
-	detached
-	wrong=$(
-		[ "$status" -eq 1 ] && [ "$output" = "update: couldn't update $ROOT/driver-$LUAEBPF_DEV-link: Invalid argument" ] ||
-			echo "the update exited $status: $output"
-		[ "$after" = "$before" ] || echo "the refused update left the links '$after', from '$before'")
-	luaebpf_case "$TITLE" printf %s "$wrong"
-fi
+REFUSED="couldn't update $ROOT/driver-$LUAEBPF_DEV-link: Invalid argument"
+undoes "a link the kernel refuses gives the links updated before it their old programs back" \
+	"$REFUSED" "" replace ingress=ingress driver=ingress
+undoes "an update interrupted as a link takes its program gives every link its old one back" \
+	"interrupted!" "" interrupt ingress=ingress egress=egress
+undoes "an update refused and then interrupted gives the links updated their old programs back" \
+	"$REFUSED" "" disrupt ingress=ingress driver=ingress
+undoes "a link the kernel does not give its old program back is named, and keeps the new one" \
+	"$REFUSED, and $ROOT/ingress-$LUAEBPF_DEV-link keeps the new program: Device or resource busy" ingress \
+	withhold ingress=ingress driver=ingress
 
 attached relink
 program=$(host linkinfo "$LINK")
@@ -245,6 +283,13 @@ nolinkinfo=$(host linkinfo "$ROOT/nothing-link")
 linkinfostatus=$?
 nomapinfo=$(host mapinfo "$ROOT/nothing")
 mapinfostatus=$?
+misused=$(host misuse "$LINK")
+nodetach=$(host detach "$ROOT/nothing-link")
+nodetachstatus=$?
+mapdetach=$(host detach "$ROOT/kept")
+mapdetachstatus=$?
+dropped=$(host dropped "$LINK" "$LUAEBPF_WORK/relinked.bpf.o" "$ROOT" kept)
+starved=$(host starved "$LUAEBPF_WORK/relinked.bpf.o" "$ROOT" kept)
 detached
 wrong=$(
 	[ "$nostatus" -eq 1 ] && [ "$nolink" = "update: couldn't open $ROOT/nothing-link: No such file or directory" ] ||
@@ -267,10 +312,35 @@ luaebpf_case "a load naming a map the object lacks is refused before any link is
 wrong=$(
 	[ "$linkinfostatus" -eq 1 ] &&
 		[ "$nolinkinfo" = "read: couldn't open $ROOT/nothing-link: No such file or directory" ] ||
-		echo "linkinfo exited $linkinfostatus: $nolinkinfo"
+		echo "openlink exited $linkinfostatus: $nolinkinfo"
 	[ "$mapinfostatus" -eq 1 ] && [ "$nomapinfo" = "read: couldn't open $ROOT/nothing: No such file or directory" ] ||
 		echo "mapinfo exited $mapinfostatus: $nomapinfo")
-luaebpf_case "linkinfo and mapinfo of a path that pins nothing answer nil and a message" printf %s "$wrong"
+luaebpf_case "openlink and mapinfo of a path that pins nothing answer nil and a message" printf %s "$wrong"
+
+wrong=$([ "$misused" = "closed
+luaebpf.loader.program expected, got luaebpf.loader.link
+luaebpf.loader.program expected, got number
+luaebpf.loader.link expected, got luaebpf.loader.program
+luaebpf.loader.program expected, got luaebpf.loader.link
+closed
+closed" ] || echo "the calls raised '$misused'")
+luaebpf_case "a call given a link or a program that is closed, or not one, raises" printf %s "$wrong"
+
+wrong=$(
+	[ "$nodetachstatus" -eq 1 ] &&
+		[ "$nodetach" = "detach: couldn't open $ROOT/nothing-link: No such file or directory" ] ||
+		echo "the detach of a path that pins nothing exited $nodetachstatus: $nodetach"
+	[ "$mapdetachstatus" -eq 1 ] && [ "$mapdetach" = "detach: couldn't detach $ROOT/kept: Invalid argument" ] ||
+		echo "the detach of a map's pin exited $mapdetachstatus: $mapdetach")
+luaebpf_case "a detach of a path that pins nothing, or of a map's pin, answers nil and a message" printf %s "$wrong"
+
+wrong=$([ "$dropped" = "2 0" ] ||
+	echo "a link and a program dropped open held '$dropped' descriptors, before and after a collection")
+luaebpf_case "a link and a program dropped open are closed by the collector" printf %s "$wrong"
+
+wrong=$([ "$starved" = "- couldn't open side: Too many open files" ] ||
+	echo "programs answered '$starved' with no descriptor left")
+luaebpf_case "programs answers nil and a message where no descriptor is left for a program" printf %s "$wrong"
 
 check_dmesg
 ktap_totals

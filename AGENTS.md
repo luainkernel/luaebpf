@@ -14,10 +14,10 @@ compiled on the host into a BPF object that `luaebpf run` attaches to a device, 
 
 | Path | What lives there |
 |------|------------------|
-| `init.lua` and the modules beside it | the compiler, `luaebpf`, a package of the CLI's Lua: `proto.lua` and `undump.lua` read the chunk `lunatic` writes, `emit/` lowers it, a module per construct, `btf.lua`, `elf.lua` and `writer.lua` write the object, `runner.lua` runs and stops one with no Lunatik, `links.lua` attaches the programs of a loaded one to a device, `errors.lua` reads the errors a running program counted |
+| `init.lua` and the modules beside it | the compiler, `luaebpf`, a package of the CLI's Lua: `proto.lua` and `undump.lua` read the chunk `lunatic` writes, `emit/` lowers it, a module per construct, `btf.lua`, `elf.lua` and `writer.lua` write the object, `runner.lua` runs and stops one with no Lunatik, `links.lua` attaches the programs of a loaded one to a device, gives links new programs and detaches a link by its pin, `errors.lua` reads the errors a running program counted |
 | `bin/` | the command, `luaebpf`, over the library |
 | `lib/` | the modules a program file's body requires to declare what the object carries, `bpf.xdp`, `bpf.tc`, `bpf.scx`, `bpf.map` and `bpf.vmlinux`; one named as a kernel module of Lunatik is that module's compile-time twin |
-| `loader.c` | `luaebpf.loader`, the C module over libbpf that loads and pins an object and links a loaded program to a device |
+| `loader.c` | `luaebpf.loader`, the C module over libbpf that loads and pins an object, links a loaded program to a device and opens a pinned link |
 | `bytecode.c` | the program `make` runs, as `lunatic` is built, to print the tables of the kernel's Lua bytecode the compiler reads |
 | `tests/` | the compiler's suite: a KTAP case per `.sh`, the program files and the host Lua it compiles and runs, and the kernel scripts it calls, each case described in `tests/README.md` |
 | `doc/guide/` | the guide's two pages of the compiler, which Lunatik's site builds |

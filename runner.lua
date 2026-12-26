@@ -67,9 +67,14 @@ local function each(found, act)
 	return true
 end
 
+local function ispin(path)
+	local pin <close>, err = loader.openlink(path)
+	return pin ~= nil, err
+end
+
 local function takedown(root, found)
 	-- removing a link's pin alone leaves its detach to a work item, after the call has returned
-	local done, err = each(linkpins(found), loader.detach)
+	local done, err = each(linkpins(found), links.detach)
 	if done then
 		done, err = each(found, os.remove)
 	end
@@ -89,7 +94,7 @@ end
 -- raises, so run undoes a step an error or an interrupt ends too
 local function deploy(program, root, device)
 	step(program:load(root))
-	step(links.attach(program:programs(), root, device))
+	step(links.attach(assert(program:programs()), root, device))
 end
 
 ---
@@ -133,7 +138,7 @@ function runner.stop(root)
 		return nil, root .. " has no compiled program running"
 	end
 	-- the root is any path the user names, whose files takedown removes: only a pin opens, a map's too
-	local ok, message = each(found, loader.linkid)
+	local ok, message = each(found, ispin)
 	if not ok then
 		return nil, message
 	end

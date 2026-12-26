@@ -8,12 +8,13 @@
 -- shifts, the unary operators and NOT.
 -- @module luaebpf.emit.arithmetic
 
-local insn   = require("luaebpf.insn")
-local shared = require("luaebpf.emit.frame")
+local insn     = require("luaebpf.insn")
+local abstract = require("luaebpf.emit.abstract")
+local frames   = require("luaebpf.emit.frame")
 
-local BOOL  <const> = shared.BOOL
-local INT   <const> = shared.INT
-local NBITS <const> = shared.NBITS
+local BOOL  <const> = abstract.BOOL
+local INT   <const> = abstract.INT
+local NBITS <const> = frames.NBITS
 
 local arithmetic = {}
 
@@ -123,7 +124,7 @@ local function register(frame, pc, ins, state, op)
 	numbers(frame, pc, state[ins.b], state[ins.c])
 	binops[op](frame, pc)
 	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = shared.value{t = INT}
+	state[ins.a] = abstract.value{t = INT}
 end
 
 local function immediate(frame, pc, ins, state, op, value)
@@ -132,7 +133,7 @@ local function immediate(frame, pc, ins, state, op, value)
 	frame.code:set(insn.reg.R2, value)
 	binops[op](frame, pc)
 	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = shared.value{t = INT}
+	state[ins.a] = abstract.value{t = INT}
 end
 
 local function numeric(frame, pc, value)
@@ -165,7 +166,7 @@ function arithmetic.SHLI(frame, pc, ins, state)
 	frame.code:set(insn.reg.R1, ins.sc)
 	shiftl(frame)
 	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = shared.value{t = INT}
+	state[ins.a] = abstract.value{t = INT}
 end
 
 function arithmetic.SHRI(frame, pc, ins, state)
@@ -178,7 +179,7 @@ function arithmetic.UNM(frame, pc, ins, state)
 	frame.code:set(insn.reg.R1, 0)
 	frame.code:alu(insn.alu.SUB, insn.reg.R1, insn.reg.R2)
 	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = shared.value{t = INT}
+	state[ins.a] = abstract.value{t = INT}
 end
 
 function arithmetic.BNOT(frame, pc, ins, state)
@@ -186,7 +187,7 @@ function arithmetic.BNOT(frame, pc, ins, state)
 	numbers(frame, pc, state[ins.b])
 	frame.code:alui(insn.alu.XOR, insn.reg.R1, -1)
 	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = shared.value{t = INT}
+	state[ins.a] = abstract.value{t = INT}
 end
 
 function arithmetic.NOT(frame, pc, ins, state)
@@ -204,7 +205,7 @@ function arithmetic.NOT(frame, pc, ins, state)
 	frame.code:set(insn.reg.R2, 1)
 	frame.code:place(done)
 	frame:setreg(ins.a, insn.reg.R2)
-	state[ins.a] = shared.value{t = BOOL}
+	state[ins.a] = abstract.value{t = BOOL}
 end
 
 -- the metamethod opcode, which the VM skips when both operands were numbers; 'numbers' reads

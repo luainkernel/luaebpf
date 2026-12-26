@@ -13,21 +13,22 @@
 -- reads, and what a method called on either proxy or on a codec lowers to.
 -- @module luaebpf.emit.packet
 
-local insn    = require("luaebpf.insn")
-local vmlinux = require("bpf.vmlinux")
-local shared  = require("luaebpf.emit.frame")
+local insn     = require("luaebpf.insn")
+local vmlinux  = require("bpf.vmlinux")
+local abstract = require("luaebpf.emit.abstract")
+local frames   = require("luaebpf.emit.frame")
 
 -- what each opcode that reads a value does, of the context, of the packet, of a view and of a struct
 -- codec the body holds, declared in place below
 local contextreads, packetreads, viewreads, codecreads = {}, {}, {}, {}
 
-local ANSWER <const> = shared.type("context answer", "word", "untested", "optional")
-local BYTE   <const> = shared.BYTE
-local CTX    <const> = shared.type("context", "proxy", contextreads)
-local INT    <const> = shared.INT
-local PACKET <const> = shared.type("packet", "proxy", packetreads)
-local VALUE  <const> = shared.VALUE
-local VIEW   <const> = shared.type("view", "proxy", viewreads)
+local ANSWER <const> = abstract.type("context answer", "word", "untested", "optional")
+local BYTE   <const> = frames.BYTE
+local CTX    <const> = abstract.type("context", "proxy", contextreads)
+local INT    <const> = abstract.INT
+local PACKET <const> = abstract.type("packet", "proxy", packetreads)
+local VALUE  <const> = frames.VALUE
+local VIEW   <const> = abstract.type("view", "proxy", viewreads)
 
 -- MAX_PACKET_OFF: the verifier refuses arithmetic between a packet pointer and a register whose
 -- range it does not know, and find_good_pkt_pointers leaves a pointer no range at all once the
@@ -93,7 +94,7 @@ contextreads.SETFIELD = contextreads.GETFIELD
 local function contextload(frame, state, a, ctx, field)
 	frame.code:load(insn.reg.R2, frame:fetch(ctx, insn.reg.R1), field.offset, field.size)
 	frame:setreg(a, insn.reg.R2)
-	state[a] = shared.value{t = INT, name = field.name}
+	state[a] = abstract.value{t = INT, name = field.name}
 end
 
 local function contextlen(frame, pc, ins, state)
@@ -107,7 +108,7 @@ contextreads.LEN = contextlen
 -- the compiler holds is refused at its line
 local function contextstore(frame, pc, ins, state, field)
 	local value = state[ins.a + 2]
-	frame:checktype(pc, shared.isinteger(value), field.name, "a number", value)
+	frame:checktype(pc, abstract.isinteger(value), field.name, "a number", value)
 	local src = frame:getreg(pc, state, ins.a + 2, insn.reg.R2)
 	local bits = field.size * BYTE
 	if value.k == nil then
@@ -125,13 +126,13 @@ local function contextoptional(frame, ins, state, name, optional)
 	local present, field = fields[optional.present], fields[optional.member]
 	local ctx = frame:fetch(ins.a + 1, insn.reg.R1)
 	code:load(insn.reg.R3, ctx, present.offset, present.size)
-	code:set(insn.reg.R2, shared.ABSENT)
+	code:set(insn.reg.R2, abstract.ABSENT)
 	code:branchi(insn.jump.JEQ, insn.reg.R3, 0, absent)
 	code:load(insn.reg.R2, ctx, field.offset, field.size)
 	code:alui(insn.alu.AND, insn.reg.R2, optional.mask)
 	code:place(absent)
 	frame:setreg(ins.a, insn.reg.R2)
-	state[ins.a] = shared.value{t = ANSWER, name = name}
+	state[ins.a] = abstract.value{t = ANSWER, name = name}
 end
 
 -- a method reads the field its context maps it to, after storing there the value a setter is
@@ -233,7 +234,7 @@ local function packetlen(frame, pc, ins, state)
 		return contextlen(frame, pc, ins, state)
 	end
 	frame:setreg(ins.a, span(frame, frame:fetch(ins.b, insn.reg.R3)))
-	state[ins.a] = shared.value{t = INT}
+	state[ins.a] = abstract.value{t = INT}
 end
 packetreads.LEN = packetlen
 
@@ -247,7 +248,7 @@ local function contextpacket(frame, pc, ins, state, name)
 	frame:check(pc, not packet.layered or ins.b <= LAYERARGS, "'%s' with a layer is not compiled yet", name)
 	local ctx = frame:fetch(ins.a + 1, insn.reg.R3)
 	frame:setreg(ins.a, ctx)
-	state[ins.a] = shared.value{t = PACKET, name = name}
+	state[ins.a] = abstract.value{t = PACKET, name = name}
 end
 
 function contextreads.method(frame, pc, ins, state, callee)
@@ -262,7 +263,7 @@ local function iscodec(value)
 	local codec = value.k
 	return type(codec) == "table" and codec.layout ~= nil and codec.view ~= nil
 end
-shared.kind(shared.OTHER, iscodec, codecreads)
+abstract.kind(abstract.OTHER, iscodec, codecreads)
 
 -- a view of the struct a codec lays out, from an offset into the packet: its register holds the
 -- offset, and its state the codec, whose layout a field is read at
@@ -271,9 +272,9 @@ function codecreads.method(frame, pc, ins, state, callee)
 	frame:check(pc, ins.b - 1 >= VIEWARGS, "'view' takes the packet and an offset")
 	local data, at = state[ins.a + 2], state[ins.a + 3]
 	frame:checktype(pc, data ~= nil and data.t == PACKET, "view", "the packet", data)
-	frame:checktype(pc, shared.isinteger(at), "view", "an offset", at)
+	frame:checktype(pc, abstract.isinteger(at), "view", "an offset", at)
 	frame:setreg(ins.a, frame:fetch(ins.a + 3, insn.reg.R1))
-	state[ins.a] = shared.value{t = VIEW, codec = callee.recv.k}
+	state[ins.a] = abstract.value{t = VIEW, codec = callee.recv.k}
 end
 
 ---
@@ -299,7 +300,7 @@ function packetreads.method(frame, pc, ins, state, callee)
 	-- getreg takes any word, so an unchecked offset reads where the interpreter would raise
 	frame:check(pc, ins.b - 1 >= ACCESSARGS, "'%s' takes an offset", callee.name)
 	local at = state[ins.a + 2]
-	frame:checktype(pc, shared.isinteger(at), callee.name, "a number", at)
+	frame:checktype(pc, abstract.isinteger(at), callee.name, "a number", at)
 	packetread(frame, pc, ins, state, access, callee.name)
 end
 

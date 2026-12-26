@@ -6,6 +6,6 @@
 
 require("luaebpf.standalone") -- ahead of the modules that require lunatik.class and lunatik.config
 
-local frame = require("luaebpf.emit.frame")
-frame.type("x", "bogus")
+local abstract = require("luaebpf.emit.abstract")
+abstract.type("x", "bogus")
 

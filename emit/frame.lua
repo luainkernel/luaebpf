@@ -4,17 +4,17 @@
 --
 
 ---
--- What every lowering shares: the declaration of a type a Lua register may hold, and the four
--- `resolve` gives, the words each frame reserves and those a lowering holds, the abstract state the
--- walk carries along each edge, where a Lua register lives and the truth Lua reads in it, the loops
--- whose iterator a jump out of them destroys, the jumps, and the way out of a check that stops the
--- program, which counts the stop at its place and logs the error Lua raises there.
+-- What every lowering shares of the function it lowers: the words each frame reserves and those a
+-- lowering holds, the abstract state the walk carries along each edge, where a Lua register lives and
+-- the truth Lua reads in it, the loops whose iterator a jump out of them destroys, the jumps, and the
+-- way out of a check that stops the program, which counts the stop at its place and logs the error Lua
+-- raises there.
 -- @module luaebpf.emit.frame
 
-local class = require("lunatik.class")
-local check = require("luaebpf.check")
-local insn  = require("luaebpf.insn")
-local proto = require("luaebpf.proto")
+local class    = require("lunatik.class")
+local insn     = require("luaebpf.insn")
+local proto    = require("luaebpf.proto")
+local abstract = require("luaebpf.emit.abstract")
 
 local NREGS    <const> = 4   -- Lua registers 0..3 live in r6..r9; the rest spill to the frame
 local FIRST    <const> = insn.reg.R6
@@ -33,8 +33,6 @@ local KEY      <const> = -SLOT * 3
 local VALUE    <const> = -SLOT * 4
 
 local PAST     <const> = math.maxinteger -- where an abort jumps to: past every loop
-
-local ABSENT   <const> = -1 -- an optional's nil, which a kfunc answers where Lua answers nil (luakfunc_action)
 
 -- the widths of a store, the widest first
 local widths = {8, 4, 2, 1}
@@ -56,182 +54,10 @@ local LOGGED <const> = SLOT -- the lines it logged since
 local ERRORS <const> = "luaebpf_errors" -- the map a stop counts in, at the index of its place
 local INDEX <const> = 4                 -- the bytes of the index, the u32 an array map takes
 
-local typenames = {}
-
--- the masks the frame's checks read, widened by each lowering that declares a type into one, so a
--- reader takes the field where it uses it and never copies it into a local
-local classes = {
-	word     = 0, -- a value the kernel holds as a word
-	proxy    = 0, -- a pointer the kernel holds, or an offset into one, read through a proxy
-	untested = 0, -- a word the program must test before the kernel reads it
-	optional = 0, -- an untested number, ABSENT where Lua has nil
-	method   = 0, -- a method read off its receiver, which only the call it is read for takes
-}
-
--- what each type does under the opcodes that read a value of it, by its bit, and the kinds of its
--- values a lowering tells apart by what the state holds of one
-local declared = {}
-
-local nextbit = 1
-
----
--- Declares what a Lua register may hold, a bit each, by the lowering whose code first gives a register
--- that type, so a construct adds its own without editing a list every lowering shares, with what a
--- value of it does under each opcode that reads it. A handler is keyed by the opcode's name and called
--- as `handler(frame, pc, ins, state, value)`, `value` the one the opcode reads: the container of
--- `GETTABUP`, `SETTABUP`, `GETFIELD`, `SETFIELD`, `GETI`, `GETTABLE`, `SETI` and `SETTABLE`, a field's
--- name following it for `GETTABUP`, `GETFIELD` and `SETFIELD`, the receiver of `SELF`, the method's name
--- following it, the source of `MOVE`, the operand of `LEN` and the callee of `CALL`; `method`, the call of
--- a method `SELF` read off the value, is called with the method, which carries the value as `recv`. A
--- `GETTABLE` whose key is a string the compiler holds calls the handler of the `GETFIELD` or the `SELF` it
--- stands for, and such a `SETTABLE` that of the `SETFIELD`. An opcode does its own with a value whose type
--- declares no handler for it.
--- @function luaebpf.emit.frame.type
--- @tparam string name what a refusal calls a value of the type
--- @param ... the names of the classes the type joins, of `luaebpf.emit.frame.classes`, and last, if
--- the type declares any, its handlers, a table by opcode
--- @treturn integer the type's bit
--- @raise `'<class>' is not a class the frame reads`, at the caller's line
-local function newtype(name, ...)
-	local among = {...}
-	local reads = type(among[#among]) == "table" and table.remove(among) or {}
-	local bit = nextbit
-	nextbit = bit << 1
-	typenames[bit] = name
-	for _, class in ipairs(among) do
-		check(classes[class], "'%s' is not a class the frame reads", class)
-		classes[class] = classes[class] | bit
-	end
-	declared[bit] = {reads = reads, kinds = {}}
-	return bit
-end
-
-local INT  <const> = newtype("number", "word")
-local BOOL <const> = newtype("boolean", "word")
-local NIL  <const> = newtype("nil", "word")
-
--- a value the compiler knows and the kernel never sees
-local OTHER <const> = newtype("compile-time value")
-
-local shared = {
+local frames = {
 	NREGS = NREGS, SLOT = SLOT, NBITS = NBITS, BYTE = BYTE, RESERVED = RESERVED, ABORTED = ABORTED,
-	CALLER = CALLER, KEY = KEY, VALUE = VALUE, INT = INT, BOOL = BOOL, NIL = NIL, OTHER = OTHER,
-	ABSENT = ABSENT, ERRORS = ERRORS, classes = classes, type = newtype, typenames = typenames,
-	iterator = iterator,
+	CALLER = CALLER, KEY = KEY, VALUE = VALUE, ERRORS = ERRORS, iterator = iterator,
 }
-
----
--- Tells apart, among the values of a type, those a lowering reads in a way of its own: a value of the
--- type that `is` answers true for reads by `reads` in place of its type's handlers. A table the body
--- holds is a compile-time value whether it is a map, a queue, a codec or a runtime, and a lookup is a
--- map value whether or not its map holds a struct, while the name a refusal gives the value, and the
--- join, read the type alone. The kinds of a type are tried in the order they were declared.
--- @function luaebpf.emit.frame.kind
--- @tparam integer bit the type
--- @tparam function is whether a value of the type is of the kind, handed the value
--- @tparam table reads the handlers of the kind, as `luaebpf.emit.frame.type` takes them
-function shared.kind(bit, is, reads)
-	table.insert(declared[bit].kinds, {is = is, reads = reads})
-end
-
----
--- A value of the abstract state, what the compiler knows of a Lua register: `t` its type, `k` the
--- compile-time value it holds, `name` what the source calls it, `map` the map a lookup came from,
--- `codec` the codec a view reads with, and `recv` and `register` the receiver a method was read off and
--- the register it was read into. A type whose values hold more than these, and join by it, derives its
--- own class, with a `join` and a `same`. A register no path set holds nil, which has no methods, and
--- `luaebpf.emit.frame.typename` names what a register holds for a refusal.
--- @type luaebpf.emit.frame.abstract
-local abstract = class{}
-shared.abstract = abstract
-
----
--- Makes a table of a value's fields a value of the abstract state.
--- @function luaebpf.emit.frame.value
--- @tparam table fields `t`, and the others the type holds
--- @treturn luaebpf.emit.frame.abstract
-function shared.value(fields)
-	return abstract:new(fields)
-end
-
----
--- The handler the value's type, or its kind, declares for an opcode that reads the value: `nil` for a
--- register a join left with several types, and for a type or a kind that declares none, where the
--- opcode does what it does with any other value.
--- @function luaebpf.emit.frame.abstract:handler
--- @tparam string op the opcode's name, `GETFIELD`, or `method` for the call of a method read off it
--- @treturn function|nil the handler
-function abstract:handler(op)
-	local of = declared[self.t]
-	if of == nil then
-		return nil
-	end
-	for _, kind in ipairs(of.kinds) do
-		if kind.is(self) then
-			return kind.reads[op]
-		end
-	end
-	return of.reads[op]
-end
-
--- a join reads as the type it holds first and what else it may be, nil last, so that a refusal never
--- names it as one type, e.g. "number that may be nil"
-local function joinname(t)
-	local mask = t & ~NIL
-	local first = mask & -mask
-	local others = {}
-	mask = mask ~ first
-	while mask ~= 0 do
-		local bit = mask & -mask
-		table.insert(others, "a " .. typenames[bit])
-		mask = mask ~ bit
-	end
-	if t & NIL ~= 0 then
-		table.insert(others, typenames[NIL])
-	end
-	return string.format("%s that may be %s", typenames[first], table.concat(others, " or "))
-end
-
----
--- The name a refusal gives a value: the Lua type of one the compiler holds, its type's name, or a
--- join's as the type it holds first and what else it may be, nil last, so that a refusal never names
--- it as one type.
--- @function luaebpf.emit.frame.abstract:typename
--- @treturn string
-function abstract:typename()
-	if self.t == OTHER and self.k ~= nil then
-		return type(self.k)
-	end
-	return typenames[self.t] or joinname(self.t)
-end
-
----
--- The name a refusal gives what a register holds: the value's own, or `undefined value` for a register
--- no path set.
--- @function luaebpf.emit.frame.typename
--- @tparam[opt] luaebpf.emit.frame.abstract value what the register holds
--- @treturn string
-function shared.typename(value)
-	return value ~= nil and value:typename() or "undefined value"
-end
-
----
--- Whether a value's type names one Lua type. A join widens a register to several, and the bits say
--- which for none of them: false, nil and the integer zero are one word.
--- @function luaebpf.emit.frame.abstract:exact
--- @treturn boolean
-function abstract:exact()
-	local mask = self.t
-	return mask ~= 0 and (mask & (mask - 1)) == 0
-end
-
----
--- Whether the compiler holds the value itself, rather than the register.
--- @function luaebpf.emit.frame.abstract:held
--- @treturn boolean
-function abstract:held()
-	return self.k ~= nil or self.t == NIL
-end
 
 ---
 -- The frame of a function being lowered: the function, the code its lowering emits, and what the walk
@@ -246,7 +72,7 @@ local stackframe = class{}
 -- @tparam table fields `fn`, `proto`, `unit`, `params`, `drop`, `default`, `isprogram`, `name` and
 --   `loops`
 -- @treturn luaebpf.emit.frame.stackframe
-function shared.new(fields)
+function frames.new(fields)
 	local frame = stackframe:new(fields)
 	frame.held, frame.holds = {}, 0
 	return frame
@@ -292,7 +118,7 @@ end
 -- @tparam[opt] table value the value it is given
 -- @raise `<file>:<line>: '<name>' takes <expected>, not a <type>`, `an` before a vowel
 function stackframe:checktype(pc, cond, name, expected, value)
-	local given = shared.typename(value)
+	local given = abstract.typename(value)
 	self:check(pc, cond, "'%s' takes %s, not %s %s", name, expected, given:match("^[aeiou]") and "an" or "a", given)
 end
 
@@ -315,39 +141,11 @@ end
 -- @section state
 
 ---
--- The join of the value with the one another path carries: the types of both, the compile-time value
--- only where every path agrees on it, the map a lookup came from where the other path agrees on it or
--- is nil, and the codec a view reads with where every path agrees on it.
--- @function luaebpf.emit.frame.abstract:join
--- @tparam luaebpf.emit.frame.abstract other
--- @treturn luaebpf.emit.frame.abstract the value itself where the two are the same
-function abstract:join(other)
-	if self:same(other) then
-		return self
-	end
-	local map = self.map == other.map and self.map or self.t == NIL and other.map
-		or other.t == NIL and self.map or nil
-	return shared.value{t = self.t | other.t, k = self.k == other.k and self.k or nil,
-		name = self.name == other.name and self.name or nil, map = map,
-		codec = self.codec == other.codec and self.codec or nil}
-end
-
----
--- Whether two values of the abstract state are the same value: the same type, constant, map and
--- codec.
--- @function luaebpf.emit.frame.abstract:same
--- @tparam luaebpf.emit.frame.abstract other
--- @treturn boolean
-function abstract:same(other)
-	return self.t == other.t and self.k == other.k and self.map == other.map and self.codec == other.codec
-end
-
----
 -- A copy of an abstract state, which the arm of a branch changes and the other arm does not see.
 -- @function luaebpf.emit.frame.copy
 -- @tparam table state the abstract state
 -- @treturn table
-function shared.copy(state)
+function frames.copy(state)
 	local out = {}
 	for i, value in pairs(state) do
 		out[i] = value
@@ -367,7 +165,7 @@ function stackframe:reach(pc, state)
 	end
 	local entry = self.entry[pc]
 	if entry == nil then
-		self.entry[pc] = shared.copy(state)
+		self.entry[pc] = frames.copy(state)
 		self.changed = true
 		return
 	end
@@ -514,15 +312,6 @@ function stackframe:fetch(i, scratch)
 end
 
 ---
--- The value's name quoted, or what the caller says of one with none.
--- @function luaebpf.emit.frame.abstract:named
--- @tparam string otherwise what a value with no name reads as
--- @treturn string
-function abstract:named(otherwise)
-	return self.name and string.format("'%s'", self.name) or otherwise
-end
-
----
 -- Refuses a value the program must test before the kernel reads it: the verifier lets a lookup's
 -- pointer be used only where the program has tested it.
 -- @function luaebpf.emit.frame.stackframe:tested
@@ -530,7 +319,7 @@ end
 -- @tparam[opt] table value the value in the abstract state
 -- @raise `<chunk>:<line>: '<name>' may be nil here; test it first`, `a value` for one with no name
 function stackframe:tested(pc, value)
-	if value ~= nil and (value.t & classes.untested) ~= 0 then
+	if value ~= nil and (value.t & abstract.classes.untested) ~= 0 then
 		self:refuse(pc, "%s may be nil here; test it first", value:named("a value"))
 	end
 end
@@ -549,8 +338,8 @@ function stackframe:getreg(pc, state, i, scratch)
 	local value = state[i]
 	local mask = value ~= nil and value.t or 0
 	self:tested(pc, value)
-	self:check(pc, mask ~= 0 and (mask & ~classes.word) == 0, "a %s has no value in the kernel here",
-		shared.typename(value))
+	self:check(pc, mask ~= 0 and (mask & ~abstract.classes.word) == 0, "a %s has no value in the kernel here",
+		abstract.typename(value))
 	return self:fetch(i, scratch)
 end
 
@@ -618,23 +407,6 @@ function stackframe:into(pc, state, i, scratch)
 end
 
 ---
--- Whether a value is a number and nothing else.
--- @function luaebpf.emit.frame.abstract:isinteger
--- @treturn boolean
-function abstract:isinteger()
-	return self.t == INT
-end
-
----
--- Whether a register holds a number and nothing else: `false` for a register no path set.
--- @function luaebpf.emit.frame.isinteger
--- @tparam[opt] luaebpf.emit.frame.abstract value what the register holds
--- @treturn boolean
-function shared.isinteger(value)
-	return value ~= nil and value:isinteger()
-end
-
----
 -- The truth of a register as Lua reads it: 0 is true, and only false and nil are not. `nil` where the
 -- types leave it to a test at run time.
 -- @function luaebpf.emit.frame.stackframe:truth
@@ -646,39 +418,15 @@ end
 function stackframe:truth(pc, state, i)
 	local value = state[i]
 	local mask = value ~= nil and value.t or 0
-	if mask == INT then
+	if mask == abstract.INT then
 		return true
 	end
-	if mask == NIL then
+	if mask == abstract.NIL then
 		return false
 	end
-	self:check(pc, mask ~= 0 and (mask & ~(BOOL | NIL | classes.untested)) == 0,
-		"a %s has no truth value in a compiled function", shared.typename(value))
+	self:check(pc, mask ~= 0 and (mask & ~(abstract.BOOL | abstract.NIL | abstract.classes.untested)) == 0,
+		"a %s has no truth value in a compiled function", abstract.typename(value))
 	return nil
-end
-
--- the type a register takes of a value the body computed, by its Lua type: none of a float, which
--- the kernel's Lua has not
-local holds = {integer = INT, boolean = BOOL, ["nil"] = NIL, table = OTHER, ["function"] = OTHER,
-	string = OTHER}
-
----
--- The type a register takes of a value the body computed or a constant of the function: a number,
--- a boolean and nil their own, a table, a function and a string a compile-time value.
--- @function luaebpf.emit.frame.typeof
--- @param value the value
--- @treturn integer|nil the type's bit, nil for a value no register holds
-function shared.typeof(value)
-	return holds[math.type(value) or type(value)]
-end
-
----
--- The word the kernel holds of a number, a boolean or nil: the number, 1 for true, 0 for false and nil.
--- @function luaebpf.emit.frame.word
--- @param value the value
--- @treturn integer
-function shared.word(value)
-	return math.type(value) == "integer" and value or value and 1 or 0
 end
 
 ---
@@ -693,13 +441,13 @@ end
 -- @tparam[opt] string name what the source calls it, which a refusal names
 -- @raise `<chunk>:<line>: '<name>' is a <type>, which a compiled function cannot hold`
 function stackframe:resolve(pc, state, i, value, name)
-	local kind = shared.typeof(value)
+	local kind = abstract.typeof(value)
 	self:check(pc, kind, "'%s' is a %s, which a compiled function cannot hold", name or "value",
 		math.type(value) or type(value))
-	if kind ~= OTHER then
-		self:setimm(i, shared.word(value))
+	if kind ~= abstract.OTHER then
+		self:setimm(i, abstract.word(value))
 	end
-	state[i] = shared.value{t = kind, k = value, name = name}
+	state[i] = abstract.value{t = kind, k = value, name = name}
 end
 
 ---
@@ -767,7 +515,7 @@ function stackframe:decode(state, a, field, name)
 		whole(self, insn.reg.R1, field)
 	end
 	self:setreg(a, insn.reg.R1)
-	state[a] = shared.value{t = INT, name = name}
+	state[a] = abstract.value{t = abstract.INT, name = name}
 end
 
 --- Loops.
@@ -988,7 +736,7 @@ end
 -- @treturn table the map, `{name, type, entries, key, value}`, as `luaebpf.maps` holds one
 -- @raise what `luaebpf.proto.script` raises, where `linux.bpf` is not a kernel script the compiler
 --   reads
-function shared.counts(places)
+function frames.counts(places)
 	return {name = ERRORS, type = proto.script("linux.bpf").map_type.PERCPU_ARRAY, entries = #places,
 		key = {size = INDEX}, value = {size = SLOT}}
 end
@@ -1103,36 +851,26 @@ function stackframe:narrow(pc, ins, state, word, taken, found)
 	local miss = taken and pc + 2 or target
 	local absent = code:label()
 	code:branchi(insn.jump.JEQ, self:fetch(ins.a, insn.reg.R1), word, absent)
-	local narrowed = shared.copy(state)
+	local narrowed = frames.copy(state)
 	found(self, pc, narrowed, ins.a, value)
 	self:jumpto(hit, narrowed)
 	code:place(absent)
 	if word ~= 0 then
 		self:setimm(ins.a, 0)
 	end
-	state[ins.a] = shared.value{t = NIL, name = value.name}
+	state[ins.a] = abstract.value{t = abstract.NIL, name = value.name}
 	self:jumpto(miss, state)
 	return false
 end
 
----
--- Whether a register holds an optional number the program has not tested, alone or joined with another
--- type.
--- @function luaebpf.emit.frame.isoptional
--- @tparam[opt] luaebpf.emit.frame.abstract value what the register holds
--- @treturn boolean
-function shared.isoptional(value)
-	return value ~= nil and (value.t & classes.optional) ~= 0
-end
-
 -- the optional the arm that found one holds, a number from here on
 local function number(_, _, state, register, value)
-	state[register] = shared.value{t = INT, name = value.name}
+	state[register] = abstract.value{t = abstract.INT, name = value.name}
 end
 
 ---
 -- Narrows an optional number where the program tests it: `if v then` and `v == nil` compare it with
--- `ABSENT`, its nil.
+-- `abstract.ABSENT`, its nil.
 -- @function luaebpf.emit.frame.stackframe:testoptional
 -- @tparam integer pc the instruction, whose line a refusal names
 -- @tparam table ins the instruction, as `luaebpf.proto` decodes it
@@ -1143,12 +881,12 @@ end
 --   the paths join`, `a <type>` for one with no name, and what `narrow` raises
 function stackframe:testoptional(pc, ins, state, taken)
 	local value = state[ins.a]
-	local optional = shared.value{t = value.t & classes.optional}
+	local optional = abstract.value{t = value.t & abstract.classes.optional}
 	self:check(pc, value:exact(),
 		"%s joined another value here, whose nil is 0 and not -1; test it before the paths join",
 		value:named("a " .. optional:typename()))
-	return self:narrow(pc, ins, state, ABSENT, taken, number)
+	return self:narrow(pc, ins, state, abstract.ABSENT, taken, number)
 end
 
-return shared
+return frames
 

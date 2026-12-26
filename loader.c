@@ -160,15 +160,18 @@ static inline void lualoader_setinteger(lua_State *L, const char *field, lua_Int
 	lua_setfield(L, -2, field);
 }
 
+static inline void lualoader_setstring(lua_State *L, const char *field, const char *value)
+{
+	lua_pushstring(L, value);
+	lua_setfield(L, -2, field);
+}
+
 /* a program's type and hook, or a link's, spelled as chain takes a hook */
 static void lualoader_sethook(lua_State *L, int tcx, int egress)
 {
-	lua_pushstring(L, tcx ? "tcx" : "xdp");
-	lua_setfield(L, -2, "type");
-	if (tcx) {
-		lua_pushstring(L, lualoader_hooks[egress]);
-		lua_setfield(L, -2, "hook");
-	}
+	lualoader_setstring(L, "type", tcx ? "tcx" : "xdp");
+	if (tcx)
+		lualoader_setstring(L, "hook", lualoader_hooks[egress]);
 }
 
 #define lualoader_isstructops(map)	(bpf_map__type(map) == BPF_MAP_TYPE_STRUCT_OPS)
@@ -208,8 +211,7 @@ static void lualoader_pushdeclared(lua_State *L, const struct bpf_map *map)
 		.map_flags = bpf_map__map_flags(map)};
 
 	lualoader_pushmap(L, &info);
-	lua_pushstring(L, bpf_map__name(map));
-	lua_setfield(L, -2, "name");
+	lualoader_setstring(L, "name", bpf_map__name(map));
 }
 
 #if LUALOADER_HASTCX
@@ -592,8 +594,7 @@ static int lualoader_programs(lua_State *L)
 	lua_newtable(L);
 	bpf_object__for_each_program(program, loader->object) {
 		lua_createtable(L, 0, 3);
-		lua_pushstring(L, bpf_program__name(program));
-		lua_setfield(L, -2, "name");
+		lualoader_setstring(L, "name", bpf_program__name(program));
 		lualoader_sethook(L, lualoader_istcx(program), lualoader_isegress(program));
 		lua_rawseti(L, -2, ++n);
 	}

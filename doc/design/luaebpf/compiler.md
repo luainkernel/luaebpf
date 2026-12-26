@@ -71,7 +71,8 @@ and written, a number the context may lack or the packet, and whether the packet
 copied, and the kfunc its type's module registers,
 `bpf_luaxdp_run` or `bpf_luatc_run`, which a call into the kernel Lua runtime lowers to.
 `bpf.map.hash`, `bpf.map.array`, `bpf.map.lru_hash`, `bpf.map.percpu_hash`,
-`bpf.map.percpu_array`, `bpf.map.lpm_trie` and `bpf.map.queue` check a map's spec and leave the map in
+`bpf.map.percpu_array`, `bpf.map.lpm_trie` and `bpf.map.queue` check a map's spec, read the codecs
+of its key and its value from it through `codec.lua`, and leave the map in
 `maps.lua`, a queue's with no key, and a table a compiled function reaches is a map exactly when
 `maps.lua` holds it.
 `lunatik.runtime`, of the compile-time twin of the kernel's `lunatik`, takes the script a runtime

@@ -204,7 +204,7 @@ descriptor its load left, so `luaebpf run` and `luaebpf stop` need no `CAP_SYS_A
   any update. Either kind of link then puts its reference on the old program
   ([tcx.c#L237-L238](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/tcx.c#L237-L238),
   [dev.c#L10661-L10662](https://github.com/torvalds/linux/blob/v7.2/net/core/dev.c#L10661-L10662)),
-  which nothing else may hold, so `update` opens every old program before the first link takes its
+  which nothing else may hold, so `links.update` opens every old program before the first link takes its
   new one, to give it back where the kernel refuses a later link.
 * **A pinned map is adopted where its five attributes match.** libbpf adopts a pinned map whose type,
   sizes, entries and flags match the declaration, and its `map_extra`, which the emitter never writes

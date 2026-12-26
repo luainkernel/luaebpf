@@ -204,6 +204,35 @@ local function funclines(p, lineinfo, abslineinfo)
 	return lines
 end
 
+function reader:loadcode(proto)
+	local ncode = self:varint()
+	self:align(self.format.INSTRUCTION)
+	proto.at = self.at -- where its code starts, which the rewrite renumbers in place
+	for pc = 1, ncode do
+		proto.code[pc] = self:instruction()
+	end
+end
+
+function reader:loadconstants(proto)
+	proto.nk = self:varint() -- k holds nil constants, so # cannot count them
+	for i = 1, proto.nk do
+		proto.k[i] = self:constant()
+	end
+end
+
+function reader:loadupvalues(proto)
+	for i = 1, self:varint() do
+		proto.upvalues[i] = {instack = self:byte() ~= 0, idx = self:byte()}
+		self:byte() -- the variable's kind
+	end
+end
+
+function reader:loadprotos(proto)
+	for i = 1, self:varint() do
+		proto.protos[i] = self:load()
+	end
+end
+
 function reader:debug(p)
 	local fmt = self.format
 	local lineinfo, abslineinfo = {}, {}
@@ -238,23 +267,10 @@ function reader:load()
 	p.numparams = self:byte()
 	p.isvararg = self:byte() & (fmt.PF_VAHID | fmt.PF_VATAB) ~= 0
 	p.maxstacksize = self:byte()
-	local ncode = self:varint()
-	self:align(fmt.INSTRUCTION)
-	p.at = self.at -- where its code starts, which the rewrite renumbers in place
-	for pc = 1, ncode do
-		p.code[pc] = self:instruction()
-	end
-	p.nk = self:varint() -- k holds nil constants, so # cannot count them
-	for i = 1, p.nk do
-		p.k[i] = self:constant()
-	end
-	for i = 1, self:varint() do
-		p.upvalues[i] = {instack = self:byte() ~= 0, idx = self:byte()}
-		self:byte() -- the variable's kind
-	end
-	for i = 1, self:varint() do
-		p.protos[i] = self:load()
-	end
+	self:loadcode(p)
+	self:loadconstants(p)
+	self:loadupvalues(p)
+	self:loadprotos(p)
 	p.source = self:string()
 	self:debug(p)
 	return p
@@ -341,18 +357,23 @@ end
 -- the instructions that carry a metamethod event in C, for the VM to call when the fast path fails
 local carriesevent = {MMBIN = true, MMBINI = true, MMBINK = true}
 
-local function renumber(rewrite, p, pieces)
+-- the word `ins` was read from, with the opcode and the metamethod event in the numbering of `to`
+local function translate(rewrite, ins, word)
 	local to, layout = rewrite.to, rewrite.to.layout
+	local name = rewrite.opnames[ins.op]
+	word = setfield(word, layout.POS_OP, layout.SIZE_OP, to.opcodes[name].op)
+	if carriesevent[name] then
+		word = setfield(word, layout.POS_C, layout.SIZE_C, to.events[rewrite.events[ins.c]])
+	end
+	return word
+end
+
+local function renumber(rewrite, p, pieces)
 	local spec = "=I" .. rewrite.from.format.INSTRUCTION
 	table.insert(pieces, rewrite.bytes:sub(rewrite.at, p.at - 1))
 	for pc, ins in ipairs(p.code) do
-		local name = rewrite.opnames[ins.op]
-		local i = setfield(string.unpack(spec, rewrite.bytes, p.at + (pc - 1) * rewrite.size), layout.POS_OP,
-			layout.SIZE_OP, to.opcodes[name].op)
-		if carriesevent[name] then
-			i = setfield(i, layout.POS_C, layout.SIZE_C, to.events[rewrite.events[ins.c]])
-		end
-		table.insert(pieces, string.pack(spec, i))
+		local word = string.unpack(spec, rewrite.bytes, p.at + (pc - 1) * rewrite.size)
+		table.insert(pieces, string.pack(spec, translate(rewrite, ins, word)))
 	end
 	rewrite.at = p.at + #p.code * rewrite.size
 	for _, nested in ipairs(p.protos) do

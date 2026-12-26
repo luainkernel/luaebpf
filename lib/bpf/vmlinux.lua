@@ -89,9 +89,9 @@ local function order(bytes)
 	return magic == MAGIC and "<" or magic == SWAPPED and ">" or nil
 end
 
--- one pass over the type section: where each id starts, and the id of each named struct; or nil and
--- what the bytes are not
-local function index(bytes)
+-- the byte order, where the type section starts and ends and where the strings start; or nil and what
+-- the bytes are not
+local function parseheader(bytes)
 	local endian = order(bytes)
 	if endian == nil then
 		return nil, "carries no BTF header"
@@ -104,10 +104,16 @@ local function index(bytes)
 	if typeoff + typelen > stroff or hdrlen + stroff + strlen > #bytes then
 		return nil, "is shorter than its BTF header says"
 	end
-	local self = {bytes = bytes, order = endian, strings = hdrlen + stroff + 1, offsets = {}, structs = {}}
-	local at, last, id = hdrlen + typeoff + 1, hdrlen + typeoff + typelen, 0
-	while at <= last do
-		local nameoff, info = string.unpack(endian .. "I4I4", bytes, at)
+	return {bytes = bytes, order = endian, types = hdrlen + typeoff + 1, last = hdrlen + typeoff + typelen,
+		strings = hdrlen + stroff + 1}
+end
+
+-- one pass over the type section: where each id starts, and the id of each named struct
+local function index(self)
+	self.offsets, self.structs = {}, {}
+	local at, id = self.types, 0
+	while at <= self.last do
+		local nameoff, info = string.unpack(self.order .. "I4I4", self.bytes, at)
 		local kind, vlen = (info >> 24) & 0x1f, info & 0xffff
 		id = id + 1
 		self.offsets[id] = at
@@ -219,11 +225,11 @@ local function reader()
 		end
 		local bytes = file:read("a")
 		file:close()
-		local reason
-		cached, reason = index(bytes or "")
-		if cached == nil then
+		local self, reason = parseheader(bytes or "")
+		if self == nil then
 			error(("%s %s"):format(source, reason), 0)
 		end
+		cached = index(self)
 	end
 	return cached
 end

@@ -93,12 +93,14 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   directory whose `linux/xdp.lua` gives `PASS` another value and which lacks
   `class`, which raises, and then for the first directory, named by its absolute
   path, reads that directory the third time and writes the object `luaebpf
-  --scripts` wrote. The directory's `linux/bpf.lua` is the installed one
-  until the case gives it a stack limit no frame fits, under which the program
-  is refused naming that limit: the compiler's own read of the kernel scripts is
-  the directory's too. A module the directory lacks, `class`, is not found, the
-  message naming the directory's paths and none of the installed scripts', which
-  hold one, and no object is written. The compile without `--scripts` reads the
+  --scripts` wrote; after the one that raises, `package.path` and
+  `package.cpath` are what they were before the first. The directory's
+  `linux/bpf.lua` is the installed one until the case gives it a stack limit no
+  frame fits, under which the program is refused naming that limit: the
+  compiler's own read of the kernel scripts is the directory's too. A module
+  the directory lacks, `class`, is not found, the message naming the directory's
+  paths and none of the installed scripts', which hold one, and no object is
+  written. The compile without `--scripts` reads the
   installed scripts, `--scripts` on a copy of them reads the copy, and the two
   write the same object. A copy older than the compiler refuses a program that
   reads what it lacks, naming the script and the name with no position of the

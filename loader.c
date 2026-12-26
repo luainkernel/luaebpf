@@ -8,13 +8,13 @@
 * It opens a compiled program, pins the maps the program declares under the run's root, lists the
 * object's programs, links a loaded program to a device, a TC one at the place the caller names,
 * registers a scheduler's `struct_ops` maps, and pins each link, which keeps the program attached once
-* the command has exited, opens a pinned link, which reads its id, its hook and its program and detaches
-* it, and reads back a pinned map's entry and a device's tcx chain. For a new object of a running
-* script, it reads what a pinned map is and what the object declares, loads the object keeping the maps
-* the caller names, gives the links their new programs, and pins the rest of the maps. Every function
-* answers nil and a message rather than raising, so the caller decides what to undo, a method of a link
-* the kernel's reason alone, and only a wrong argument raises. A link and a program each hold a
-* descriptor, which their `close` closes, as `<close>` and the collector do.
+* the command has exited, opens a pinned link, which reads its id, its hook and its program, takes
+* another program and detaches, and reads back a pinned map's entry and a device's tcx chain. For a new
+* object of a running script, it reads what a pinned map is and what the object declares, loads the
+* object keeping the maps the caller names, and pins the rest of the maps. Every function answers nil and
+* a message rather than raising, so the caller decides what to undo, a method of a link the kernel's
+* reason alone, and only a wrong argument raises. A link and a program each hold a descriptor, which
+* their `close` closes, as `<close>` and the collector do.
 */
 
 #include <errno.h>
@@ -114,16 +114,6 @@ typedef struct lualoader_target_s {
 } lualoader_target_t;
 
 typedef int (*lualoader_pin_t)(struct bpf_map *map, const char *path);
-
-/* a link of an update, the program it runs, which a refused update gives back to it, the new one, and
- * what the kernel answered the last update of it */
-typedef struct lualoader_link_s {
-	const char *path;
-	int fd;
-	int old;
-	int program;
-	int err;
-} lualoader_link_t;
 
 static int lualoader_fail(lua_State *L, const char *format, ...)
 {
@@ -627,135 +617,6 @@ static int lualoader_maps(lua_State *L)
 	return 1;
 }
 
-/* a string of the entry on the top of the stack, which the entry keeps */
-static const char *lualoader_checkfield(lua_State *L, int ix, const char *field)
-{
-	int type = lua_getfield(L, -1, field);
-	const char *value;
-
-	luaL_argcheck(L, type == LUA_TSTRING, ix, "a link names its pin and its program");
-	value = lua_tostring(L, -1);
-	lua_pop(L, 1);
-	return value;
-}
-
-/* the paths and the new programs of the links at ix, which nothing opens yet */
-static int lualoader_checklinks(lua_State *L, lualoader_t *loader, int ix, lualoader_link_t *links, int n)
-{
-	int i;
-
-	for (i = 0; i < n; i++) {
-		int type = lua_geti(L, ix, i + 1);
-		const char *name;
-		const struct bpf_program *program;
-
-		luaL_argcheck(L, type == LUA_TTABLE, ix, "a link names its pin and its program");
-		links[i].path = lualoader_checkfield(L, ix, "pin");
-		name = lualoader_checkfield(L, ix, "program");
-		lua_pop(L, 1);
-		if ((program = bpf_object__find_program_by_name(loader->object, name)) == NULL)
-			return lualoader_fail(L, "the object has no %s", name);
-		links[i].program = bpf_program__fd(program);
-	}
-	return 0;
-}
-
-/* each link and the program it runs, held so a refused update has it to give back */
-static int lualoader_openlinks(lua_State *L, lualoader_link_t *links, int n)
-{
-	int i;
-
-	for (i = 0; i < n; i++) {
-		lualoader_linkinfo_t info;
-
-		if ((links[i].fd = bpf_obj_get(links[i].path)) < 0 ||
-		    lualoader_readinfo(links[i].fd, &info, sizeof(info)) != 0 ||
-		    (links[i].old = bpf_prog_get_fd_by_id(info.prog_id)) < 0)
-			return lualoader_fail(L, "couldn't open %s: %s", links[i].path,
-				lualoader_strerror(errno));
-	}
-	return 0;
-}
-
-/* the index of the link the kernel refuses, as one whose device went away, or n; the links updated
- * before it take their old programs back, the last first, before anything that can raise */
-static int lualoader_updatelinks(lualoader_link_t *links, int n)
-{
-	int refused, i;
-
-	for (refused = 0; refused < n; refused++) {
-		lualoader_link_t *link = &links[refused];
-
-		if ((link->err = bpf_link_update(link->fd, link->program, NULL)) != 0)
-			break;
-	}
-	for (i = refused - 1; refused < n && i >= 0; i--)
-		links[i].err = bpf_link_update(links[i].fd, links[i].old, NULL);
-	return refused;
-}
-
-/* the refusal of the link at refused, and each link before it the kernel did not give its old program */
-static int lualoader_failupdate(lua_State *L, const lualoader_link_t *links, int refused)
-{
-	int i;
-
-	lua_pushnil(L);
-	lua_pushfstring(L, "couldn't update %s: %s", links[refused].path,
-		lualoader_strerror(links[refused].err));
-	for (i = refused - 1; i >= 0; i--)
-		if (links[i].err != 0) {
-			lua_pushfstring(L, ", and %s keeps the new program: %s", links[i].path,
-				lualoader_strerror(links[i].err));
-			lua_concat(L, 2);
-		}
-	return 2;
-}
-
-static void lualoader_closelinks(lualoader_link_t *links, int n)
-{
-	int i;
-
-	for (i = 0; i < n; i++) {
-		if (links[i].fd >= 0)
-			close(links[i].fd);
-		if (links[i].old >= 0)
-			close(links[i].old);
-	}
-}
-
-/***
-* Gives each link its program of this loaded object, in place, in the sequence's order. Every pin is
-* opened, and the program each link runs held, before the first link is updated; where the kernel
-* refuses one, the links updated before it take their old programs back, the last first.
-* @function update
-* @tparam table links `{pin = <a link's pin>, program = <the name of a program of the object>}` for each
-* @treturn boolean true, or nil and a message, `couldn't update <path>: <reason>` followed by
-*   `, and <path> keeps the new program: <reason>` for each link the kernel does not give back its old
-*   program
-*/
-static int lualoader_update(lua_State *L)
-{
-	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
-	lualoader_link_t *links;
-	int n, i, ret, refused;
-
-	luaL_checktype(L, 2, LUA_TTABLE);
-	refused = n = (int)luaL_len(L, 2);
-	links = lua_newuserdatauv(L, n * sizeof(lualoader_link_t), 0);
-	for (i = 0; i < n; i++)
-		links[i].fd = links[i].old = -1;
-	if ((ret = lualoader_checklinks(L, loader, 2, links, n)) == 0 &&
-	    (ret = lualoader_openlinks(L, links, n)) == 0)
-		refused = lualoader_updatelinks(links, n);
-	lualoader_closelinks(links, n);
-	if (ret != 0)
-		return ret;
-	if (refused < n)
-		return lualoader_failupdate(L, links, refused);
-	lua_pushboolean(L, 1);
-	return 1;
-}
-
 /***
 * Pins under the root each map of this loaded object that the root takes and that has no pin yet,
 * under the name `load` gives it: the maps a load with `names` created.
@@ -912,7 +773,6 @@ static const luaL_Reg lualoader_mt[] = {
 	{"register", lualoader_register},
 	{"programs", lualoader_programs},
 	{"maps", lualoader_maps},
-	{"update", lualoader_update},
 	{"pin", lualoader_pin},
 	{"__gc", lualoader_gc},
 	{NULL, NULL}

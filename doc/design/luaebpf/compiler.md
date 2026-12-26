@@ -167,7 +167,11 @@ report reads the lines the kernel holds for the running program, not the object 
 pins each link as `<program>-<device>-link`, so one loaded object takes several devices, and links the
 programs in the list's order: the first TC program at a hook takes the place the caller names, and each
 later one goes right after the link before it, whose id it reads through its pin. Its `detach` detaches
-the link under a pin.
+the link under a pin. Its `update` gives a list of pinned links the programs of a new object, named by the
+caller, in the list's order: it holds every link and the program it runs before it updates the first, and
+where one is refused, or an error or an interrupt ends the pass, the links updated take their old programs
+back, the last first, so the links run the new programs all or none; its message names a link the kernel
+does not give its old program back.
 
 `runner.lua` is `luaebpf.run` and `luaebpf.stop` over the loader, the order of the steps and their undo
 with no path of Lunatik's. A run opens the object, claims its root, loads and attaches, and a step that

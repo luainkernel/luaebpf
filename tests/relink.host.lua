@@ -18,7 +18,12 @@
 --   maps <object>             each declared map's name, type, key, value, entries and flags
 --   replace <object> <root> <names> [<pin>=<program>...]
 --                             loads the object with the names, a comma-separated list or "-" for
---                             none, and updates each link to its program
+--                             none, updates each link to its program, and says of an update that left
+--                             a descriptor open
+--   interrupt, disrupt, withhold <object> <root> <names> [<pin>=<program>...]
+--                             replace, where a link's update does what the kernel does not on demand:
+--                             the second one raises with the link updated, or the third one, the
+--                             give-back of a refused second, raises before it or is refused
 --   pin <object> <root> <names> [<pin>=<program>...]
 --                             replace, and then pins the maps the load created
 --   starved <object> <root> <names>
@@ -31,6 +36,31 @@ local links  = require("luaebpf.links")
 collectgarbage("stop") -- so what a call leaves open stays open until the driver collects
 
 local commands = {}
+
+local link   = debug.getregistry()["luaebpf.loader.link"]
+local update = link.update
+
+-- what stands in for the update of that number
+local standins = {}
+local updates  = 0
+
+function link:update(program)
+	updates = updates + 1
+	return (standins[updates] or update)(self, program)
+end
+
+local function interrupted(held, program)
+	update(held, program)
+	error("interrupted!", 0)
+end
+
+local function disrupted()
+	error("interrupted!", 0)
+end
+
+local function refused()
+	return nil, "Device or resource busy"
+end
 
 -- what a call answered, or the step and the message it refused with printed, and exit 1
 local function answered(step, value, message)
@@ -150,8 +180,29 @@ end
 function commands.replace(path, root, list, ...)
 	local object = answered("open", loader.open(path))
 	answered("load", object:load(root, named(list)))
-	answered("update", object:update(linked(...)))
+	local programs, before = object:programs(), descriptors()
+	local updated, message = links.update(programs, linked(...))
+	local left = descriptors() - before
+	if left ~= 0 then
+		line("the update left", left, "descriptors open")
+	end
+	answered("update", updated, message)
 	return object
+end
+
+function commands.interrupt(...)
+	standins[2] = interrupted
+	commands.replace(...)
+end
+
+function commands.disrupt(...)
+	standins[3] = disrupted
+	commands.replace(...)
+end
+
+function commands.withhold(...)
+	standins[3] = refused
+	commands.replace(...)
 end
 
 function commands.pin(path, root, ...)

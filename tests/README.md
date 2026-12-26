@@ -734,8 +734,9 @@ call.
   ordinary files, which it keeps, for an empty and a missing one, and for a
   user other than root, and goes on to the roots after one it refuses.
 - **relink**: the calls of `luaebpf.loader` that read what a running script's
-  links and maps are and give its links the programs of a new object, driven
-  from `relink.host.lua` over a `luaebpf run` on the suite's device.
+  links and maps are, and `links.update` of `luaebpf.links`, which gives its
+  links the programs of a new object, driven from `relink.host.lua` over a
+  `luaebpf run` on the suite's device.
   `link:info` reads an XDP link's type and the program the device carries, and
   the link at each tcx hook its hook, `programs` reads each program's type
   and hook from its section, and `chain` reads at each tcx hook the program and
@@ -747,16 +748,20 @@ call.
   link keeping its id and the new XDP program reading the map the load named;
   `pin` then pins the map the new object adds and the map of the counts and
   the lines of its places. A list whose second link the kernel refuses, an
-  XDP link given a TC program, gives the first link its old program back, and
-  one whose second pin holds no link or whose second program the object lacks
-  is refused before any link is updated, as is a load that names a map the
-  object lacks. `openlink` and `mapinfo` of a path that pins nothing answer
-  nil and a message, and so does `links.detach` of one and of a map's pin,
-  which the kernel refuses as no link. A call given a link or a program that
-  is closed, or what is not one, raises, a link and a loaded object's program
-  dropped open are closed by the collector, and `programs` answers nil and a
-  message where the process has no descriptor left for a program. The tcx rows
-  skip where the loader has no tcx.
+  XDP link given a TC program, gives the first link its old program back, also
+  where an error ends the give-back. An error raised as the second update
+  returns, as an interrupt's is, gives both links theirs back. A first link
+  that refuses its old program, for which the driver stands in, is named in
+  the message and keeps the new one. Every update closes the descriptors it
+  opened. A list whose second pin holds no link or whose second program the
+  object lacks is refused before any link is updated, as is a load that names
+  a map the object lacks. `openlink` and `mapinfo` of a path that pins nothing
+  answer nil and a message, and so does `links.detach` of one and of a map's
+  pin, which the kernel refuses as no link. A call given a link or a program
+  that is closed, or what is not one, raises, a link and a loaded object's
+  program dropped open are closed by the collector, and `programs` answers nil
+  and a message where the process has no descriptor left for a program. The
+  tcx rows skip where the loader has no tcx.
 
 One case reads the others rather than the compiler:
 

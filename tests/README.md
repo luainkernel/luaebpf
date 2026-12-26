@@ -740,7 +740,7 @@ call.
   `link:info` reads an XDP link's type and the program the device carries, and
   the link at each tcx hook its hook, `programs` reads each program's type
   and hook from its section, and `chain` reads at each tcx hook the program and
-  the link its pin there holds; `mapinfo` of a pinned map answers what `maps`
+  the link its pin there holds; `map:info` of a pinned map answers what `maps`
   answers of its file, which lists the declared maps and not
   `luaebpf_errors`. A load that names the map the root pins pins nothing and
   leaves the map its entry; an update gives an XDP link, and then the two tcx
@@ -755,11 +755,12 @@ call.
   the message and keeps the new one. Every update closes the descriptors it
   opened. A list whose second pin holds no link or whose second program the
   object lacks is refused before any link is updated, as is a load that names
-  a map the object lacks. `openlink` and `mapinfo` of a path that pins nothing
+  a map the object lacks. `openlink` and `openmap` of a path that pins nothing
   answer nil and a message, and so does `links.detach` of one and of a map's
-  pin, which the kernel refuses as no link. A call given a link or a program
-  that is closed, or what is not one, raises, a link and a loaded object's
-  program dropped open are closed by the collector, and `programs` answers nil
+  pin, which the kernel refuses as no link; `map:lookup` past a map's entries
+  answers nil and the reason alone. A call given a link, a program or a map
+  that is closed, or what is not one, raises, a link, a map and a loaded
+  object's program dropped open are closed by the collector, and `programs` answers nil
   and a message where the process has no descriptor left for a program. The
   tcx rows skip where the loader has no tcx.
 

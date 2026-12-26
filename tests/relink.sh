@@ -12,7 +12,7 @@
 #     device carries, and programs reads each program's name, type and hook from its section, of a
 #     file with a program at each; tcx
 #   - chain reads at each tcx hook the program and the link its pin there holds; tcx
-#   - mapinfo of a map a run pinned answers what maps answers of the file that declared it, and maps
+#   - map:info of a map a run pinned answers what maps answers of the file that declared it, and maps
 #     lists a file's declared maps, and not the map of the counts it declares too
 #   - a load that names a map the root pins pins nothing: the root lists what it listed, the map
 #     keeps the entry the shell wrote, and the link runs the program it ran
@@ -35,15 +35,17 @@
 #     refused with its message, and the first link runs the program it ran
 #   - a load that names a map the object lacks is refused with its message, and the link it would
 #     have updated runs the program it ran
-#   - openlink and mapinfo of a path that pins nothing each answer nil and the message of the open
+#   - openlink and openmap of a path that pins nothing each answer nil and the message of the open,
+#     openmap the error number after it, and map:lookup past a map's entries nil and the reason alone
 #   - links.detach of a path that pins nothing answers nil and the message of the open, and of a map's
 #     pin, which is no link, nil and the kernel's refusal after the pin's name
-#   - a link and the program of a loaded object dropped open hold two descriptors, and none once the
-#     collector has run
+#   - a link, a map and the program of a loaded object dropped open hold three descriptors, and none
+#     once the collector has run
 #   - programs of a loaded object answers nil and a message naming the program where the process has
 #     no descriptor left for it
-#   - a closed link, a closed program, a link or an id where a call takes a program and a program
-#     where it takes a link each raise, naming what is wrong
+#   - a closed link, a closed program, a closed map, a link, a map or an id where a call takes a
+#     program, a program where it takes a link and a link where it takes a map each raise, naming what
+#     is wrong
 #
 # Usage: sudo bash tests/relink.sh
 
@@ -176,10 +178,10 @@ detached
 declared=$(host maps "$LUAEBPF_WORK/relink.bpf.o")
 grown=$(host maps "$LUAEBPF_WORK/relinked.bpf.o")
 wrong=$(
-	[ "$pinned" = "$KEPT" ] || echo "mapinfo of kept answered '$pinned', not '$KEPT'"
-	[ "$declared" = "kept $pinned" ] || echo "maps answered '$declared', mapinfo '$pinned'"
+	[ "$pinned" = "$KEPT" ] || echo "map:info of kept answered '$pinned', not '$KEPT'"
+	[ "$declared" = "kept $pinned" ] || echo "maps answered '$declared', map:info '$pinned'"
 	[ "$grown" = "kept $KEPT"$'\n'"added $ADDED" ] || echo "maps of relinked.bpf.lua answered '$grown'")
-luaebpf_case "mapinfo of a pinned map answers what maps answers of its file, which lists the declared maps" \
+luaebpf_case "map:info of a pinned map answers what maps answers of its file, which lists the declared maps" \
 	printf %s "$wrong"
 
 attached relink
@@ -281,14 +283,14 @@ unnamedstatus=$?
 after=$(host linkinfo "$LINK")
 nolinkinfo=$(host linkinfo "$ROOT/nothing-link")
 linkinfostatus=$?
-nomapinfo=$(host mapinfo "$ROOT/nothing")
-mapinfostatus=$?
-misused=$(host misuse "$LINK")
+noopenmap=$(host openmap "$ROOT/nothing" 0)
+nolookup=$(host openmap "$ROOT/kept" 4)
+misused=$(host misuse "$LINK" "$ROOT/kept")
 nodetach=$(host detach "$ROOT/nothing-link")
 nodetachstatus=$?
 mapdetach=$(host detach "$ROOT/kept")
 mapdetachstatus=$?
-dropped=$(host dropped "$LINK" "$LUAEBPF_WORK/relinked.bpf.o" "$ROOT" kept)
+dropped=$(host dropped "$LINK" "$ROOT/kept" "$LUAEBPF_WORK/relinked.bpf.o" "$ROOT" kept)
 starved=$(host starved "$LUAEBPF_WORK/relinked.bpf.o" "$ROOT" kept)
 detached
 wrong=$(
@@ -313,9 +315,10 @@ wrong=$(
 	[ "$linkinfostatus" -eq 1 ] &&
 		[ "$nolinkinfo" = "read: couldn't open $ROOT/nothing-link: No such file or directory" ] ||
 		echo "openlink exited $linkinfostatus: $nolinkinfo"
-	[ "$mapinfostatus" -eq 1 ] && [ "$nomapinfo" = "read: couldn't open $ROOT/nothing: No such file or directory" ] ||
-		echo "mapinfo exited $mapinfostatus: $nomapinfo")
-luaebpf_case "openlink and mapinfo of a path that pins nothing answer nil and a message" printf %s "$wrong"
+	[ "$noopenmap" = "- couldn't open $ROOT/nothing: No such file or directory 2" ] ||
+		echo "openmap answered '$noopenmap'"
+	[ "$nolookup" = "- No such file or directory" ] || echo "a lookup past the entries answered '$nolookup'")
+luaebpf_case "openlink and openmap of a path that pins nothing answer nil and a message" printf %s "$wrong"
 
 wrong=$([ "$misused" = "closed
 luaebpf.loader.program expected, got luaebpf.loader.link
@@ -323,8 +326,12 @@ luaebpf.loader.program expected, got number
 luaebpf.loader.link expected, got luaebpf.loader.program
 luaebpf.loader.program expected, got luaebpf.loader.link
 closed
+closed
+luaebpf.loader.program expected, got luaebpf.loader.map
+luaebpf.loader.map expected, got luaebpf.loader.link
+closed
 closed" ] || echo "the calls raised '$misused'")
-luaebpf_case "a call given a link or a program that is closed, or not one, raises" printf %s "$wrong"
+luaebpf_case "a call given a link, a program or a map that is closed, or not one, raises" printf %s "$wrong"
 
 wrong=$(
 	[ "$nodetachstatus" -eq 1 ] &&
@@ -334,9 +341,9 @@ wrong=$(
 		echo "the detach of a map's pin exited $mapdetachstatus: $mapdetach")
 luaebpf_case "a detach of a path that pins nothing, or of a map's pin, answers nil and a message" printf %s "$wrong"
 
-wrong=$([ "$dropped" = "2 0" ] ||
-	echo "a link and a program dropped open held '$dropped' descriptors, before and after a collection")
-luaebpf_case "a link and a program dropped open are closed by the collector" printf %s "$wrong"
+wrong=$([ "$dropped" = "3 0" ] ||
+	echo "a link, a map and a program dropped open held '$dropped' descriptors, before and after a collection")
+luaebpf_case "a link, a map and a program dropped open are closed by the collector" printf %s "$wrong"
 
 wrong=$([ "$starved" = "- couldn't open side: Too many open files" ] ||
 	echo "programs answered '$starved' with no descriptor left")

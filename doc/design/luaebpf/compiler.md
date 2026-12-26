@@ -151,12 +151,13 @@ before or after a link by its id. `openlink` opens a pinned link, an object that
 too: its `info` answers its id, its kind, its hook and the id of its program, its `program` the program,
 from which the CLI puts a running script's programs on another device, its `update` gives it another
 program in place, and its `detach` detaches it.
-Each of the two objects closes with `close`, `<close>` or the collector. `chain`, which a libbpf
+`openmap` opens a pinned map, a third object: its `info` answers its type, its sizes, its entries and
+its flags, and its `lookup` the bytes of an entry, those of each possible CPU for a per-CPU map.
+Each of the three objects closes with `close`, `<close>` or the collector. `chain`, which a libbpf
 older than 1.3.0 leaves out, answers the programs of a device's tcx chain at a hook in the order it
 runs them, each with its link's id, which the CLI picks the place
-from, and `lookup` answers the bytes of a pinned map's entry, those of each possible CPU
-for a per-CPU map. `luaebpf.errors`, in `errors.lua`, reads a root's
-`luaebpf_errors` and `luaebpf_errors-lines` back through it, each place's line split into its file,
+from. `luaebpf.errors`, in `errors.lua`, opens a root's
+`luaebpf_errors` and `luaebpf_errors-lines` and reads them back, each place's line split into its file,
 its line and its reason, and its count summed over the entries of the possible CPUs: the
 report reads the lines the kernel holds for the running program, not the object on disk, which a
 `make install` or a `luaebpf -o` may have written again since the run. What

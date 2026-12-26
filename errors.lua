@@ -19,15 +19,22 @@ local PLACE  <const> = "^(.*):(%d+): (.*)$" -- no reason the compiler writes hol
 
 local errors = {}
 
--- whether the root pins no map to count in, as an object whose program stops nowhere declares none
-local function absent(counts)
-	-- read here, not as the module loads: a compile loads it too, and reads no errno
-	return select(3, loader.lookup(counts, 0)) == proto.script("linux.errno").ENOENT
+-- what the map holds at the index, or nil and a message naming the pin it was opened from
+local function entry(map, path, index)
+	local value, reason = map:lookup(index)
+	if value == nil then
+		return nil, ("couldn't read %s: %s"):format(path, reason)
+	end
+	return value
 end
 
 -- the line of each place, in the order of their entries
 local function lines(path)
-	local bytes, err = loader.lookup(path, 0)
+	local map <close>, unopened = loader.openmap(path)
+	if map == nil then
+		return nil, unopened
+	end
+	local bytes, err = entry(map, path, 0)
 	if bytes == nil then
 		return nil, err
 	end
@@ -39,8 +46,8 @@ local function lines(path)
 end
 
 -- the count of the place at the index, summed over the entries of the CPUs
-local function count(counts, index)
-	local values, err = loader.lookup(counts, index)
+local function count(map, path, index)
+	local values, err = entry(map, path, index)
 	if values == nil then
 		return nil, err
 	end
@@ -57,6 +64,19 @@ local function place(line, n)
 	return {file = file, line = math.tointeger(number), reason = reason, count = n}
 end
 
+-- the place of each line with its count, or nil and a message naming the pin the counts were opened from
+local function counted(found, counts, path)
+	local places = {}
+	for index, line in ipairs(found) do
+		local total, failed = count(counts, path, index - 1)
+		if total == nil then
+			return nil, failed
+		end
+		table.insert(places, place(line, total))
+	end
+	return places
+end
+
 ---
 -- Reads back the errors of the program whose maps are pinned under `root`, as `luaebpf.errors`.
 -- @function luaebpf.errors.read
@@ -64,23 +84,20 @@ end
 -- @treturn table|nil a table per place, `{file, line, reason, count}`, in the order of their entries
 -- @treturn string the message, where a pin cannot be read
 function errors.read(root)
-	local counts = COUNTS:format(root)
-	if absent(counts) then
-		return {}
+	local path = COUNTS:format(root)
+	local counts <close>, unopened, errno = loader.openmap(path)
+	-- read here, not as the module loads: a compile loads it too, and reads no errno
+	if errno == proto.script("linux.errno").ENOENT then
+		return {} -- an object whose program stops nowhere declares no map to count in
+	end
+	if counts == nil then
+		return nil, unopened
 	end
 	local found, err = lines(LINES:format(root))
 	if found == nil then
 		return nil, err
 	end
-	local places = {}
-	for index, line in ipairs(found) do
-		local n, failed = count(counts, index - 1)
-		if n == nil then
-			return nil, failed
-		end
-		table.insert(places, place(line, n))
-	end
-	return places
+	return counted(found, counts, path)
 end
 
 return errors

@@ -168,6 +168,12 @@ static void lualoader_sethook(lua_State *L, int tcx, int egress)
 
 #define lualoader_isstructops(map)	(bpf_map__type(map) == BPF_MAP_TYPE_STRUCT_OPS)
 
+static inline int lualoader_readinfo(int fd, void *info, __u32 size)
+{
+	memset(info, 0, size); /* the kernel reads an info's pointers before it fills it */
+	return bpf_obj_get_info_by_fd(fd, info, &size);
+}
+
 /* the info of what the path pins, or nil and a message pushed and their count answered */
 static int lualoader_readpin(lua_State *L, const char *path, void *info, __u32 size)
 {
@@ -175,8 +181,7 @@ static int lualoader_readpin(lua_State *L, const char *path, void *info, __u32 s
 
 	if (fd < 0)
 		return lualoader_fail(L, "couldn't open %s: %s", path, lualoader_strerror(errno));
-	memset(info, 0, size);
-	err = bpf_obj_get_info_by_fd(fd, info, &size);
+	err = lualoader_readinfo(fd, info, size);
 	close(fd);
 	if (err != 0)
 		return lualoader_fail(L, "couldn't read %s: %s", path, lualoader_strerror(err));
@@ -495,10 +500,8 @@ static int lualoader_linkinfo(lua_State *L)
 static __u32 lualoader_programid(const struct bpf_program *program)
 {
 	struct bpf_prog_info info;
-	__u32 size = sizeof(info);
 
-	memset(&info, 0, sizeof(info));
-	return bpf_obj_get_info_by_fd(bpf_program__fd(program), &info, &size) == 0 ? info.id : 0;
+	return lualoader_readinfo(bpf_program__fd(program), &info, sizeof(info)) == 0 ? info.id : 0;
 }
 
 /***
@@ -590,11 +593,9 @@ static int lualoader_openlinks(lua_State *L, lualoader_link_t *links, int n)
 
 	for (i = 0; i < n; i++) {
 		lualoader_linkinfo_t info;
-		__u32 size = sizeof(info);
 
-		memset(&info, 0, sizeof(info));
 		if ((links[i].fd = bpf_obj_get(links[i].path)) < 0 ||
-		    bpf_obj_get_info_by_fd(links[i].fd, &info, &size) != 0 ||
+		    lualoader_readinfo(links[i].fd, &info, sizeof(info)) != 0 ||
 		    (links[i].old = bpf_prog_get_fd_by_id(info.prog_id)) < 0)
 			return lualoader_fail(L, "couldn't open %s: %s", links[i].path,
 				lualoader_strerror(errno));
@@ -787,11 +788,9 @@ static int lualoader_pushcpus(lua_State *L, int map, const char *path, __u32 ind
 static int lualoader_entry(lua_State *L, int map, const char *path, __u32 index)
 {
 	struct bpf_map_info info;
-	__u32 size = sizeof(info);
 	const char *entry;
 
-	memset(&info, 0, sizeof(info));
-	if (bpf_obj_get_info_by_fd(map, &info, &size) != 0)
+	if (lualoader_readinfo(map, &info, sizeof(info)) != 0)
 		return lualoader_failerrno(L, "couldn't read %s: %s", path, errno);
 	if (lualoader_ispercpu(info.type))
 		return lualoader_pushcpus(L, map, path, index, info.value_size);

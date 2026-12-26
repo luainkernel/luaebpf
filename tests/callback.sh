@@ -19,9 +19,10 @@
 #     overwritten
 #   - the answer read before a test, as a number, compared by '==' with a number and by '<',
 #     returned, negated, copied by 'or' and tested where a join met it with another value; an argument
-#     that is not a number, a call from a function the program calls, a call from a program that
-#     declares no context, a runtime named by no script, one whose name the frame cannot hold, a call
-#     of the runtime itself and a method other than run are refused with their messages and lines
+#     that is not a number, a boolean or a runtime, a call from a function the program calls, a call
+#     from a program that declares no context, a runtime named by no script, one whose name the frame
+#     cannot hold, a call of the runtime itself and a method other than run are refused with their
+#     messages and lines
 #   - one runtime called from an XDP and a TC program names each program type's kfunc in the
 #     object: the kfunc a call lowers to is the program's
 #   - a function of the file named as the kfunc takes another name in the object, so the kfunc's is
@@ -45,7 +46,7 @@ ABORTED=0
 DROP=1
 PASS=2
 CALLS=5
-REFUSALS=14
+REFUSALS=15
 
 luaebpf_start $((CALLS + 1 + REFUSALS + 3))
 
@@ -120,6 +121,8 @@ row joined 19 "a runtime answer joined another value here, whose nil is 0 and no
 	$'\tlocal v\n\tif ctx:ingress() == 1 then\n\t\tv = words:run(1)\n\tend\n\tif v then\n\t\treturn v\n\tend\n\treturn 2'
 row boolean 15 "argument #1 is a boolean, and a call into the runtime passes numbers" \
 	$'\tlocal v = words:run(true)\n\tif v then\n\t\treturn v\n\tend\n\treturn 0'
+row runtimearg 15 "argument #1 is a runtime, and a call into the runtime passes numbers" \
+	$'\tlocal v = words:run(words)\n\tif v then\n\t\treturn v\n\tend\n\treturn 0'
 row subprogram 7 "'words' can only be called from the program's own function" $'\tlocal n = helper(1)\n\treturn n'
 row noctx 15 "a call into the runtime passes the context, which the program's parameter does not hold" \
 	$'\tlocal v = words:run(1)\n\tif v then\n\t\treturn v\n\tend\n\treturn 0' ''

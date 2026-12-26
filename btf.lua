@@ -203,9 +203,7 @@ local function segment(self, sections, recsize, field)
 		local records = section[field]
 		if #records > 0 then
 			table.insert(out, string.pack(self.order .. "I4I4", self:string(section.name), #records))
-			for _, record in ipairs(records) do
-				table.insert(out, record)
-			end
+			table.insert(out, table.concat(records))
 		end
 	end
 	return table.concat(out)

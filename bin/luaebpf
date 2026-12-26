@@ -63,7 +63,7 @@ local function operand(takes, kind, value, ...)
 	return value
 end
 
--- whether the root pins a link, <program>-<device>-link, as luaebpf.loader's attach names it
+-- whether the root pins a link, <program>-<device>-link, as luaebpf.links names it
 local function attached(root)
 	return os.execute("ls -- " .. shell.quote(root) .. "/*-link > /dev/null 2>&1")
 end

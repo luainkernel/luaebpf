@@ -7,13 +7,16 @@
 -- one refused.
 --   hastcx                    exits 0 where the loader attaches tcx
 --   linkinfo <pin>            the link's type, its hook and its program's id
---   misuse <pin>              what each call given an object closed or of another class raises about it
+--   misuse <pin> <map pin>    what each call given an object closed or of another class raises about it
 --   detach <pin>              detaches the link under the pin
---   dropped <pin> <object> <root> <names>
---                             how many descriptors the link and the programs of the object, loaded with
---                             the names, hold once dropped open, and how many once the collector has run
+--   dropped <pin> <map pin> <object> <root> <names>
+--                             how many descriptors the link, the map and the programs of the object,
+--                             loaded with the names, hold once dropped open, and how many once the
+--                             collector has run
 --   chain <device> <hook>     the program's id and the link's of each program on the hook's tcx chain
 --   mapinfo <pin>             the map's type, key, value, entries and flags
+--   openmap <pin> <index>     what the open of the map answers where it refuses, or else what a lookup
+--                             of the index does
 --   programs <object>         each program's name, type and hook
 --   maps <object>             each declared map's name, type, key, value, entries and flags
 --   replace <object> <root> <names> [<pin>=<program>...]
@@ -97,7 +100,7 @@ local function raised(call, ...)
 	line(ok and "nothing" or message:match("%((.*)%)$"))
 end
 
-function commands.misuse(path)
+function commands.misuse(path, pinned)
 	local held, closed = answered("read", loader.openlink(path)), answered("read", loader.openlink(path))
 	local program = answered("read", held:program())
 	closed:close()
@@ -110,6 +113,12 @@ function commands.misuse(path)
 	program:close()
 	raised(held.update, held, program)
 	raised(loader.link, program)
+	local map = answered("read", loader.openmap(pinned))
+	raised(held.update, held, map)
+	raised(map.info, held)
+	map:close()
+	raised(map.info, map)
+	raised(map.lookup, map, 0)
 end
 
 function commands.chain(device, hook)
@@ -119,7 +128,16 @@ function commands.chain(device, hook)
 end
 
 function commands.mapinfo(path)
-	line(map(answered("read", loader.mapinfo(path))))
+	line(map(answered("read", answered("read", loader.openmap(path)):info())))
+end
+
+function commands.openmap(path, index)
+	local held, message, errno = loader.openmap(path)
+	if held == nil then
+		line(held, message, errno)
+	else
+		line(held:lookup(math.tointeger(index)))
+	end
 end
 
 function commands.programs(path)
@@ -162,16 +180,17 @@ function commands.detach(path)
 end
 
 -- in a call of its own, whose frame is gone when the collector runs
-local function drop(pin, object)
+local function drop(pin, pinned, object)
 	answered("read", loader.openlink(pin))
+	answered("read", loader.openmap(pinned))
 	answered("read", object:programs())
 end
 
-function commands.dropped(pin, path, root, list)
+function commands.dropped(pin, pinned, path, root, list)
 	local object = answered("open", loader.open(path))
 	answered("load", object:load(root, named(list)))
 	local before = descriptors()
-	drop(pin, object)
+	drop(pin, pinned, object)
 	local held = descriptors() - before
 	collectgarbage()
 	line(held, descriptors() - before)

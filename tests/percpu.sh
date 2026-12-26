@@ -9,7 +9,7 @@
 #     constructor names
 #   - the program, which adds 1 to one key of each map, runs pinned to every online CPU at once, a
 #     known number of times on each, under BPF_PROG_TEST_RUN, which runs it with bottom halves off as
-#     XDP runs; the values each CPU holds under the key, read back through the loader's lookup, sum
+#     XDP runs; the values each CPU holds under the key, read back through the loader's `map:lookup`, sum
 #     to that number times the CPUs, and no add is lost; skipped on a host with one CPU
 #   - a `percpu_array` keyed by other than four bytes is refused at its line, as an array is
 #

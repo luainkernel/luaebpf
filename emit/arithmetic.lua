@@ -114,6 +114,12 @@ local function numbers(frame, pc, ...)
 	end
 end
 
+-- R[A] := the number in R1
+local function setnumber(frame, ins, state)
+	frame:setreg(ins.a, insn.reg.R1)
+	state[ins.a] = abstract.value{t = abstract.INT}
+end
+
 -- R[A] := R[B] op R[C], and R[A] := R[B] op <constant>; a constant takes a register too, since
 -- eBPF's immediate is 32 bits and Lua's constants are not
 local function register(frame, pc, ins, state, op)
@@ -121,8 +127,7 @@ local function register(frame, pc, ins, state, op)
 	frame:into(pc, state, ins.c, insn.reg.R2)
 	numbers(frame, pc, state[ins.b], state[ins.c])
 	binops[op](frame, pc)
-	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = abstract.value{t = abstract.INT}
+	setnumber(frame, ins, state)
 end
 
 local function immediate(frame, pc, ins, state, op, value)
@@ -130,8 +135,7 @@ local function immediate(frame, pc, ins, state, op, value)
 	numbers(frame, pc, state[ins.b])
 	frame.code:set(insn.reg.R2, value)
 	binops[op](frame, pc)
-	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = abstract.value{t = abstract.INT}
+	setnumber(frame, ins, state)
 end
 
 local function numeric(frame, pc, value)
@@ -163,8 +167,7 @@ function arithmetic.SHLI(frame, pc, ins, state)
 	numbers(frame, pc, state[ins.b])
 	frame.code:set(insn.reg.R1, ins.sc)
 	shiftl(frame)
-	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = abstract.value{t = abstract.INT}
+	setnumber(frame, ins, state)
 end
 
 function arithmetic.SHRI(frame, pc, ins, state)
@@ -176,16 +179,14 @@ function arithmetic.UNM(frame, pc, ins, state)
 	numbers(frame, pc, state[ins.b])
 	frame.code:set(insn.reg.R1, 0)
 	frame.code:alu(insn.alu.SUB, insn.reg.R1, insn.reg.R2)
-	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = abstract.value{t = abstract.INT}
+	setnumber(frame, ins, state)
 end
 
 function arithmetic.BNOT(frame, pc, ins, state)
 	frame:into(pc, state, ins.b, insn.reg.R1)
 	numbers(frame, pc, state[ins.b])
 	frame.code:alui(insn.alu.XOR, insn.reg.R1, -1)
-	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = abstract.value{t = abstract.INT}
+	setnumber(frame, ins, state)
 end
 
 function arithmetic.NOT(frame, pc, ins, state)

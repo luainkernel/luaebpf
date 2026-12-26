@@ -259,23 +259,19 @@ local function piece(at, left)
 	end
 end
 
----
 -- Stores the low `size` bytes of R1 at `at`, as one store of that width lays them out, in the widest
 -- pieces aligned to their width, R2 carrying each piece shifted down out of R1.
--- @function luaebpf.emit.frame.stackframe:storebytes
--- @tparam integer at the offset from the frame pointer
--- @tparam integer size the bytes
-function stackframe:storebytes(at, size)
+local function storebytes(frame, at, size)
 	local done = 0
 	while done < size do
 		local width = piece(at + done, size - done)
-		local shift = (self.unit.bigendian and size - done - width or done) * frames.BYTE
+		local shift = (frame.unit.bigendian and size - done - width or done) * frames.BYTE
 		local src = insn.reg.R1
 		if shift ~= 0 then
-			src = self:move(insn.reg.R1, insn.reg.R2)
-			self.code:alui(insn.alu.RSH, src, shift)
+			src = frame:move(insn.reg.R1, insn.reg.R2)
+			frame.code:alui(insn.alu.RSH, src, shift)
 		end
-		self.code:store(insn.reg.FP, at + done, src, width)
+		frame.code:store(insn.reg.FP, at + done, src, width)
 		done = done + width
 	end
 end
@@ -712,7 +708,7 @@ function stackframe:packfield(pc, at, field, held, what)
 	if field.bigendian and field.size > 1 then
 		self.code:swap(insn.reg.R1, field.size)
 	end
-	self:storebytes(at + field.offset, field.size)
+	storebytes(self, at + field.offset, field.size)
 end
 
 ---

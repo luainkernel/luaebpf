@@ -273,6 +273,16 @@ local function compile(unit, fn, read, name, params, isprogram)
 	return frame
 end
 
+-- a program compiles a function once, for the arguments of the first call it reaches
+local function checkparams(frame, pc, compiled, params)
+	frame:check(pc, #compiled.params == #params, "'%s' is called with %d arguments and compiled with %d",
+		compiled.name, #params, #compiled.params)
+	for i = 1, #params do
+		frame:check(pc, compiled.params[i] == params[i], "'%s' is called with a %s and compiled with a %s",
+			compiled.name, abstract.typenames[params[i]], abstract.typenames[compiled.params[i]])
+	end
+end
+
 ---
 -- Compiles the function a call resolved to, once per program, as a BPF-to-BPF subprogram.
 -- @local
@@ -291,12 +301,7 @@ local function subprogram(frame, pc, fn, name, params)
 	frame:check(pc, not unit.lowering[fn], "recursion through '%s'", name or "a function")
 	local compiled = unit.functions[fn]
 	if compiled ~= nil then
-		frame:check(pc, #compiled.params == #params, "'%s' is called with %d arguments and compiled with %d",
-			compiled.name, #params, #compiled.params)
-		for i = 1, #params do
-			frame:check(pc, compiled.params[i] == params[i], "'%s' is called with a %s and compiled with a %s",
-				compiled.name, abstract.typenames[params[i]], abstract.typenames[compiled.params[i]])
-		end
+		checkparams(frame, pc, compiled, params)
 		return compiled
 	end
 	local read = proto.read(fn)

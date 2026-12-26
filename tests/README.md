@@ -217,8 +217,9 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   No row stops, and the run of the corpus writes no line into the trace ring.
 - **forconst**: a numeric `for` whose bounds the compiler proves: forward,
   zero-trip, descending, a step above one, a negative start, a nested pair
-  and a `goto` forwards, to the end of the body and out of the loop, none of
-  them taking a `may_goto`.
+  and a `goto` forwards, to the end of the body and out of the loop, and loops
+  whose distance, or whose step's magnitude, is past `math.maxinteger`, none
+  of them taking a `may_goto`.
 - **forvar**: a numeric `for` whose bounds the program computes: the kernel's
   iterator counts its passes on every kernel, it takes a `may_goto` header on
   one that has it, verifies and terminates with the interpreter's answer; a

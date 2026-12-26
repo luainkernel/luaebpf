@@ -12,8 +12,8 @@
 #   - with "before" alone they run ahead of left, in the same order, and out ahead of gate
 #   - with "after" alone they follow right, and out follows gate
 #   - after left's link, and before right's, they run between the two, in the same order
-#   - the loader's programs answers no id for a program before its load, and after it the id of the
-#     program its link's pin holds, for an XDP program and a TC one at each hook
+#   - the loader's programs answers no id and no object for a program before its load, and after it the
+#     id of the program its link's pin holds, for an XDP program and a TC one at each hook
 #   - an XDP program given a place is refused by its name, which ends the attach: the program before it
 #     stays on its chain, its link pinned, and the one after it is not attached
 # Skips on a kernel whose configuration lacks tcx, and where luaebpf's loader names a libbpf older
@@ -100,7 +100,7 @@ wrong=$(
 	[ "$(cut -f1,2 <<< "$output")" = $'out\t-\ndriver\t-\nfirst\t-' ] &&
 		! awk '$3 !~ /^[0-9]+$/ || $3 != $4' <<< "$output" | grep -q . ||
 		echo "the programs, their ids before and after the load and the pinned ones are '$output'")
-luaebpf_case "programs answers no id before the load, and after it the id each link's pin holds" printf %s "$wrong"
+luaebpf_case "programs answers no id and no object before the load, and after it the id each link's pin holds" printf %s "$wrong"
 
 attached out,driver,first before
 wrong=$(

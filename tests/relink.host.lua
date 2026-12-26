@@ -2,10 +2,16 @@
 -- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
 -- SPDX-License-Identifier: MIT OR GPL-2.0-only
 --
--- Drives luaebpf.loader's calls for the relink case (see relink.sh): prints what a call reads, a line
--- per program, map or link, or what a call that refused answered, and exits 1 where one refused.
+-- Drives the calls of luaebpf.loader and luaebpf.links for the relink case (see relink.sh): prints what
+-- a call reads, a line per program, map or link, or what a call that refused answered, and exits 1 where
+-- one refused.
 --   hastcx                    exits 0 where the loader attaches tcx
 --   linkinfo <pin>            the link's type, its hook and its program's id
+--   misuse <pin>              what each call given an object closed or of another class raises about it
+--   detach <pin>              detaches the link under the pin
+--   dropped <pin> <object> <root> <names>
+--                             how many descriptors the link and the programs of the object, loaded with
+--                             the names, hold once dropped open, and how many once the collector has run
 --   chain <device> <hook>     the program's id and the link's of each program on the hook's tcx chain
 --   mapinfo <pin>             the map's type, key, value, entries and flags
 --   programs <object>         each program's name, type and hook
@@ -15,8 +21,14 @@
 --                             none, and updates each link to its program
 --   pin <object> <root> <names> [<pin>=<program>...]
 --                             replace, and then pins the maps the load created
+--   starved <object> <root> <names>
+--                             loads the object with the names, and prints what programs answers once
+--                             the process has no descriptor left to open
 
 local loader = require("luaebpf.loader")
+local links  = require("luaebpf.links")
+
+collectgarbage("stop") -- so what a call leaves open stays open until the driver collects
 
 local commands = {}
 
@@ -46,8 +58,28 @@ function commands.hastcx()
 end
 
 function commands.linkinfo(path)
-	local info = answered("read", loader.linkinfo(path))
+	local info = answered("read", answered("read", loader.openlink(path)):info())
 	line(info.type, info.hook, info.program)
+end
+
+local function raised(call, ...)
+	local ok, message = pcall(call, ...)
+	line(ok and "nothing" or message:match("%((.*)%)$"))
+end
+
+function commands.misuse(path)
+	local held, closed = answered("read", loader.openlink(path)), answered("read", loader.openlink(path))
+	local program = answered("read", held:program())
+	closed:close()
+	closed:close()
+	raised(closed.info, closed)
+	raised(loader.link, held)
+	raised(loader.link, held:info().program)
+	raised(held.close, program)
+	raised(held.update, held, held)
+	program:close()
+	raised(held.update, held, program)
+	raised(loader.link, program)
 end
 
 function commands.chain(device, hook)
@@ -81,12 +113,38 @@ local function named(list)
 end
 
 local function linked(...)
-	local links = {}
+	local list = {}
 	for _, word in ipairs({...}) do
 		local pin, program = word:match("^(.-)=(.*)$")
-		table.insert(links, {pin = pin, program = program})
+		table.insert(list, {pin = pin, program = program})
 	end
-	return links
+	return list
+end
+
+-- how many links, programs and maps this process holds open: the pipe of the read is no such descriptor
+local function descriptors()
+	local listing <close> = io.popen("ls -l /proc/$PPID/fd | grep -c bpf")
+	return listing:read("n")
+end
+
+function commands.detach(path)
+	answered("detach", links.detach(path))
+end
+
+-- in a call of its own, whose frame is gone when the collector runs
+local function drop(pin, object)
+	answered("read", loader.openlink(pin))
+	answered("read", object:programs())
+end
+
+function commands.dropped(pin, path, root, list)
+	local object = answered("open", loader.open(path))
+	answered("load", object:load(root, named(list)))
+	local before = descriptors()
+	drop(pin, object)
+	local held = descriptors() - before
+	collectgarbage()
+	line(held, descriptors() - before)
 end
 
 function commands.replace(path, root, list, ...)
@@ -98,6 +156,17 @@ end
 
 function commands.pin(path, root, ...)
 	answered("pin", commands.replace(path, root, ...):pin(root))
+end
+
+function commands.starved(path, root, list)
+	local object = answered("open", loader.open(path))
+	answered("load", object:load(root, named(list)))
+	local files = {}
+	repeat
+		local file = io.open("/dev/null")
+		table.insert(files, file)
+	until file == nil
+	line(object:programs())
 end
 
 local command = answered("command", commands[arg[1]], "the driver has none of that name")

@@ -6,16 +6,19 @@
 /*
 * luaebpf.loader: the libbpf half of `luaebpf run` and of `lunatik run`, a C module of the CLI's Lua.
 * It opens a compiled program, pins the maps the program declares under the run's root, lists the
-* object's programs, links a loaded program by its id to a device, a TC one at the place the caller
-* names, registers a scheduler's `struct_ops` maps, and pins each link, which keeps the program
-* attached once the command has exited, and reads back a pinned map's entry, a pinned link's id,
-* program and hook, and a device's tcx chain. For a new object of a running script, it reads what a
-* pinned map is and what the object declares, loads the object keeping the maps the caller names,
-* gives the links their new programs, and pins the rest of the maps. Every function answers nil and a
-* message rather than raising, so the caller decides what to undo.
+* object's programs, links a loaded program to a device, a TC one at the place the caller names,
+* registers a scheduler's `struct_ops` maps, and pins each link, which keeps the program attached once
+* the command has exited, opens a pinned link, which reads its id, its hook and its program and detaches
+* it, and reads back a pinned map's entry and a device's tcx chain. For a new object of a running
+* script, it reads what a pinned map is and what the object declares, loads the object keeping the maps
+* the caller names, gives the links their new programs, and pins the rest of the maps. Every function
+* answers nil and a message rather than raising, so the caller decides what to undo, a method of a link
+* the kernel's reason alone, and only a wrong argument raises. A link and a program each hold a
+* descriptor, which their `close` closes, as `<close>` and the collector do.
 */
 
 #include <errno.h>
+#include <fcntl.h>
 #include <net/if.h>
 #include <stdarg.h>
 #include <string.h>
@@ -33,6 +36,8 @@
 #endif
 
 #define LUALOADER_OBJECT	"luaebpf.loader"
+#define LUALOADER_LINK		"luaebpf.loader.link"
+#define LUALOADER_PROGRAM	"luaebpf.loader.program"
 
 /* the verifier's log of a rejected program, which the CLI prints as the error */
 #define LUALOADER_LOGSIZE	(1 << 16)
@@ -87,7 +92,7 @@ typedef struct lualoader_linkinfo_s {
 static const char *const lualoader_wheres[] = {"before", "after", NULL};
 static const __u32 lualoader_flags[] = {BPF_F_BEFORE, BPF_F_AFTER};
 static const char *const lualoader_hooks[] = {"ingress", "egress", NULL};
-/* the hooks link takes, a link's as linkinfo spells them */
+/* the hooks link takes, a link's as link:info spells them */
 static const char *const lualoader_links[] = {"xdp", "ingress", "egress", NULL};
 static const enum bpf_attach_type lualoader_attaches[] = {BPF_XDP, LUALOADER_INGRESS,
 	LUALOADER_EGRESS};
@@ -164,6 +169,34 @@ static void lualoader_sethook(lua_State *L, int tcx, int egress)
 	lualoader_setstring(L, "type", tcx ? "tcx" : "xdp");
 	if (tcx)
 		lualoader_setstring(L, "hook", lualoader_hooks[egress]);
+}
+
+/* -1 until the caller opens the descriptor, whose owner exists first, so no raise leaves it open */
+static int *lualoader_newfd(lua_State *L, const char *class)
+{
+	int *fd = lua_newuserdatauv(L, sizeof(int), 0);
+
+	*fd = -1;
+	luaL_setmetatable(L, class);
+	return fd;
+}
+
+static int lualoader_checkfd(lua_State *L, int ix, const char *class)
+{
+	int fd = *(int *)luaL_checkudata(L, ix, class);
+
+	luaL_argcheck(L, fd >= 0, ix, "closed");
+	return fd;
+}
+
+static int lualoader_close(lua_State *L)
+{
+	int *fd = luaL_checkudata(L, 1, lua_tostring(L, lua_upvalueindex(1))); /* lualoader_newclass */
+
+	if (*fd >= 0)
+		close(*fd);
+	*fd = -1;
+	return 0;
 }
 
 #define lualoader_isstructops(map)	(bpf_map__type(map) == BPF_MAP_TYPE_STRUCT_OPS)
@@ -346,11 +379,18 @@ static void lualoader_checkplace(lua_State *L, int ix, lualoader_target_t *targe
 		target->flags |= BPF_F_LINK;
 }
 
+/* the program's id, or 0 before its load, which leaves it no descriptor to read */
+static __u32 lualoader_programid(int program)
+{
+	struct bpf_prog_info info;
+
+	return lualoader_readinfo(program, &info, sizeof(info)) == 0 ? info.id : 0;
+}
+
 /***
-* Attaches a program by its id to the device at the hook, and pins the link at the path. Opening a
-* program by its id takes `CAP_SYS_ADMIN`.
+* Attaches a program to the device at the hook, and pins the link at the path.
 * @function link
-* @tparam integer program the program's id, as `programs` or `linkinfo` answers it
+* @tparam program program the program, as `programs` or `link:program` answers it
 * @tparam string hook `"xdp"`, `"ingress"` or `"egress"`, the last two only with libbpf 1.3.0
 * @tparam string device the device's name
 * @tparam string path the link's pin
@@ -360,18 +400,18 @@ static void lualoader_checkplace(lua_State *L, int ix, lualoader_target_t *targe
 */
 static int lualoader_link(lua_State *L)
 {
-	__u32 id = (__u32)luaL_checkinteger(L, 1);
+	int program = lualoader_checkfd(L, 1, LUALOADER_PROGRAM);
 	int hook = luaL_checkoption(L, 2, NULL, lualoader_links);
 	const char *device = luaL_checkstring(L, 3);
 	const char *path = luaL_checkstring(L, 4);
 	lualoader_target_t target = {0};
 	LIBBPF_OPTS(bpf_link_create_opts, opts);
 	const char *name;
-	int program, err;
+	int err;
 
 	lualoader_checkplace(L, 5, &target);
 	/* pushed after checkplace, or it would sit at the index an omitted where is read from */
-	name = lua_pushfstring(L, "program %I", (lua_Integer)id);
+	name = lua_pushfstring(L, "program %I", (lua_Integer)lualoader_programid(program));
 	if ((target.ifindex = (int)if_nametoindex(device)) == 0)
 		return lualoader_fail(L, "couldn't find device %s", device);
 	if (hook == 0 && target.flags != 0)
@@ -383,10 +423,7 @@ static int lualoader_link(lua_State *L)
 	if (hook != 0)
 		return lualoader_fail(L, "tcx needs libbpf 1.3.0");
 #endif
-	if ((program = bpf_prog_get_fd_by_id(id)) < 0)
-		return lualoader_fail(L, "couldn't open %s: %s", name, lualoader_strerror(errno));
 	err = lualoader_pinlink(L, program, target.ifindex, lualoader_attaches[hook], &opts, path, name);
-	close(program);
 	if (err != 0)
 		return err;
 	lua_pushboolean(L, 1);
@@ -438,78 +475,110 @@ static int lualoader_register(lua_State *L)
 	return 1;
 }
 
-/* the release an unlinked pin leaves detaches from a work item (bpf_link_put), this in the call */
-static int lualoader_detach(lua_State *L)
-{
-	const char *path = luaL_checkstring(L, 1);
-	struct bpf_link *link = bpf_link__open(path);
-	int err;
-
-	if (link == NULL)
-		return lualoader_fail(L, "couldn't open %s: %s", path, lualoader_strerror(errno));
-	err = bpf_link__detach(link);
-	bpf_link__destroy(link);
-	if (err != 0)
-		return lualoader_fail(L, "couldn't detach %s: %s", path, lualoader_strerror(err));
-	lua_pushboolean(L, 1);
-	return 1;
-}
-
 /***
-* Reads the id of a pinned link, which `link` takes as its `relative`. The pin of a map or of a program
-* answers its id too, and a file that is no pin nil and a message.
-* @function linkid
+* Opens a pinned link. The open tells no kind, so a map's pin opens too: `info` and `program` then read
+* the head of the map's own info as a link's, and `update` and `detach` answer the kernel's refusal.
+* @function openlink
 * @tparam string path the link's pin
-* @treturn integer the id, or nil and a message
+* @treturn link the link, or nil and a message
 */
-static int lualoader_linkid(lua_State *L)
+static int lualoader_openlink(lua_State *L)
 {
 	const char *path = luaL_checkstring(L, 1);
-	lualoader_linkinfo_t info;
-	int ret = lualoader_readpin(L, path, &info, sizeof(info));
+	int *link = lualoader_newfd(L, LUALOADER_LINK);
 
-	if (ret != 0)
-		return ret;
-	lua_pushinteger(L, info.id);
+	if ((*link = bpf_obj_get(path)) < 0)
+		return lualoader_fail(L, "couldn't open %s: %s", path, lualoader_strerror(errno));
 	return 1;
 }
 
 /***
-* Reads what a pinned link is: its kind, its hook and the program it runs.
-* @function linkinfo
-* @tparam string path the link's pin
-* @treturn table `{type = <"xdp" or "tcx">, hook = <"ingress" or "egress">, program = <id>}`, `type`
-*   nil for a link of another kind and `hook` for one not tcx, or nil and a message
+* Reads what the link is: its id, its kind, its hook and the program it runs.
+* @function link:info
+* @treturn table `{id = <id>, type = <"xdp" or "tcx">, hook = <"ingress" or "egress">, program = <id>}`,
+*   `type` nil for a link of another kind and `hook` for one not tcx, or nil and the reason
 */
 static int lualoader_linkinfo(lua_State *L)
 {
-	const char *path = luaL_checkstring(L, 1);
+	int link = lualoader_checkfd(L, 1, LUALOADER_LINK);
 	lualoader_linkinfo_t info;
-	int ret = lualoader_readpin(L, path, &info, sizeof(info));
 
-	if (ret != 0)
-		return ret;
-	lua_createtable(L, 0, 3);
+	if (lualoader_readinfo(link, &info, sizeof(info)) != 0)
+		return lualoader_fail(L, "%s", lualoader_strerror(errno));
+	lua_createtable(L, 0, 4);
+	lualoader_setinteger(L, "id", info.id);
 	if (info.type == BPF_LINK_TYPE_XDP || info.type == LUALOADER_LINKTCX)
 		lualoader_sethook(L, info.type == LUALOADER_LINKTCX, info.tcx.attach_type == LUALOADER_EGRESS);
 	lualoader_setinteger(L, "program", info.prog_id);
 	return 1;
 }
 
-/* the program's id, or 0 before its load, which leaves it no descriptor to read */
-static __u32 lualoader_programid(const struct bpf_program *program)
+/***
+* Opens the program the link runs, which stays loaded until the object closes. It opens the program by
+* its id, which takes `CAP_SYS_ADMIN`.
+* @function link:program
+* @treturn program the program, or nil and the reason
+*/
+static int lualoader_linkprogram(lua_State *L)
 {
-	struct bpf_prog_info info;
+	int link = lualoader_checkfd(L, 1, LUALOADER_LINK);
+	int *program = lualoader_newfd(L, LUALOADER_PROGRAM);
+	lualoader_linkinfo_t info;
 
-	return lualoader_readinfo(bpf_program__fd(program), &info, sizeof(info)) == 0 ? info.id : 0;
+	if (lualoader_readinfo(link, &info, sizeof(info)) != 0 ||
+	    (*program = bpf_prog_get_fd_by_id(info.prog_id)) < 0)
+		return lualoader_fail(L, "%s", lualoader_strerror(errno));
+	return 1;
+}
+
+/* what a call on a held descriptor answers: true, or nil and the kernel's reason */
+static int lualoader_answer(lua_State *L, int err)
+{
+	if (err != 0)
+		return lualoader_fail(L, "%s", lualoader_strerror(err));
+	lua_pushboolean(L, 1);
+	return 1;
+}
+
+/***
+* Gives the link the program in place of the one it runs.
+* @function link:update
+* @tparam program program the program, as `programs` or `link:program` answers it
+* @treturn boolean true, or nil and the reason
+*/
+static int lualoader_linkupdate(lua_State *L)
+{
+	int link = lualoader_checkfd(L, 1, LUALOADER_LINK);
+	int program = lualoader_checkfd(L, 2, LUALOADER_PROGRAM);
+
+	return lualoader_answer(L, bpf_link_update(link, program, NULL));
+}
+
+/***
+* Detaches the link in the call, whoever else holds it: the release an unlinked pin leaves detaches
+* from a work item (bpf_link_put).
+* @function link:detach
+* @treturn boolean true, or nil and the reason
+*/
+static int lualoader_linkdetach(lua_State *L)
+{
+	return lualoader_answer(L, bpf_link_detach(lualoader_checkfd(L, 1, LUALOADER_LINK)));
+}
+
+/* the program under a descriptor of its own, which outlives the object, or -1 and errno */
+static int lualoader_pushprogram(lua_State *L, int program)
+{
+	int *fd = lualoader_newfd(L, LUALOADER_PROGRAM);
+
+	return *fd = fcntl(program, F_DUPFD_CLOEXEC, 0);
 }
 
 /***
 * Lists the object's programs, in its order.
 * @function programs
-* @treturn table `{name = <name>, type = <"xdp" or "tcx">, hook = <"ingress" or "egress">, id = <id>}`
-*   for each, the type and the hook read from its section, `hook` nil for one not tcx, and `id` nil
-*   until the object is loaded
+* @treturn table `{name = <name>, type = <"xdp" or "tcx">, hook = <"ingress" or "egress">, id = <id>,
+*   program = <program>}` for each, the type and the hook read from its section, `hook` nil for one not
+*   tcx, and `id` and `program` nil until the object is loaded, or nil and a message
 */
 static int lualoader_programs(lua_State *L)
 {
@@ -519,13 +588,18 @@ static int lualoader_programs(lua_State *L)
 
 	lua_newtable(L);
 	bpf_object__for_each_program(program, loader->object) {
-		__u32 id = lualoader_programid(program);
+		const char *name = bpf_program__name(program);
+		__u32 id = lualoader_programid(bpf_program__fd(program));
 
-		lua_createtable(L, 0, 4);
-		lualoader_setstring(L, "name", bpf_program__name(program));
+		lua_createtable(L, 0, 5);
+		lualoader_setstring(L, "name", name);
 		lualoader_sethook(L, lualoader_istcx(program), lualoader_isegress(program));
-		if (id != 0)
+		if (id != 0) {
+			if (lualoader_pushprogram(L, bpf_program__fd(program)) < 0)
+				return lualoader_fail(L, "couldn't open %s: %s", name, lualoader_strerror(errno));
+			lua_setfield(L, -2, "program");
 			lualoader_setinteger(L, "id", id);
+		}
 		lua_rawseti(L, -2, ++n);
 	}
 	return 1;
@@ -847,10 +921,8 @@ static const luaL_Reg lualoader_mt[] = {
 static const luaL_Reg lualoader_lib[] = {
 	{"open", lualoader_open},
 	{"link", lualoader_link},
-	{"linkinfo", lualoader_linkinfo},
-	{"detach", lualoader_detach},
+	{"openlink", lualoader_openlink},
 	{"lookup", lualoader_lookup},
-	{"linkid", lualoader_linkid},
 	{"mapinfo", lualoader_mapinfo},
 #if LUALOADER_HASTCX
 	{"chain", lualoader_chain},
@@ -858,13 +930,40 @@ static const luaL_Reg lualoader_lib[] = {
 	{NULL, NULL}
 };
 
-int luaopen_luaebpf_loader(lua_State *L)
+static const luaL_Reg lualoader_link_mt[] = {
+	{"info", lualoader_linkinfo},
+	{"program", lualoader_linkprogram},
+	{"update", lualoader_linkupdate},
+	{"detach", lualoader_linkdetach},
+	{"close", lualoader_close},
+	{"__close", lualoader_close},
+	{"__gc", lualoader_close},
+	{NULL, NULL}
+};
+
+static const luaL_Reg lualoader_program_mt[] = {
+	{"close", lualoader_close},
+	{"__close", lualoader_close},
+	{"__gc", lualoader_close},
+	{NULL, NULL}
+};
+
+/* each function takes its class's name as an upvalue, which lualoader_close checks a link or a program by */
+static void lualoader_newclass(lua_State *L, const char *name, const luaL_Reg *functions)
 {
-	luaL_newmetatable(L, LUALOADER_OBJECT);
-	luaL_setfuncs(L, lualoader_mt, 0);
+	luaL_newmetatable(L, name);
+	lua_pushstring(L, name);
+	luaL_setfuncs(L, functions, 1);
 	lua_pushvalue(L, -1);
 	lua_setfield(L, -2, "__index");
 	lua_pop(L, 1);
+}
+
+int luaopen_luaebpf_loader(lua_State *L)
+{
+	lualoader_newclass(L, LUALOADER_OBJECT, lualoader_mt);
+	lualoader_newclass(L, LUALOADER_LINK, lualoader_link_mt);
+	lualoader_newclass(L, LUALOADER_PROGRAM, lualoader_program_mt);
 	luaL_newlib(L, lualoader_lib);
 	return 1;
 }

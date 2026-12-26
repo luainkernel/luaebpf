@@ -5,16 +5,17 @@
 -- Links a second device to a pinned link's program, or detaches the link, for the device case (see device.sh).
 
 local loader = require("luaebpf.loader")
+local links  = require("luaebpf.links")
 
 local calls = {}
 
 function calls.link(pin, device, path)
-	local info = assert(loader.linkinfo(pin))
-	assert(loader.link(info.program, info.type, device, path))
+	local link = assert(loader.openlink(pin))
+	assert(loader.link(assert(link:program()), link:info().type, device, path))
 end
 
 function calls.detach(pin)
-	assert(loader.detach(pin))
+	assert(links.detach(pin))
 end
 
 calls[arg[1]](table.unpack(arg, 2))

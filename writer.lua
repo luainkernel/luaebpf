@@ -103,25 +103,26 @@ end
 local relocated = {{kind = "call", type = elf.relocation.IMM32}, {kind = "map", type = elf.relocation.IMM64},
 	{kind = "kfunc", type = elf.relocation.IMM32}, {kind = "data", type = elf.relocation.IMM64}}
 
-local function place(types, unit, frame, cache, subprograms)
-	local at = unit.at
-	table.insert(unit.code, frame.code:pack(emit.bigendian))
-	table.insert(unit.funcs, funcinfo(types, frame, at))
-	for _, record in ipairs(lineinfo(types, frame, at, cache)) do
-		table.insert(unit.lines, record)
-	end
+local function addrelocations(unit, frame, at)
 	for _, reloc in ipairs(relocated) do
 		for _, use in ipairs(frame.code:relocations(reloc.kind)) do
 			table.insert(unit.relocations, {at = at + (use.at - 1) * insn.SIZE, name = use.name,
 				type = reloc.type})
 		end
 	end
-	unit.at = at + frame.code:len() * insn.SIZE
-	if not frame.isprogram then
-		table.insert(subprograms, {name = frame.name, section = TEXT, value = at,
-			size = frame.code:len() * insn.SIZE, bind = elf.bind.LOCAL, type = elf.type.FUNC})
+end
+
+local function place(types, unit, frame, cache)
+	local at, size = unit.at, frame.code:len() * insn.SIZE
+	table.insert(unit.code, frame.code:pack(emit.bigendian))
+	table.insert(unit.funcs, funcinfo(types, frame, at))
+	for _, record in ipairs(lineinfo(types, frame, at, cache)) do
+		table.insert(unit.lines, record)
 	end
-	return at
+	addrelocations(unit, frame, at)
+	unit.at = at + size
+	return {name = frame.name, section = unit.name, value = at, size = size,
+		bind = frame.isprogram and elf.bind.GLOBAL or elf.bind.LOCAL, type = elf.type.FUNC}
 end
 
 local function btfsection(object, name, data)
@@ -352,23 +353,21 @@ local function placelayout(object, indexes, places)
 end
 
 -- each function of a program, lowered into the unit its kind names and gathered into what the object
--- carries of it: its calls, its kfuncs, its constants and its entry symbol
+-- carries of it: its symbol, its calls, its kfuncs and its constants
 local function lowerprogram(built, types, program, hook)
 	program.drop = hook
 	program.names = built.names
 	program.places = built.places
 	local entries = section(built.units, built.sections, program.section)
-	for i, frame in ipairs(emit.program(program)) do
-		local unit = i == 1 and entries or built.text
-		local at = place(types, unit, frame, built.cache, built.subprograms)
+	for _, frame in ipairs(emit.program(program)) do
+		local unit = frame.isprogram and entries or built.text
+		local symbol = place(types, unit, frame, built.cache)
+		table.insert(frame.isprogram and built.order or built.subprograms, symbol)
 		report(built.calls, frame)
 		extern(built.externs, built.called, program, frame)
 		constants(built.strings, built.kept, built.places, frame)
-		if i == 1 then
+		if frame.isprogram then
 			program.entryname = frame.name -- a struct_ops member relocates to this symbol
-			table.insert(built.order, {name = frame.name, section = program.section, value = at,
-				size = frame.code:len() * insn.SIZE, bind = elf.bind.GLOBAL,
-				type = elf.type.FUNC})
 		end
 	end
 end

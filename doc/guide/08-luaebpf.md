@@ -851,10 +851,10 @@ Give the variable one type on every path: `local v = 0`. These are refused too:
   the method would read through whatever word the register holds there.
 * A method read into a variable and called through it, `m = p[k]` with `k` holding its name and then
   `m(p, 0)`: "'<method>' is called through a variable, not where it was read", e.g. "'getbyte' is
-  called through a variable, not where it was read", and for the `run` of a runtime, "a runtime is
-  called through its method; write 'limits:run(...)'". Lua calls whatever the variable holds, which
+  called through a variable, not where it was read". Lua calls whatever the variable holds, which
   where two paths join may be either of two methods, and the compiler lowers a method for the call
-  it is read for.
+  it is read for. One called on another value is refused as above, and a runtime, a codec or a queue
+  is given there by its name: "'run' takes the runtime 'limits', not a runtime".
 * A field read by a name a variable holds, `v = ip[k]`, or by any name past the function's 256th
   constant, into the variable just below the one the receiver was copied into before it:
   `local v, w`, then `w = ip; v = ip[k]`. Lua writes that pair as it writes `ip:protocol(...)`, a
@@ -926,7 +926,7 @@ Each refusal reads `luaebpf: <file>:<line>: <message>`.
 | a runtime has no method 'call'; write 'limits:run(...)' | `limits:call(1)` | `limits:run(1)` |
 | the function needs 528 bytes of stack, over the 512 eBPF allows | a call into a runtime named by 480 bytes | a shorter name |
 | the function compiles to `<n>` instructions, and a jump in it spans more than the `<S16_MAX>` a jump reaches | a function of eleven hundred reads of the packet | part of it in a function it calls |
-| `'<method>' takes the <receiver>, not a <type>`, e.g. 'getbyte' takes the packet, not a packet that may be nil | a method called on a variable a loop sets to another value, e.g. `p:getbyte(i)` in a loop that sets `p = nil` | a variable of its own for the other value |
+| `'<method>' takes the <receiver>, not a <type>`, e.g. 'getbyte' takes the packet, not a packet that may be nil, or 'run' takes the runtime 'limits', not a runtime | a method called on a variable a loop sets to another value, e.g. `p:getbyte(i)` in a loop that sets `p = nil`, or one read into a variable and called on another value, e.g. `local m, s, k` and `local r = limits`, then `k = "run"; s = r; m = r[k]` and `m(words, 1)` | a variable of its own for the other value; `words:run(1)` |
 | `'<method>' is called through a variable, not where it was read`, e.g. 'getbyte' is called through a variable, not where it was read | a method read into a variable and called through it, e.g. `local m, s, k`, then `k = "getbyte"; s = p; m = p[k]` and `m(s, 0)` | the call where the method is read, `p:getbyte(0)` |
 | a method cannot be compared with a number here | `local v, w`, then `w = ip; v = ip[k]` and `v == 6`, `k` a field's name | the copy after the read, `v = ip[k]; w = ip` |
 | a number that may be nil cannot be compared with a number here | `==` on a variable nil on one path | `local v = 0` |

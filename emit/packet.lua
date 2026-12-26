@@ -157,7 +157,7 @@ local function iscodec(value)
 	local codec = value.k
 	return type(codec) == "table" and codec.layout ~= nil and codec.view ~= nil
 end
-abstract.kind(abstract.OTHER, iscodec, codecreads)
+abstract.kind(abstract.OTHER, iscodec, codecreads, "codec")
 
 -- a view of the struct a codec lays out, from an offset into the packet: its register holds the
 -- offset, and its state the codec, whose layout a field is read at

@@ -540,9 +540,12 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   the short form gives, a method named by more than 40 bytes among them, and a
   method read by index, `m = p[k]`, is refused where it is called on another
   value, with no argument or from that variable, and where `==` compares it,
-  and so is a runtime's `run` called from such a variable. A write by name, which
-  Lua writes there as `SETTABLE`, is refused by the short form's message: a field
-  of the context, its packet bound, a field of a struct map value and a global.
+  and so is a runtime's `run`, called on another runtime or on a number among
+  them; a codec's `view` and a queue's `push` are refused on another codec and
+  another queue, and the message names the runtime, the codec or the queue the
+  method was read off. A write by name, which Lua writes there as `SETTABLE`, is
+  refused by the short form's message: a field of the context, its packet bound,
+  a field of a struct map value and a global.
 - **refuse**: every construct the phase 1 subset refuses, one program file per
   row, asserted on its exact message and Lua line, on the non-zero exit, and
   on no object being left behind; a global, a table of the body and a map's
@@ -667,14 +670,14 @@ call.
   reach it, their arguments written under the loop's iterator. The answer read before a test, as a number,
   compared by `==` with a number and by `<`, returned, negated, copied by `or`
   and tested where a join met it with another value, an argument that is not a
-  number, a call from a function the program calls, a call from a program
-  that declares no context, a runtime named by no script, one whose name the
-  frame cannot hold, a call of the runtime itself and a method other than
-  `run` are refused with their messages and lines. One runtime called from an
-  XDP and a TC program names both kfuncs in the object, a function of the file
-  named as the kfunc takes another name there, and the key a call
-  stores reads back as the runtime's name from an object of either byte order,
-  as `llvm-objdump` disassembles it.
+  number, a boolean or a runtime, a call from a function the program calls, a
+  call from a program that declares no context, a runtime named by no script,
+  one whose name the frame cannot hold, a call of the runtime itself and a
+  method other than `run` are refused with their messages and lines. One
+  runtime called from an XDP and a TC program names both kfuncs in the object,
+  a function of the file named as the kfunc takes another name there, and the
+  key a call stores reads back as the runtime's name from an object of either
+  byte order, as `llvm-objdump` disassembles it.
 - **miss**: with no runtime of the name called the call answers `nil` and the
   program takes its nil branch; returned there it is the program's default
   verdict, and joined with `true` it tests false, so the branch holds the zero

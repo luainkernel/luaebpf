@@ -10,11 +10,10 @@
 -- @module luaebpf.errors
 
 local loader = require("luaebpf.loader")
-local emit   = require("luaebpf.emit")
+local pins   = require("luaebpf.pins")
 local proto  = require("luaebpf.proto")
+local stops  = require("luaebpf.emit.stops")
 
-local COUNTS <const> = "%s/" .. emit.ERRORS
-local LINES  <const> = COUNTS .. "-lines" -- the name luaebpf.loader pins the map of the lines under
 local PLACE  <const> = "^(.*):(%d+): (.*)$" -- no reason the compiler writes holds a colon, digits and ": "
 
 local errors = {}
@@ -84,7 +83,7 @@ end
 -- @treturn table|nil a table per place, `{file, line, reason, count}`, in the order of their entries
 -- @treturn string the message, where a pin cannot be read
 function errors.read(root)
-	local path = COUNTS:format(root)
+	local path = pins.path(root, stops.ERRORS)
 	local counts <close>, unopened, errno = loader.openmap(path)
 	-- read here, not as the module loads: a compile loads it too, and reads no errno
 	if errno == proto.script("linux.errno").ENOENT then
@@ -93,7 +92,7 @@ function errors.read(root)
 	if counts == nil then
 		return nil, unopened
 	end
-	local found, err = lines(LINES:format(root))
+	local found, err = lines(pins.path(root, stops.LINES))
 	if found == nil then
 		return nil, err
 	end

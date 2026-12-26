@@ -4,9 +4,15 @@
 --
 
 ---
--- What the compiler knows of a Lua register, which every lowering shares: the declaration of a type one
--- may hold, and the four `luaebpf.emit.frame.stackframe:resolve` gives, the classes the frame's checks
--- read, and the value of the abstract state, which joins the one another path carries.
+-- What the compiler knows of a Lua register, which every lowering shares.
+--
+-- The name is abstract interpretation's: the compiler walks a function without running it, and carries
+-- for each register an abstract value, what holds of it on every run, "a number" or "a number that may be
+-- nil", in place of the number a run puts there. The values of all the registers at an instruction are
+-- the abstract state, and where two paths meet, the values they carry for a register are joined into one.
+--
+-- The module declares the types a register may hold, the four `luaebpf.emit.frame.stackframe:resolve`
+-- gives among them, the classes of types the frame's checks read, and the abstract value.
 -- @module luaebpf.emit.abstract
 
 local class = require("lunatik.class")

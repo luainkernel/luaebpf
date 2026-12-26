@@ -357,18 +357,23 @@ end
 -- the instructions that carry a metamethod event in C, for the VM to call when the fast path fails
 local carriesevent = {MMBIN = true, MMBINI = true, MMBINK = true}
 
-local function renumber(rewrite, p, pieces)
+-- the word `ins` was read from, with the opcode and the metamethod event in the numbering of `to`
+local function translate(rewrite, ins, word)
 	local to, layout = rewrite.to, rewrite.to.layout
+	local name = rewrite.opnames[ins.op]
+	word = setfield(word, layout.POS_OP, layout.SIZE_OP, to.opcodes[name].op)
+	if carriesevent[name] then
+		word = setfield(word, layout.POS_C, layout.SIZE_C, to.events[rewrite.events[ins.c]])
+	end
+	return word
+end
+
+local function renumber(rewrite, p, pieces)
 	local spec = "=I" .. rewrite.from.format.INSTRUCTION
 	table.insert(pieces, rewrite.bytes:sub(rewrite.at, p.at - 1))
 	for pc, ins in ipairs(p.code) do
-		local name = rewrite.opnames[ins.op]
-		local i = setfield(string.unpack(spec, rewrite.bytes, p.at + (pc - 1) * rewrite.size), layout.POS_OP,
-			layout.SIZE_OP, to.opcodes[name].op)
-		if carriesevent[name] then
-			i = setfield(i, layout.POS_C, layout.SIZE_C, to.events[rewrite.events[ins.c]])
-		end
-		table.insert(pieces, string.pack(spec, i))
+		local word = string.unpack(spec, rewrite.bytes, p.at + (pc - 1) * rewrite.size)
+		table.insert(pieces, string.pack(spec, translate(rewrite, ins, word)))
 	end
 	rewrite.at = p.at + #p.code * rewrite.size
 	for _, nested in ipairs(p.protos) do

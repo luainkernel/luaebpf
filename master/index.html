@@ -57,7 +57,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <a class="btn" href="https://github.com/luainkernel/luaebpf">GitHub</a>
     </div>
     <ul class="facts">
-        <li><strong>20</strong> Lua modules</li>
+        <li><strong>21</strong> Lua modules</li>
     </ul>
 </div>
 </div>
@@ -79,6 +79,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
 <h3>Compiler internals</h3>
 <ul class="mono">
   <li><a href="modules/luaebpf.emit.html">luaebpf.emit</a></li>
+  <li><a href="modules/luaebpf.emit.abstract.html">luaebpf.emit.abstract</a></li>
   <li><a href="modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
   <li><a href="modules/luaebpf.emit.branch.html">luaebpf.emit.branch</a></li>
   <li><a href="modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
@@ -120,11 +121,11 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <p>The modules the compiler lowers a program with, for whoever extends it.</p>
         <div class="mods">
             <span>luaebpf.emit</span>
+            <span>luaebpf.emit.abstract</span>
             <span>luaebpf.emit.arithmetic</span>
             <span>luaebpf.emit.branch</span>
             <span>luaebpf.emit.call</span>
-            <span>luaebpf.emit.forloop</span>
-            <span class="more">+8</span>
+            <span class="more">+9</span>
         </div>
     </a>
     <a class="area" href="#api-declarations">
@@ -210,6 +211,10 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 		<td class="summary">The translator: Lua bytecode in, eBPF instructions out.</td>
 	</tr>
 	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.abstract.html">luaebpf.emit.abstract</a></td>
+		<td class="summary">What the compiler knows of a Lua register, which every lowering shares.</td>
+	</tr>
+	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></td>
 		<td class="summary">The arithmetic opcodes, with Lua&rsquo;s semantics over 64-bit integers: floor division and modulo, the
  shifts, the unary operators and NOT.</td>
@@ -233,11 +238,11 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></td>
-		<td class="summary">What every lowering shares: the declaration of a type a Lua register may hold, and the four
- <code>resolve</code> gives, the words each frame reserves and those a lowering holds, the abstract state the
- walk carries along each edge, where a Lua register lives and the truth Lua reads in it, the loops
- whose iterator a jump out of them destroys, the jumps, and the way out of a check that stops the
- program, which counts the stop at its place and logs the error Lua raises there.</td>
+		<td class="summary">What every lowering shares of the function it lowers: the words each frame reserves and those a
+ lowering holds, the abstract state the walk carries along each edge, where a Lua register lives and
+ the truth Lua reads in it, the loops whose iterator a jump out of them destroys, the jumps, and the
+ way out of a check that stops the program, which counts the stop at its place and logs the error Lua
+ raises there.</td>
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.key.html">luaebpf.emit.key</a></td>
@@ -329,7 +334,7 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 <span>luaebpf master ·
 <a href="../index.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-26 12:21:10</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-26 17:50:25</span>
 </div>
 </footer>
 </body>

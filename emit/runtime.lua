@@ -36,7 +36,7 @@ runtime.proxy = {} -- no method: it marks what lunatik.runtime returns, which SE
 local function isproxy(value)
 	return getmetatable(value.k) == runtime.proxy
 end
-abstract.kind(abstract.OTHER, isproxy, runtimereads)
+abstract.kind(abstract.OTHER, isproxy, runtimereads, "runtime")
 
 -- the key's bytes NUL-padded to whole words, each read in the byte order a store writes it in
 local function keywords(frame, key)

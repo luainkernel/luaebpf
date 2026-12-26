@@ -49,12 +49,32 @@ function makers.escape()
 	end
 end
 
+-- a name and the first, last and step of a loop whose distance, or step's magnitude, is past math.maxinteger
+local wide = {
+	{"unevenstep", math.mininteger, math.maxinteger, math.maxinteger},
+	{"evenstep", math.mininteger, math.maxinteger, 0x5555555555555555},
+	{"halfrange", math.mininteger, 0, math.maxinteger},
+	{"minsteptwice", math.maxinteger, math.mininteger, math.mininteger},
+	{"minsteponce", 0, -1, math.mininteger},
+}
+
+local function counter(first, last, step)
+	return function(_)
+		local passes = 0
+		for _ = first, last, step do passes = passes + 1 end
+		return passes
+	end
+end
+
 local order = {"forward", "zerotrip", "descending", "bigstep", "onestep", "nested", "continue",
 	"escape"}
 
 local rows = corpus.new()
 for _, op in ipairs(order) do
 	rows:declare(op, makers[op](), action.PASS)
+end
+for _, loop in ipairs(wide) do
+	rows:declare(loop[1], counter(table.unpack(loop, 2)), action.PASS)
 end
 rows:close()
 

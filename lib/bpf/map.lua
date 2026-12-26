@@ -233,7 +233,7 @@ end
 ---
 -- Declares a hash map in a program file, which `luaebpf` compiles.
 -- @function bpf.map.hash
--- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam string name what the object calls it, and what a run pins it under
 -- @tparam table spec `{key, value, entries}`; `key` and `value` are each a `string.pack` format of
 --   one fixed-size integer or a `struct` codec, and `entries` is the map's capacity
 -- @treturn table the declared map, a table proxy inside a compiled function
@@ -252,7 +252,7 @@ end
 ---
 -- Declares an array map in a program file, whose keys are its `u32` indices.
 -- @function bpf.map.array
--- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam string name what the object calls it, and what a run pins it under
 -- @tparam table spec `{key, value, entries}`, as `hash` takes, the key a format four bytes wide
 -- @treturn table the declared map
 -- @raise as `hash` raises, plus `an array map is keyed by an integer, not a struct codec` and `an
@@ -261,7 +261,7 @@ end
 ---
 -- Declares an LRU hash map in a program file.
 -- @function bpf.map.lru_hash
--- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam string name what the object calls it, and what a run pins it under
 -- @tparam table spec `{key, value, entries}`, as `hash` takes
 -- @treturn table the declared map
 -- @raise as `hash` raises
@@ -269,7 +269,7 @@ end
 ---
 -- Declares a per-CPU hash map in a program file, a value for each CPU under one key.
 -- @function bpf.map.percpu_hash
--- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam string name what the object calls it, and what a run pins it under
 -- @tparam table spec `{key, value, entries}`, as `hash` takes
 -- @treturn table the declared map
 -- @raise as `hash` raises
@@ -277,7 +277,7 @@ end
 ---
 -- Declares a per-CPU array map in a program file, a value for each CPU under each `u32` index.
 -- @function bpf.map.percpu_array
--- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam string name what the object calls it, and what a run pins it under
 -- @tparam table spec `{key, value, entries}`, as `hash` takes, the key a format four bytes wide
 -- @treturn table the declared map
 -- @raise as `array` raises
@@ -286,7 +286,7 @@ end
 -- Declares a longest-prefix-match map in a program file, which answers for an address the value of the
 -- longest prefix that contains it.
 -- @function bpf.map.lpm_trie
--- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam string name what the object calls it, and what a run pins it under
 -- @tparam table spec `{key, value, entries}`, as `hash` takes, the key a `struct` codec of 5 to 260 bytes,
 --   the prefix's length in its first four and the address after them, and `entries` the prefixes it holds
 -- @treturn table the declared map
@@ -302,7 +302,7 @@ end
 -- Declares a queue map in a program file, whose records a compiled function pushes and a kernel script
 -- pops, first in first out.
 -- @function bpf.map.queue
--- @tparam string name what the object calls it, and what the loader pins it under
+-- @tparam string name what the object calls it, and what a run pins it under
 -- @tparam table spec `{value, entries}`, as `hash` takes them, with no `key`
 -- @treturn table the declared map, whose one method inside a compiled function is `push`
 -- @raise what `hash` raises for the name, the value and the entries, plus `a queue map has no key`; and

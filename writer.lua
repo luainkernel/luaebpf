@@ -20,6 +20,7 @@
 local maps = require("luaebpf.maps")
 local structops = require("luaebpf.structops")
 local emit = require("luaebpf.emit")
+local stops = require("luaebpf.emit.stops")
 local insn = require("luaebpf.insn")
 local elf  = require("luaebpf.elf")
 local btf  = require("luaebpf.btf")
@@ -30,7 +31,7 @@ local KSYMS   <const> = ".ksyms"
 local DATA    <const> = ".data"
 local STRUCTOPS <const> = ".struct_ops.link"
 local BYTE    <const> = 8
-local PLACES  <const> = ".data." .. emit.ERRORS
+local PLACES  <const> = stops.LINES
 local WORD    <const> = 8 -- a map attribute is a pointer, which is what libbpf reads
 
 local writer = {}

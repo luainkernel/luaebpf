@@ -170,7 +170,7 @@ naming each one:
 
 The name comes first, as it does in both siblings -- the kernel's `map.hash(pathname, ...)` opens
 by path, and `xdp.program(fn, opts)` takes the subject then a table. A map needs one whether or
-not a compiled function references it, since that is what the loader pins it under and what a
+not a compiled function references it, since that is what a run pins it under and what a
 kernel script opens it by, so it cannot be recovered from a reference.
 
 `bpf.map` on the host is the compile-time twin of `lib/bpf/map.lua`: the same spec strings, the

@@ -142,15 +142,14 @@ descriptor its load left, so `luaebpf run` and `luaebpf stop` need no `CAP_SYS_A
   `kernel_log_level` left at 0
   ([libbpf.h#L192-L207](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.h#L192-L207)),
   libbpf loads quietly and retries a failed load verbosely into that buffer, which `run` prints.
-* **`pin_root_path` reaches no map the emitter writes.** It applies to a map whose definition
-  declares `pinning`, which the emitter's never do, so the loader sets each map's path with
-  `bpf_map__set_pin_path`
-  ([libbpf.h#L1203](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.h#L1203)).
-* **A stale pin is adopted, not replaced.** `bpf_object__create_maps` reuses what is pinned at a
-  map's path ([libbpf.c#L5645-L5658](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.c#L5645-L5658)),
-  and `make_parent_dir` creates one level
-  ([#L9142](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.c#L9142)), so `run`
-  removes a previous run's root and makes the new one with `mkdir -p`.
+* **A load pins no map.** libbpf pins, or adopts by path, a map whose definition declares `pinning`,
+  which the emitter's never do, or whose path `bpf_map__set_pin_path` set
+  ([libbpf.h#L1203](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.h#L1203)),
+  which the loader never calls, so `luaebpf.pins` pins each map of a loaded object with `BPF_OBJ_PIN`.
+* **A pin is not replaced, and its directory is not made.** `BPF_OBJ_PIN` answers `EEXIST` at a path
+  that exists and `ENOENT` where the directory is missing, `user_path_create`'s
+  ([inode.c#L445](https://github.com/torvalds/linux/blob/v6.6/kernel/bpf/inode.c#L445)), so a run makes
+  its root before it pins and starts from one that holds no pin.
 * **bpffs refuses a dot in a name.** `bpf_lookup` answers `-EPERM` for any name holding one
   ([kernel/bpf/inode.c#L415-L422](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/inode.c#L415-L422)),
   so a link pins as `<program>-<device>-link`, which no map name, a C identifier, can spell, and
@@ -206,12 +205,14 @@ descriptor its load left, so `luaebpf run` and `luaebpf stop` need no `CAP_SYS_A
   [dev.c#L10661-L10662](https://github.com/torvalds/linux/blob/v7.2/net/core/dev.c#L10661-L10662)),
   which nothing else may hold, so `links.update` opens every old program before the first link takes its
   new one, to give it back where the kernel refuses a later link.
-* **A pinned map is adopted where its five attributes match.** libbpf adopts a pinned map whose type,
-  sizes, entries and flags match the declaration, and its `map_extra`, which the emitter never writes
-  ([libbpf.c#L5251-L5256](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.c#L5251-L5256)),
-  and fails the load on one that does not, and a failed load unpins only the maps it pinned itself
-  ([#L9015](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.c#L9015)), so a load
-  that names the maps to adopt and pins no other leaves the root as it was.
+* **A pinned map is adopted where its five attributes match, which `luaebpf.pins` compares.**
+  `bpf_map__reuse_fd`, which `adopt` calls, takes any map and writes its attributes over the
+  declaration's
+  ([libbpf.c#L5030](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.c#L5030)).
+  libbpf compares only a map it adopts by its pin path: the type, the sizes, the entries, the flags and
+  `map_extra`, which the emitter never writes
+  ([#L5251-L5256](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.c#L5251-L5256)).
+  So `pins.load` compares the first five before it hands the object the map.
 * **tcx is libbpf 1.3.0.** `bpf_program__attach_tcx`, the `tcx` options of `bpf_link_create`
   the loader attaches with, and the `tcx/ingress` and `tcx/egress` sections arrive there
   ([libbpf.map#L393-L400](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/libbpf.map#L393-L400),

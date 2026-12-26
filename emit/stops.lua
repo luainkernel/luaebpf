@@ -27,6 +27,7 @@ local INDEX <const> = 4 -- the bytes of the index, the u32 an array map takes
 local stops = {}
 
 stops.ERRORS = "luaebpf_errors" -- the map a stop counts in, at the index of its place
+stops.LINES  = ".data." .. stops.ERRORS -- the section, and so the map, of the line of each place
 
 -- R1 := the window, opened again where more than DEFAULT_RATELIMIT_INTERVAL jiffies passed since it
 -- opened, as ___ratelimit opens its own, and the jump to `spent` where it logged its burst already

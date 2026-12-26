@@ -119,7 +119,7 @@ the byte order of the kernel `lunatik.config` describes:
   offset there (`RELO_DATA`);
 * `.data.luaebpf_errors`, the line of each place, one after another in the order of their entries
   in `luaebpf_errors`, each ending in its NUL, under a symbol as `.data`'s: libbpf makes a section
-  of that prefix a map of its own, which the loader pins beside `luaebpf_errors`;
+  of that prefix a map of its own, which a run pins beside `luaebpf_errors`;
 * `.symtab`, `.strtab`, and a relocation section for each section that calls a subprogram or a
   kfunc or names a map or bytes of `.data` or `.data.luaebpf_errors`.
 
@@ -140,11 +140,11 @@ the program files uncompiled there.
 
 `loader.c` is `luaebpf.loader`, a C module of the CLI's Lua over libbpf, 1.0 or later, and the half
 of `luaebpf run` and of `lunatik run` that takes the object to the kernel. It opens the object with a buffer for the
-verifier's log, gives each map a pin path under the script's root, the map of
-`.data.luaebpf_errors` `luaebpf_errors-lines`, whose hyphen keeps it from the names a program file
-gives a map, and loads the object, which creates and pins the maps. `programs` lists the object's
-programs, each with its kind and its hook, as its section says, and, once the object is loaded, its id
-and the program itself, an object that holds its descriptor.
+verifier's log and loads it over the maps `adopt` handed it and the ones the load creates, pinning
+none. `programs` lists the object's programs, each with its kind and its hook, as its section says, and, once the object is loaded, its id
+and the program itself, an object that holds its descriptor. `maps` lists the object's maps the same way,
+each with its type, its sizes, its entries and its flags, whether it holds the object's own data, and,
+once the object holds it, the map itself.
 `link` links a program to a device, by XDP or at a tcx hook, the latter from libbpf 1.3.0,
 and pins the link; a TC program takes the place the caller names on the hook's chain, first, last, or
 before or after a link by its id. `openlink` opens a pinned link, an object that holds its descriptor
@@ -152,7 +152,8 @@ too: its `info` answers its id, its kind, its hook and the id of its program, it
 from which the CLI puts a running script's programs on another device, its `update` gives it another
 program in place, and its `detach` detaches it.
 `openmap` opens a pinned map, a third object: its `info` answers its type, its sizes, its entries and
-its flags, and its `lookup` the bytes of an entry, those of each possible CPU for a per-CPU map.
+its flags, its `lookup` the bytes of an entry, those of each possible CPU for a per-CPU map, and its
+`pin` pins it at a path.
 Each of the three objects closes with `close`, `<close>` or the collector. `chain`, which a libbpf
 older than 1.3.0 leaves out, answers the programs of a device's tcx chain at a hook in the order it
 runs them, each with its link's id, which the CLI picks the place
@@ -174,10 +175,20 @@ where one is refused, or an error or an interrupt ends the pass, the links updat
 back, the last first, so the links run the new programs all or none; its message names a link the kernel
 does not give its old program back.
 
+`pins.lua` names the pins of an object's maps under a root and says which it keeps. A map takes the pin
+of its name, and the map of `.data.luaebpf_errors` `luaebpf_errors-lines`, whose hyphen keeps it from the
+names a program file gives a map; the rest of `.data` takes none. Its `load` is the load of a new object
+of a running script: it opens the pin of each map the program file declares, refuses one whose type,
+sizes, entries or flags are not the declared ones, naming what differs, and has the object adopt the
+rest, so the new programs read the entries the old ones left. A map the root does not pin is the load's
+to create, and so are the counts and their lines, which are of the object's own places. The load pins
+nothing, so a refused one leaves the root as it was, and `pin` pins each map of the loaded object but the
+kept ones.
+
 `runner.lua` is `luaebpf.run` and `luaebpf.stop` over the loader, the order of the steps and their undo
-with no path of Lunatik's. A run opens the object, claims its root, loads and attaches, and a step that
-fails or raises takes down what the ones before it left. Taking down detaches every link before any pin
-is removed: a link whose last pin goes detaches from a work item, after the command has returned. The
+with no path of Lunatik's. A run opens the object, claims its root, loads, pins the maps and attaches,
+and a step that fails or raises takes down what the ones before it left. Taking down detaches every link
+before any pin is removed: a link whose last pin goes detaches from a work item, after the command has returned. The
 root is any path, so a run claims only a directory with no pin in it, which it makes without its
 parents, and a stop opens every file as a pin before it removes one.
 

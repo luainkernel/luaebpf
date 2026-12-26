@@ -10,12 +10,13 @@
 
 local loader = require("luaebpf.loader")
 local links  = require("luaebpf.links")
+local pins   = require("luaebpf.pins")
 local shell  = require("luaebpf.shell")
 
 local runner = {}
 
 -- a directory under a root is another run's root
-local function pins(root)
+local function list(root)
 	local names, err = shell.read("ls -p -- " .. shell.quote(root))
 	if names == nil then
 		return nil, err
@@ -36,11 +37,11 @@ local function claim(root)
 	if made == nil then
 		return nil, err
 	end
-	local found, unread = pins(root)
+	local found, unread = list(root)
 	if found == nil then
 		return nil, unread
 	end
-	-- load would adopt the maps, and takedown would remove every pin
+	-- takedown would remove every pin
 	if #found > 0 then
 		return nil, root .. " already holds pins"
 	end
@@ -93,7 +94,8 @@ end
 
 -- raises, so run undoes a step an error or an interrupt ends too
 local function deploy(program, root, device)
-	step(program:load(root))
+	step(program:load())
+	step(pins.pin(program, root))
 	step(links.attach(assert(program:programs()), root, device))
 end
 
@@ -117,7 +119,7 @@ function runner.run(object, root, device)
 	end
 	local ok, message = pcall(deploy, program, root, device)
 	if not ok then
-		takedown(root, pins(root) or {})
+		takedown(root, list(root) or {})
 		return nil, message
 	end
 	return true
@@ -130,7 +132,7 @@ end
 -- @treturn boolean|nil true
 -- @treturn string the message, where the root holds no pins or one cannot be taken down
 function runner.stop(root)
-	local found, err = pins(root)
+	local found, err = list(root)
 	if found == nil then
 		return nil, err
 	end

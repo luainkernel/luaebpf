@@ -7,6 +7,10 @@
 #   - forward, zero-trip (1, 0), descending with a negative step, a step above one, a negative
 #     initial value, a nested pair, and a goto forwards, to the end of the body and out of the
 #     loop, each compared with the interpreter
+#   - the passes of loops whose distance, or whose step's magnitude, is past math.maxinteger, compared
+#     the same way: from math.mininteger to math.maxinteger by a step that leaves a remainder and by
+#     one that leaves none, from math.mininteger to 0 by math.maxinteger, and two loops by
+#     math.mininteger, one of two passes and one of a single pass
 #   - no may_goto is emitted, since a proven bound lets the verifier walk the loop itself. The
 #     verifier's own log is what says so: by the time a program is loaded the kernel has
 #     rewritten a may_goto into a loop counter, and an xlated dump no longer names it

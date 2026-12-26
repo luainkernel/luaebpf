@@ -51,7 +51,7 @@ local types = class{}
 -- @tparam boolean bigendian whether the section is written big-endian
 -- @treturn luaebpf.btf.types
 function btf.new(bigendian)
-	local self = types:new{records = {}, n = 0, names = strtab.new(), order = bigendian and ">" or "<"}
+	local self = types:new{records = {}, names = strtab.new(), order = bigendian and ">" or "<"}
 	self.int = self:integer("int", 4, 32)
 	self.long = self:integer("long", 8, 64)
 	return self
@@ -67,17 +67,6 @@ function types:string(name)
 end
 
 ---
--- Appends a raw type record.
--- @function luaebpf.btf.types:add
--- @tparam string record
--- @treturn integer its type id
-function types:add(record)
-	table.insert(self.records, record)
-	self.n = self.n + 1
-	return self.n
-end
-
----
 -- Appends a `btf_type` record, and after it what its kind carries.
 -- @function luaebpf.btf.types:record
 -- @tparam integer name the offset of its name in the string section, 0 for none
@@ -87,7 +76,9 @@ end
 -- @tparam[opt] string tail what its kind carries after the record
 -- @treturn integer its type id
 function types:record(name, kind, vlen, sizetype, tail)
-	return self:add(string.pack(self.order .. "I4I4I4", name, (kind << 24) | vlen, sizetype) .. (tail or ""))
+	local record = string.pack(self.order .. "I4I4I4", name, (kind << 24) | vlen, sizetype)
+	table.insert(self.records, record .. (tail or ""))
+	return #self.records
 end
 
 ---
@@ -203,9 +194,7 @@ local function segment(self, sections, recsize, field)
 		local records = section[field]
 		if #records > 0 then
 			table.insert(out, string.pack(self.order .. "I4I4", self:string(section.name), #records))
-			for _, record in ipairs(records) do
-				table.insert(out, record)
-			end
+			table.insert(out, table.concat(records))
 		end
 	end
 	return table.concat(out)

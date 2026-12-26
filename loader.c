@@ -160,15 +160,18 @@ static inline void lualoader_setinteger(lua_State *L, const char *field, lua_Int
 	lua_setfield(L, -2, field);
 }
 
+static inline void lualoader_setstring(lua_State *L, const char *field, const char *value)
+{
+	lua_pushstring(L, value);
+	lua_setfield(L, -2, field);
+}
+
 /* a program's type and hook, or a link's, spelled as chain takes a hook */
 static void lualoader_sethook(lua_State *L, int tcx, int egress)
 {
-	lua_pushstring(L, tcx ? "tcx" : "xdp");
-	lua_setfield(L, -2, "type");
-	if (tcx) {
-		lua_pushstring(L, lualoader_hooks[egress]);
-		lua_setfield(L, -2, "hook");
-	}
+	lualoader_setstring(L, "type", tcx ? "tcx" : "xdp");
+	if (tcx)
+		lualoader_setstring(L, "hook", lualoader_hooks[egress]);
 }
 
 #define lualoader_isstructops(map)	(bpf_map__type(map) == BPF_MAP_TYPE_STRUCT_OPS)
@@ -208,8 +211,7 @@ static void lualoader_pushdeclared(lua_State *L, const struct bpf_map *map)
 		.map_flags = bpf_map__map_flags(map)};
 
 	lualoader_pushmap(L, &info);
-	lua_pushstring(L, bpf_map__name(map));
-	lua_setfield(L, -2, "name");
+	lualoader_setstring(L, "name", bpf_map__name(map));
 }
 
 #if LUALOADER_HASTCX
@@ -592,8 +594,7 @@ static int lualoader_programs(lua_State *L)
 	lua_newtable(L);
 	bpf_object__for_each_program(program, loader->object) {
 		lua_createtable(L, 0, 3);
-		lua_pushstring(L, bpf_program__name(program));
-		lua_setfield(L, -2, "name");
+		lualoader_setstring(L, "name", bpf_program__name(program));
 		lualoader_sethook(L, lualoader_istcx(program), lualoader_isegress(program));
 		lua_rawseti(L, -2, ++n);
 	}
@@ -831,35 +832,48 @@ static int lualoader_failerrno(lua_State *L, const char *format, const char *pat
 	return 3;
 }
 
+/* the entry in a buffer of that size, which the stack holds, or NULL and errno */
+static const char *lualoader_readentry(lua_State *L, int map, __u32 index, size_t size)
+{
+	char *entry = lua_newuserdatauv(L, size, 0);
+
+	return bpf_map_lookup_elem(map, &index, entry) == 0 ? entry : NULL;
+}
+
+static int lualoader_pushcpus(lua_State *L, int map, const char *path, __u32 index, __u32 size)
+{
+	/* round_up(value_size, 8), as bpf_map_value_size @ kernel/bpf/syscall.c spaces the CPUs' values */
+	size_t stride = (size + 7) & ~7U;
+	int ncpus = libbpf_num_possible_cpus(), cpu;
+	const char *entry;
+
+	if (ncpus < 0)
+		return lualoader_failerrno(L, "couldn't count the CPUs of %s: %s", path, -ncpus);
+	if ((entry = lualoader_readentry(L, map, index, stride * ncpus)) == NULL)
+		return lualoader_failerrno(L, "couldn't read %s: %s", path, errno);
+	lua_createtable(L, ncpus, 0);
+	for (cpu = 0; cpu < ncpus; cpu++) {
+		lua_pushlstring(L, entry + stride * cpu, size);
+		lua_rawseti(L, -2, cpu + 1);
+	}
+	return 1;
+}
+
 /* the bytes of the entry at the index of the map, or a sequence of each possible CPU's */
 static int lualoader_entry(lua_State *L, int map, const char *path, __u32 index)
 {
 	struct bpf_map_info info;
 	__u32 size = sizeof(info);
-	int ncpus = 1, percpu, cpu;
-	size_t stride;
-	char *value;
+	const char *entry;
 
 	memset(&info, 0, sizeof(info));
 	if (bpf_obj_get_info_by_fd(map, &info, &size) != 0)
 		return lualoader_failerrno(L, "couldn't read %s: %s", path, errno);
-	percpu = lualoader_ispercpu(info.type);
-	if (percpu && (ncpus = libbpf_num_possible_cpus()) < 0)
-		return lualoader_failerrno(L, "couldn't count the CPUs of %s: %s", path, -ncpus);
-	/* round_up(value_size, 8), as bpf_map_value_size @ kernel/bpf/syscall.c spaces the CPUs' values */
-	stride = percpu ? (info.value_size + 7) & ~7U : info.value_size;
-	value = lua_newuserdatauv(L, stride * ncpus, 0);
-	if (bpf_map_lookup_elem(map, &index, value) != 0)
+	if (lualoader_ispercpu(info.type))
+		return lualoader_pushcpus(L, map, path, index, info.value_size);
+	if ((entry = lualoader_readentry(L, map, index, info.value_size)) == NULL)
 		return lualoader_failerrno(L, "couldn't read %s: %s", path, errno);
-	if (!percpu) {
-		lua_pushlstring(L, value, info.value_size);
-		return 1;
-	}
-	lua_createtable(L, ncpus, 0);
-	for (cpu = 0; cpu < ncpus; cpu++) {
-		lua_pushlstring(L, value + stride * cpu, info.value_size);
-		lua_rawseti(L, -2, cpu + 1);
-	}
+	lua_pushlstring(L, entry, info.value_size);
 	return 1;
 }
 

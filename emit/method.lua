@@ -42,18 +42,6 @@ local function receiverof(ins, state)
 	return ins.b - 1 >= method.RECEIVER and state[ins.a + method.RECEIVER] or abstract.unset
 end
 
----
--- Whether a call is of a method from the register the method was read into, and passes the receiver the
--- method was read off.
--- @function luaebpf.emit.method.isbound
--- @tparam table ins the `CALL`
--- @tparam table state the abstract state at the call
--- @tparam table callee the method, the value of the call's register
--- @treturn boolean
-function method.isbound(ins, state, callee)
-	return callee.register == ins.a and callee.recv:same(receiverof(ins, state))
-end
-
 -- the receiver a method takes, as a refusal names it: the packet's name is the method that gave it, not
 -- one of the source
 local function expected(recv)

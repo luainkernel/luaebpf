@@ -133,6 +133,26 @@ local function datasection(object, name, data)
 		data = data, align = 8}
 end
 
+-- the symbols of the variables a section holds, each a BTF VAR in a DATASEC of the section's name;
+-- `structof` answers a variable's type and bytes, and adds to `relocations` those that patch them
+local function varlayout(object, types, name, declared, structof, relocations)
+	if #declared == 0 then
+		return {}
+	end
+	local entries, symbols, data, at = {}, {}, {}, 0
+	for _, variable in ipairs(declared) do
+		local id, bytes = structof(types, variable, at, relocations)
+		table.insert(entries, {type = types:var(variable.name, id), offset = at, size = #bytes})
+		table.insert(symbols, {name = variable.name, section = name, value = at, size = #bytes,
+			bind = elf.bind.GLOBAL, type = elf.type.OBJECT})
+		table.insert(data, bytes)
+		at = at + #bytes
+	end
+	datasection(object, name, table.concat(data))
+	types:datasec(name, entries)
+	return symbols
+end
+
 -- A BTF-defined map is a struct of pointer-to-array members whose element counts libbpf reads
 -- as the map's attributes, a VAR of that struct allocated in ".maps", and one var_secinfo per
 -- map in a DATASEC of that name (tools/lib/bpf/libbpf.c). The section's bytes are read only for
@@ -143,27 +163,14 @@ local function attributes(map)
 		{name = "map_flags", value = map.flags or 0}}
 end
 
-local function maplayout(object, types, declared)
-	if #declared == 0 then
-		return {}
+local function mapstruct(types, map)
+	local members = {}
+	for i, attribute in ipairs(attributes(map)) do
+		table.insert(members, {name = attribute.name,
+			type = types:pointer(types:array(types.int, attribute.value)), offset = (i - 1) * WORD})
 	end
-	local entries, symbols, at = {}, {}, 0
-	for _, map in ipairs(declared) do
-		local members = {}
-		for i, attribute in ipairs(attributes(map)) do
-			table.insert(members, {name = attribute.name,
-				type = types:pointer(types:array(types.int, attribute.value)), offset = (i - 1) * WORD})
-		end
-		local size = #members * WORD
-		local id = types:struct(map.name, members, size)
-		table.insert(entries, {type = types:var(map.name, id), offset = at, size = size})
-		table.insert(symbols, {name = map.name, section = MAPS, value = at, size = size,
-			bind = elf.bind.GLOBAL, type = elf.type.OBJECT})
-		at = at + size
-	end
-	datasection(object, MAPS, ("\0"):rep(at))
-	types:datasec(MAPS, entries)
-	return symbols
+	local size = #members * WORD
+	return types:struct(map.name, members, size), ("\0"):rep(size)
 end
 
 -- one struct_ops object's struct, its members at the kernel's offsets, and its bytes: a scalar's at
@@ -195,21 +202,8 @@ end
 -- is why this runs once the entries have addresses. Returns the var symbols and the relocations,
 -- each naming the program entry it patches the member to.
 local function structopslayout(object, types, declared)
-	if #declared == 0 then
-		return {}, {}
-	end
-	local entries, symbols, section, relocations, at = {}, {}, {}, {}, 0
-	for _, ops in ipairs(declared) do
-		local id, bytes = opsstruct(types, ops, at, relocations)
-		table.insert(entries, {type = types:var(ops.name, id), offset = at, size = ops.size})
-		table.insert(symbols, {name = ops.name, section = STRUCTOPS, value = at, size = ops.size,
-			bind = elf.bind.GLOBAL, type = elf.type.OBJECT})
-		table.insert(section, bytes)
-		at = at + ops.size
-	end
-	datasection(object, STRUCTOPS, table.concat(section))
-	types:datasec(STRUCTOPS, entries)
-	return symbols, relocations
+	local relocations = {}
+	return varlayout(object, types, STRUCTOPS, declared, opsstruct, relocations), relocations
 end
 
 -- each symbol of `list` in the object, under the name a relocation looks it up by
@@ -410,7 +404,7 @@ end
 -- name a relocation looks it up by, and the relocations of the struct_ops section
 local function symbols(object, types, built, hook)
 	local indexes = {}
-	local mapsymbols = maplayout(object, types, objectmaps(built.places))
+	local mapsymbols = varlayout(object, types, MAPS, objectmaps(built.places), mapstruct)
 	local datasymbols = datalayout(object, DATA, built.strings)
 	named(object, indexes, built.subprograms)
 	named(object, indexes, datasymbols)

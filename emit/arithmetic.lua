@@ -22,15 +22,19 @@ local function negate(code, r, sign)
 	code:place(skip)
 end
 
+-- Lua raises on a zero divisor, in R2, and eBPF's division does not, so the program stops
+local function checkdivisor(frame, pc, reason)
+	if frame.drop ~= "divisor" then
+		frame.code:branchi(insn.jump.JEQ, insn.reg.R2, 0, frame:stop(pc, reason))
+	end
+end
+
 -- Lua's floor division over the magnitudes, since the s390 JIT of v6.6 and others of the range read
--- BPF_SDIV as BPF_DIV: the quotient is corrected toward minus infinity when the operands' signs
--- differ, and a divisor of zero raises, so the program stops
+-- BPF_SDIV as BPF_DIV: the quotient is corrected toward minus infinity when the operands' signs differ
 local function floordiv(frame, pc)
 	local code = frame.code
 	local done = code:label()
-	if frame.drop ~= "divisor" then
-		code:branchi(insn.jump.JEQ, insn.reg.R2, 0, frame:stop(pc, "attempt to divide by zero"))
-	end
+	checkdivisor(frame, pc, "attempt to divide by zero")
 	code:alu(insn.alu.MOV, insn.reg.R3, insn.reg.R1)
 	code:alu(insn.alu.XOR, insn.reg.R3, insn.reg.R2)
 	negate(code, insn.reg.R1, insn.reg.R1)
@@ -49,9 +53,7 @@ end
 local function floormod(frame, pc)
 	local code = frame.code
 	local done = code:label()
-	if frame.drop ~= "divisor" then
-		code:branchi(insn.jump.JEQ, insn.reg.R2, 0, frame:stop(pc, "attempt to perform 'n%%0'"))
-	end
+	checkdivisor(frame, pc, "attempt to perform 'n%%0'")
 	code:alu(insn.alu.MOV, insn.reg.R3, insn.reg.R1)
 	code:alu(insn.alu.MOV, insn.reg.R4, insn.reg.R2)
 	negate(code, insn.reg.R1, insn.reg.R1)

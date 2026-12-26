@@ -28,7 +28,7 @@ end
 
 local object = assert(loader.open(path))
 local opened = listed(object:programs())
-assert(object:load(root))
+assert(object:load())
 local loaded = listed(object:programs())
 
 local attached, message = links.attach(loaded, root, device, where, pin and info(pin).id)

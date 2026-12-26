@@ -29,7 +29,7 @@
 #     to one that takes the first of the object's two programs and refuses the second, under a root
 #     whose parent is not there, or by luaebpf.run with no device, which raises past the load, exits 1
 #     with its message, or answers it, and leaves no root and nothing on the device
-#   - a run that takes SIGINT, as from Ctrl-C, once the object is loaded and before it is attached exits
+#   - a run that takes SIGINT, as from Ctrl-C, once its maps are pinned and before it is attached exits
 #     1 and leaves no root and nothing on the device
 #   - a run that takes SIGKILL there leaves the maps it pinned and no link, and stop takes them down
 #     with the root
@@ -55,7 +55,7 @@ ROOT="$LUAEBPF_PINS/root"
 NOBODY="setpriv --reuid=65534 --regid=65534 --clear-groups"
 NOADMIN="setpriv --inh-caps=-sys_admin --bounding-set=-sys_admin"
 NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, loader.c
-# what LUA_INIT takes for a run to get the signal $LUAEBPF_SIGNAL names once its object is loaded
+# what LUA_INIT takes for a run to get the signal $LUAEBPF_SIGNAL names once its maps are pinned
 INTERRUPTED="@$LUAEBPF_SRC/interrupted.host.lua"
 
 cp "$LUAEBPF_SRC"/{pass,report,zerostep,stopper,nowhere,hooks,links}.bpf.lua "$LUAEBPF_WORK/"

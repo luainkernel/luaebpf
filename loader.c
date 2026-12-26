@@ -5,16 +5,16 @@
 
 /*
 * luaebpf.loader: the libbpf half of `luaebpf run` and of `lunatik run`, a C module of the CLI's Lua.
-* It opens a compiled program, pins the maps the program declares under the run's root, lists the
-* object's programs, links a loaded program to a device, a TC one at the place the caller names,
-* registers a scheduler's `struct_ops` maps, and pins each link, which keeps the program attached once
-* the command has exited, opens a pinned link, which reads its id, its hook and its program, takes
-* another program and detaches, and reads back a pinned map's entry and a device's tcx chain. For a new
-* object of a running script, it reads what a pinned map is and what the object declares, loads the
-* object keeping the maps the caller names, and pins the rest of the maps. Every function answers nil and
-* a message rather than raising, so the caller decides what to undo, a method of a link the kernel's
-* reason alone, and only a wrong argument raises. A link and a program each hold a descriptor, which
-* their `close` closes, as `<close>` and the collector do.
+* It opens a compiled program, lists its programs and its maps, and loads it over the maps it is given
+* to adopt and the ones the load creates, pinning none. It links a loaded program to a device, a TC one
+* at the place the caller names, and registers a scheduler's `struct_ops` maps, and pins each link, which
+* keeps the program attached once the command has exited. It opens a pinned link, which reads its id, its
+* hook and its program, takes another program and detaches, and a pinned map, which reads what it is and
+* its entries, and it reads a device's tcx chain. A map pins where its caller says, which `luaebpf.pins`
+* does for a run. Every function answers nil and a message rather than raising, so the caller decides
+* what to undo, a method of a link or of a map the kernel's reason alone, and only a wrong argument
+* raises. A link, a program and a map each hold a descriptor, which their `close` closes, as `<close>`
+* and the collector do.
 */
 
 #include <errno.h>
@@ -38,20 +38,13 @@
 #define LUALOADER_OBJECT	"luaebpf.loader"
 #define LUALOADER_LINK		"luaebpf.loader.link"
 #define LUALOADER_PROGRAM	"luaebpf.loader.program"
+#define LUALOADER_MAP		"luaebpf.loader.map"
 
 /* the verifier's log of a rejected program, which the CLI prints as the error */
 #define LUALOADER_LOGSIZE	(1 << 16)
 
-/* the map an object counts the stops of its programs in, a name no map of a program file takes */
-#define LUALOADER_ERRORS	"luaebpf_errors"
-
 /* a scheduler attaches to no device, so its link's pin names none */
 #define LUALOADER_SCHEDLINK	"%s/%s-link"
-
-/* the section the compiler lays the line of each place a stop counts at in, whose map is pinned
- * beside the map of the counts under a name of a link's kind */
-#define LUALOADER_PLACES	".data." LUALOADER_ERRORS
-#define LUALOADER_LINES		"%s/" LUALOADER_ERRORS "-lines"
 
 #define LUALOADER_TCX		"tcx/"
 
@@ -112,8 +105,6 @@ typedef struct lualoader_target_s {
 	__u32 flags;
 	__u32 relative;
 } lualoader_target_t;
-
-typedef int (*lualoader_pin_t)(struct bpf_map *map, const char *path);
 
 static int lualoader_fail(lua_State *L, const char *format, ...)
 {
@@ -197,23 +188,6 @@ static inline int lualoader_readinfo(int fd, void *info, __u32 size)
 	return bpf_obj_get_info_by_fd(fd, info, &size);
 }
 
-/* the info of what the path pins, or nil and a message pushed and their count answered */
-static int lualoader_readpin(lua_State *L, const char *path, void *info, __u32 size)
-{
-	int fd = bpf_obj_get(path), err;
-
-	if (fd < 0)
-		return lualoader_fail(L, "couldn't open %s: %s", path, lualoader_strerror(errno));
-	err = lualoader_readinfo(fd, info, size);
-	close(fd);
-	if (err != 0)
-		return lualoader_fail(L, "couldn't read %s: %s", path, lualoader_strerror(err));
-	return 0;
-}
-
-#define lualoader_isdeclared(map)	\
-	(!bpf_map__is_internal(map) && strcmp(bpf_map__name(map), LUALOADER_ERRORS) != 0)
-
 static void lualoader_pushmap(lua_State *L, const struct bpf_map_info *info)
 {
 	lua_createtable(L, 0, 6);
@@ -232,6 +206,8 @@ static void lualoader_pushdeclared(lua_State *L, const struct bpf_map *map)
 
 	lualoader_pushmap(L, &info);
 	lualoader_setstring(L, "name", bpf_map__name(map));
+	lua_pushboolean(L, bpf_map__is_internal(map));
+	lua_setfield(L, -2, "internal");
 }
 
 /* 0, or 2 with nil and the message pushed */
@@ -282,77 +258,16 @@ static int lualoader_gc(lua_State *L)
 	return 0;
 }
 
-/* pin is bpf_map__set_pin_path before the load, which adopts what each path pins or creates the map
- * and pins it there, and bpf_map__pin after it, which leaves a map pinned at its path as it is */
-static int lualoader_pinmaps(lua_State *L, lualoader_t *loader, const char *root, lualoader_pin_t pin)
-{
-	struct bpf_map *lines = bpf_object__find_map_by_name(loader->object, LUALOADER_PLACES);
-	struct bpf_map *map;
-
-	bpf_object__for_each_map(map, loader->object) {
-		const char *path;
-		int err;
-
-		if (map == lines)
-			path = lua_pushfstring(L, LUALOADER_LINES, root);
-		/* .data, which no script opens, and whose dotted name bpffs refuses */
-		else if (bpf_map__is_internal(map))
-			continue;
-		else
-			path = lua_pushfstring(L, "%s/%s", root, bpf_map__name(map));
-		if ((err = pin(map, path)) != 0)
-			return lualoader_fail(L, "couldn't pin %s: %s", path, lualoader_strerror(err));
-		lua_pop(L, 1);
-	}
-	return 0;
-}
-
-/* the declared maps the names at ix list, which the load adopts from their pins under the root, the
- * object's other maps left with no pin, which libbpf creates unpinned */
-static int lualoader_adopt(lua_State *L, lualoader_t *loader, const char *root, int ix)
-{
-	lua_Integer i, n;
-
-	luaL_checktype(L, ix, LUA_TTABLE);
-	n = luaL_len(L, ix);
-	for (i = 1; i <= n; i++) {
-		const char *name, *path;
-		struct bpf_map *map;
-
-		lua_geti(L, ix, i);
-		if ((name = lua_tostring(L, -1)) == NULL)
-			return luaL_argerror(L, ix, "a map's name is a string");
-		if ((map = bpf_object__find_map_by_name(loader->object, name)) == NULL)
-			return lualoader_fail(L, "the object has no map %s", name);
-		path = lua_pushfstring(L, "%s/%s", root, name);
-		if (bpf_map__set_pin_path(map, path) != 0)
-			return lualoader_fail(L, "couldn't pin %s: %s", path, lualoader_strerror(errno));
-		lua_pop(L, 2);
-	}
-	return 0;
-}
-
 /***
-* Loads the object, the verifier's check included. Without `names`, every map the root takes is
-* adopted from its pin there, or created and pinned there. With it, the maps it names are adopted
-* from their pins and every other map is created unpinned, the map of the counts and the lines of
-* its places among them, so a refused load leaves the root as it was.
+* Loads the object, the verifier's check included, over the maps `adopt` gave it and the ones it creates
+* for the rest. It pins none.
 * @function load
-* @tparam string root the script's root
-* @tparam[opt] table names the names of the maps the program file declares to adopt
-* @treturn boolean true, or nil and a message, the verifier's log or `the object has no map <name>`
-*   among them
+* @treturn boolean true, or nil and a message, the verifier's log among them
 */
 static int lualoader_load(lua_State *L)
 {
 	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
-	const char *root = luaL_checkstring(L, 2);
-	/* the emitter writes no pinning attribute, so pin_root_path would reach no map */
-	int ret = lua_isnoneornil(L, 3) ? lualoader_pinmaps(L, loader, root, bpf_map__set_pin_path) :
-		lualoader_adopt(L, loader, root, 3);
 
-	if (ret != 0)
-		return ret;
 	/* with a buffer and no log level, libbpf retries a failed load verbosely into the buffer */
 	if (bpf_object__load(loader->object) != 0)
 		return lualoader_fail(L, "%s", loader->log[0] != '\0' ? loader->log : lualoader_strerror(errno));
@@ -465,6 +380,21 @@ static int lualoader_register(lua_State *L)
 	return 1;
 }
 
+/* 0 with an object of the class over what the path pins pushed, or the error number with nil and the
+ * message pushed */
+static int lualoader_openpin(lua_State *L, const char *class)
+{
+	const char *path = luaL_checkstring(L, 1);
+	int *fd = lualoader_newfd(L, class);
+	int err;
+
+	if ((*fd = bpf_obj_get(path)) >= 0)
+		return 0;
+	err = errno;
+	lualoader_fail(L, "couldn't open %s: %s", path, lualoader_strerror(err));
+	return err;
+}
+
 /***
 * Opens a pinned link. The open tells no kind, so a map's pin opens too: `info` and `program` then read
 * the head of the map's own info as a link's, and `update` and `detach` answer the kernel's refusal.
@@ -474,12 +404,7 @@ static int lualoader_register(lua_State *L)
 */
 static int lualoader_openlink(lua_State *L)
 {
-	const char *path = luaL_checkstring(L, 1);
-	int *link = lualoader_newfd(L, LUALOADER_LINK);
-
-	if ((*link = bpf_obj_get(path)) < 0)
-		return lualoader_fail(L, "couldn't open %s: %s", path, lualoader_strerror(errno));
-	return 1;
+	return lualoader_openpin(L, LUALOADER_LINK) == 0 ? 1 : 2;
 }
 
 /***
@@ -555,12 +480,16 @@ static int lualoader_linkdetach(lua_State *L)
 	return lualoader_answer(L, bpf_link_detach(lualoader_checkfd(L, 1, LUALOADER_LINK)));
 }
 
-/* the program under a descriptor of its own, which outlives the object, or -1 and errno */
-static int lualoader_pushprogram(lua_State *L, int program)
+/* the field holds the object's descriptor under one of its own, which outlives the object: 0, or 2 with
+ * nil and the message pushed */
+static int lualoader_setfd(lua_State *L, const char *field, const char *class, int fd, const char *name)
 {
-	int *fd = lualoader_newfd(L, LUALOADER_PROGRAM);
+	int *own = lualoader_newfd(L, class);
 
-	return *fd = fcntl(program, F_DUPFD_CLOEXEC, 0);
+	if ((*own = fcntl(fd, F_DUPFD_CLOEXEC, 0)) < 0)
+		return lualoader_fail(L, "couldn't open %s: %s", name, lualoader_strerror(errno));
+	lua_setfield(L, -2, field);
+	return 0;
 }
 
 /***
@@ -579,15 +508,15 @@ static int lualoader_programs(lua_State *L)
 	lua_newtable(L);
 	bpf_object__for_each_program(program, loader->object) {
 		const char *name = bpf_program__name(program);
-		__u32 id = lualoader_programid(bpf_program__fd(program));
+		int fd = bpf_program__fd(program), err;
+		__u32 id = lualoader_programid(fd);
 
 		lua_createtable(L, 0, 5);
 		lualoader_setstring(L, "name", name);
 		lualoader_sethook(L, lualoader_istcx(program), lualoader_isegress(program));
 		if (id != 0) {
-			if (lualoader_pushprogram(L, bpf_program__fd(program)) < 0)
-				return lualoader_fail(L, "couldn't open %s: %s", name, lualoader_strerror(errno));
-			lua_setfield(L, -2, "program");
+			if ((err = lualoader_setfd(L, "program", LUALOADER_PROGRAM, fd, name)) != 0)
+				return err;
 			lualoader_setinteger(L, "id", id);
 		}
 		lua_rawseti(L, -2, ++n);
@@ -596,11 +525,13 @@ static int lualoader_programs(lua_State *L)
 }
 
 /***
-* Lists the maps the program file declares, in the object's order: neither the map of the counts and
-* the lines of its places nor the object's internal maps.
+* Lists the object's maps, in its order: the ones the program file declares, the compiler's and those
+* libbpf keeps for the object's own data.
 * @function maps
 * @treturn table `{name = <name>, type = <map type>, key = <bytes>, value = <bytes>, entries = <count>,
-*   flags = <map flags>}` for each, the fields `mapinfo` answers
+*   flags = <map flags>, internal = <boolean>, map = <map>}` for each, the fields `map:info` answers among
+*   them, `internal` true for one that holds the object's own data and `map` nil until the object holds
+*   the map, by `adopt` or by the load, or nil and a message
 */
 static int lualoader_maps(lua_State *L)
 {
@@ -609,31 +540,36 @@ static int lualoader_maps(lua_State *L)
 	lua_Integer n = 0;
 
 	lua_newtable(L);
-	bpf_object__for_each_map(map, loader->object)
-		if (lualoader_isdeclared(map)) {
-			lualoader_pushdeclared(L, map);
-			lua_rawseti(L, -2, ++n);
-		}
+	bpf_object__for_each_map(map, loader->object) {
+		int fd = bpf_map__fd(map), err;
+
+		lualoader_pushdeclared(L, map);
+		if (fd >= 0 && (err = lualoader_setfd(L, "map", LUALOADER_MAP, fd, bpf_map__name(map))) != 0)
+			return err;
+		lua_rawseti(L, -2, ++n);
+	}
 	return 1;
 }
 
 /***
-* Pins under the root each map of this loaded object that the root takes and that has no pin yet,
-* under the name `load` gives it: the maps a load with `names` created.
-* @function pin
-* @tparam string root the script's root
-* @treturn boolean true, or nil and a message
+* Gives the object a map to load over, in place of the one of that name the load would create. It goes
+* before the load, which binds the programs to their maps, and compares nothing: a map whose sizes are
+* not the declared ones is adopted too.
+* @function adopt
+* @tparam string name the name of the object's map
+* @tparam map map the map, as `openmap` answers it, which the object holds under a descriptor of its own
+* @treturn boolean true, or nil and `the object has no map <name>` or the reason
 */
-static int lualoader_pin(lua_State *L)
+static int lualoader_adopt(lua_State *L)
 {
 	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
-	const char *root = luaL_checkstring(L, 2);
-	int ret = lualoader_pinmaps(L, loader, root, bpf_map__pin);
+	const char *name = luaL_checkstring(L, 2);
+	int fd = lualoader_checkfd(L, 3, LUALOADER_MAP);
+	struct bpf_map *map = bpf_object__find_map_by_name(loader->object, name);
 
-	if (ret != 0)
-		return ret;
-	lua_pushboolean(L, 1);
-	return 1;
+	if (map == NULL)
+		return lualoader_fail(L, "the object has no map %s", name);
+	return lualoader_answer(L, bpf_map__reuse_fd(map, fd));
 }
 
 #if LUALOADER_HASTCX
@@ -684,14 +620,6 @@ static int lualoader_chain(lua_State *L)
 	((type) == BPF_MAP_TYPE_PERCPU_ARRAY || (type) == BPF_MAP_TYPE_PERCPU_HASH ||	\
 	(type) == BPF_MAP_TYPE_LRU_PERCPU_HASH || (type) == BPF_MAP_TYPE_PERCPU_CGROUP_STORAGE)
 
-/* nil, the message and the error number, as io.open answers, which tells a path that pins nothing */
-static int lualoader_failerrno(lua_State *L, const char *format, const char *path, int err)
-{
-	lualoader_fail(L, format, path, lualoader_strerror(err));
-	lua_pushinteger(L, err);
-	return 3;
-}
-
 /* the entry in a buffer of that size, which the stack holds, or NULL and errno */
 static const char *lualoader_readentry(lua_State *L, int map, __u32 index, size_t size)
 {
@@ -700,7 +628,7 @@ static const char *lualoader_readentry(lua_State *L, int map, __u32 index, size_
 	return bpf_map_lookup_elem(map, &index, entry) == 0 ? entry : NULL;
 }
 
-static int lualoader_pushcpus(lua_State *L, int map, const char *path, __u32 index, __u32 size)
+static int lualoader_pushcpus(lua_State *L, int map, __u32 index, __u32 size)
 {
 	/* round_up(value_size, 8), as bpf_map_value_size @ kernel/bpf/syscall.c spaces the CPUs' values */
 	size_t stride = (size + 7) & ~7U;
@@ -708,9 +636,9 @@ static int lualoader_pushcpus(lua_State *L, int map, const char *path, __u32 ind
 	const char *entry;
 
 	if (ncpus < 0)
-		return lualoader_failerrno(L, "couldn't count the CPUs of %s: %s", path, -ncpus);
+		return lualoader_fail(L, "%s", lualoader_strerror(ncpus));
 	if ((entry = lualoader_readentry(L, map, index, stride * ncpus)) == NULL)
-		return lualoader_failerrno(L, "couldn't read %s: %s", path, errno);
+		return lualoader_fail(L, "%s", lualoader_strerror(errno));
 	lua_createtable(L, ncpus, 0);
 	for (cpu = 0; cpu < ncpus; cpu++) {
 		lua_pushlstring(L, entry + stride * cpu, size);
@@ -719,52 +647,76 @@ static int lualoader_pushcpus(lua_State *L, int map, const char *path, __u32 ind
 	return 1;
 }
 
-/* the bytes of the entry at the index of the map, or a sequence of each possible CPU's */
-static int lualoader_entry(lua_State *L, int map, const char *path, __u32 index)
+/***
+* Opens a pinned map. The open tells no kind, so a link's pin opens too: `info` then reads the head of
+* the link's own info as a map's, `lookup` answers the kernel's refusal, and `pin` pins the link.
+* @function openmap
+* @tparam string path the map's pin
+* @treturn map the map, or nil, a message and the error number, as `io.open` answers, which tells a path
+*   that pins nothing
+*/
+static int lualoader_openmap(lua_State *L)
 {
+	int err = lualoader_openpin(L, LUALOADER_MAP);
+
+	if (err == 0)
+		return 1;
+	lua_pushinteger(L, err);
+	return 3;
+}
+
+/***
+* Reads what the map is.
+* @function map:info
+* @treturn table `{type = <map type>, key = <bytes>, value = <bytes>, entries = <count>, flags = <map
+*   flags>}`, or nil and the reason
+*/
+static int lualoader_mapinfo(lua_State *L)
+{
+	int map = lualoader_checkfd(L, 1, LUALOADER_MAP);
+	struct bpf_map_info info;
+
+	if (lualoader_readinfo(map, &info, sizeof(info)) != 0)
+		return lualoader_fail(L, "%s", lualoader_strerror(errno));
+	lualoader_pushmap(L, &info);
+	return 1;
+}
+
+/***
+* Reads the entry under a key of four bytes, as an array's index is.
+* @function map:lookup
+* @tparam integer index the key
+* @treturn string|table the bytes of the entry, or for a per-CPU map a sequence of each possible CPU's,
+*   or nil and the reason
+*/
+static int lualoader_maplookup(lua_State *L)
+{
+	int map = lualoader_checkfd(L, 1, LUALOADER_MAP);
+	__u32 index = (__u32)luaL_checkinteger(L, 2);
 	struct bpf_map_info info;
 	const char *entry;
 
 	if (lualoader_readinfo(map, &info, sizeof(info)) != 0)
-		return lualoader_failerrno(L, "couldn't read %s: %s", path, errno);
+		return lualoader_fail(L, "%s", lualoader_strerror(errno));
 	if (lualoader_ispercpu(info.type))
-		return lualoader_pushcpus(L, map, path, index, info.value_size);
+		return lualoader_pushcpus(L, map, index, info.value_size);
 	if ((entry = lualoader_readentry(L, map, index, info.value_size)) == NULL)
-		return lualoader_failerrno(L, "couldn't read %s: %s", path, errno);
+		return lualoader_fail(L, "%s", lualoader_strerror(errno));
 	lua_pushlstring(L, entry, info.value_size);
 	return 1;
 }
 
-static int lualoader_lookup(lua_State *L)
-{
-	const char *path = luaL_checkstring(L, 1);
-	__u32 index = (__u32)luaL_checkinteger(L, 2);
-	int map = bpf_obj_get(path), ret;
-
-	if (map < 0)
-		return lualoader_failerrno(L, "couldn't open %s: %s", path, errno);
-	ret = lualoader_entry(L, map, path, index);
-	close(map);
-	return ret;
-}
-
 /***
-* Reads what a pinned map is.
-* @function mapinfo
-* @tparam string path the map's pin
-* @treturn table `{type = <map type>, key = <bytes>, value = <bytes>, entries = <count>, flags = <map
-*   flags>}`, or nil and a message
+* Pins the map, which outlives the process under its pin.
+* @function map:pin
+* @tparam string path the pin, on a BPF filesystem, in a directory that exists
+* @treturn boolean true, or nil and the reason, `File exists` where the path holds a pin
 */
-static int lualoader_mapinfo(lua_State *L)
+static int lualoader_mappin(lua_State *L)
 {
-	const char *path = luaL_checkstring(L, 1);
-	struct bpf_map_info info;
-	int ret = lualoader_readpin(L, path, &info, sizeof(info));
+	int map = lualoader_checkfd(L, 1, LUALOADER_MAP);
 
-	if (ret != 0)
-		return ret;
-	lualoader_pushmap(L, &info);
-	return 1;
+	return lualoader_answer(L, bpf_obj_pin(map, luaL_checkstring(L, 2)));
 }
 
 static const luaL_Reg lualoader_mt[] = {
@@ -773,7 +725,7 @@ static const luaL_Reg lualoader_mt[] = {
 	{"register", lualoader_register},
 	{"programs", lualoader_programs},
 	{"maps", lualoader_maps},
-	{"pin", lualoader_pin},
+	{"adopt", lualoader_adopt},
 	{"__gc", lualoader_gc},
 	{NULL, NULL}
 };
@@ -782,8 +734,7 @@ static const luaL_Reg lualoader_lib[] = {
 	{"open", lualoader_open},
 	{"link", lualoader_link},
 	{"openlink", lualoader_openlink},
-	{"lookup", lualoader_lookup},
-	{"mapinfo", lualoader_mapinfo},
+	{"openmap", lualoader_openmap},
 #if LUALOADER_HASTCX
 	{"chain", lualoader_chain},
 #endif
@@ -808,7 +759,17 @@ static const luaL_Reg lualoader_program_mt[] = {
 	{NULL, NULL}
 };
 
-/* each function takes its class's name as an upvalue, which lualoader_close checks a link or a program by */
+static const luaL_Reg lualoader_map_mt[] = {
+	{"info", lualoader_mapinfo},
+	{"lookup", lualoader_maplookup},
+	{"pin", lualoader_mappin},
+	{"close", lualoader_close},
+	{"__close", lualoader_close},
+	{"__gc", lualoader_close},
+	{NULL, NULL}
+};
+
+/* each function takes its class's name as an upvalue, which lualoader_close checks its object by */
 static void lualoader_newclass(lua_State *L, const char *name, const luaL_Reg *functions)
 {
 	luaL_newmetatable(L, name);
@@ -824,6 +785,7 @@ int luaopen_luaebpf_loader(lua_State *L)
 	lualoader_newclass(L, LUALOADER_OBJECT, lualoader_mt);
 	lualoader_newclass(L, LUALOADER_LINK, lualoader_link_mt);
 	lualoader_newclass(L, LUALOADER_PROGRAM, lualoader_program_mt);
+	lualoader_newclass(L, LUALOADER_MAP, lualoader_map_mt);
 	luaL_newlib(L, lualoader_lib);
 	return 1;
 }

@@ -1035,8 +1035,8 @@ one, and the object `lunatik bpf` writes carries a `.struct_ops.link` section ra
 per device hook, which needs libbpf 1.2.0 or later on the machine that loads it: below it `lunatik run`
 refuses with `sched_ext needs libbpf 1.2.0`.
 
-This first slice is the minimal scheduler, a `name` and an `init` callback that takes no argument
-and returns `0` to let it load:
+The minimal scheduler is a `name` and an `init` callback that takes no argument and returns `0` to
+let it load:
 
 ```Lua
 local scx = require("bpf.scx")
@@ -1081,6 +1081,45 @@ that BTF carries the struct, a kernel built with `CONFIG_SCHED_CLASS_EXT`: elsew
 refused, `the kernel BTF has no struct 'sched_ext_ops'`. The members the object sets, `init` and
 `name` here, libbpf matches to the kernel's struct by name, at the kernel's own byte offsets and
 whole size, so the object carries only those and loads on any kernel of that layout.
+
+### Callbacks that take arguments
+
+Past `init`, a scheduler may carry `select_cpu`, `enqueue` and `dispatch`, the callbacks `sched_ext`
+runs as it picks a CPU for a waking task and as it queues and dispatches a runnable one. Each takes
+the arguments `sched_ext` hands it, and `lunatik bpf` types them from the member's prototype in the
+kernel's BTF rather than from a count the compiler carries: a scalar is a number, and a `struct
+task_struct *` a **kernel pointer**. A callback given more arguments than its member's prototype has
+is refused, `the scheduler's enqueue takes at most 2 arguments`.
+
+A kernel pointer is not a value the eBPF program may read: it names a kernel object the verifier
+trusts a callback to hand to a kfunc and to nothing else. So the compiler refuses every use of it but
+that: a field read, an index, a store, arithmetic, a comparison, a return and a map key are each
+refused, `a kernel pointer may only be passed to a kfunc`, or, where the pointer would need a value
+the kernel holds in a register, `a kernel pointer has no value in the kernel here`.
+
+The one kfunc this slice forwards a task to is `scx.dsq_insert`, which hands a task to a dispatch
+queue, `scx_bpf_dsq_insert` in the kernel (Linux 6.13 and later, where it carries that name).
+`scx.DSQ_GLOBAL` is the built-in global queue the kernel dispatches from with no `dispatch` callback
+of the scheduler's, and `scx.SLICE_DFL` the slice it refills a task with. A minimal runnable
+scheduler lets a wakeup reach `enqueue` and inserts the task there:
+
+```Lua
+local scx = require("bpf.scx")
+
+return scx.scheduler{
+	name = "simple",
+	init = function() return 0 end,
+	-- dispatches nothing, so a wakeup reaches enqueue even where an idle CPU would take the task
+	select_cpu = function(p, prev_cpu, wake_flags) return prev_cpu end,
+	enqueue = function(p, enq_flags) scx.dsq_insert(p, scx.DSQ_GLOBAL, scx.SLICE_DFL, enq_flags) end,
+}
+```
+
+`scx.dsq_insert` takes the task first and three numbers after it: a number where it takes the task,
+or a task where it takes a number, is refused, `'scx_bpf_dsq_insert' takes a kernel pointer as
+argument #1`. The object names the kfunc as an undefined symbol its `.ksyms` carries, which libbpf
+resolves against the running kernel's BTF as it loads, as it resolves the runtime's kfunc for a
+device program that [calls into a runtime](#calls-into-a-kernel-lua-runtime).
 
 ## How a program file becomes a program
 

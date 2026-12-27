@@ -295,8 +295,21 @@ end
 local iterators = {[emit.iterator.new] = iternew, [emit.iterator.next] = iternext,
 	[emit.iterator.destroy] = iterdestroy}
 
+-- scx_bpf_dsq_insert(struct task_struct *p, u64 dsq_id, u64 slice, u64 enq_flags): the sched_ext
+-- kfunc a struct_ops enqueue forwards its task to, its one pointer a pointer to an empty struct of
+-- the kernel's name, which libbpf matches kind by kind (tools/lib/bpf/relo_core.c), and its three
+-- numbers words; it returns nothing, type 0
+local function dsqinsert(types)
+	return {result = 0, params = {types:pointer(types:struct("task_struct", {}, 0)),
+		types.long, types.long, types.long}}
+end
+
+-- the sched_ext kfuncs a forward names, which take no program context, so signature reads their
+-- prototypes here rather than from a context an iterator and the runtime kfunc share
+local schedulers = {["scx_bpf_dsq_insert"] = dsqinsert}
+
 local function signature(types, extern)
-	local kfunc = iterators[extern.name]
+	local kfunc = iterators[extern.name] or schedulers[extern.name]
 	if kfunc ~= nil then
 		return kfunc(types)
 	end

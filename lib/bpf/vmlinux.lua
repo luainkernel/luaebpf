@@ -330,5 +330,62 @@ function vmlinux.members(what)
 	return {size = size, members = found}
 end
 
+-- the name of the struct a type points to, through the qualifiers either side of the pointer, or nil
+-- where the type is not a pointer to a struct: a scalar parameter, which the kernel holds as a word
+local function pointee(self, id)
+	local kind, target = resolve(self, id)
+	if kind ~= PTR then
+		return nil
+	end
+	local skind, _, at = resolve(self, target)
+	if skind ~= STRUCT then
+		return nil
+	end
+	return name(self, (string.unpack(self.order .. "I4", self.bytes, at)))
+end
+
+---
+-- The parameters of the function pointer a struct member carries, read through its pointer to a
+-- `FUNC_PROTO`: each a pointer to a named kernel struct, reported as that struct's name, or a value
+-- the kernel holds as a word, reported with no struct. A `struct_ops` callback reads the types of its
+-- parameters from here rather than carrying one release's prototype, since `btf_ctx_access` types
+-- each argument the program reads out of the context array from this same member prototype
+-- (`doc/design/luaebpf/kernel-notes.md`).
+-- @function bpf.vmlinux.prototype
+-- @tparam string what the struct's name, as `bpftool btf dump` prints it
+-- @tparam string field the member's name
+-- @treturn table one entry per parameter in order, `{struct = <name>}` for a pointer to a named
+--   struct and `{}` for every other type
+-- @raise `<path>: <reason>`, when the BTF file cannot be read, `the kernel BTF has no struct
+--   '<what>'`, and `the struct '<what>' has no function-pointer member '<field>'`
+function vmlinux.prototype(what, field)
+	local self = reader()
+	local at, info = struct(self, what)
+	local vlen, kflag = info & 0xffff, info >> 31
+	for i = 0, vlen - 1 do
+		local nameoff, typeid = member(self, at, i, kflag)
+		if name(self, nameoff) == field then
+			local kind, protoid = resolve(self, typeid)
+			local pkind, _, pat
+			if kind == PTR then
+				pkind, _, pat = resolve(self, protoid)
+			end
+			if pkind == FUNC_PROTO then
+				local _, pinfo = string.unpack(self.order .. "I4I4", self.bytes, pat)
+				local params = {}
+				for p = 0, (pinfo & 0xffff) - 1 do
+					local _, ptype = string.unpack(self.order .. "I4I4", self.bytes,
+						pat + TYPESIZE + p * records[FUNC_PROTO])
+					local pointed = pointee(self, ptype)
+					table.insert(params, pointed and {struct = pointed} or {})
+				end
+				return params
+			end
+			break
+		end
+	end
+	error(("the struct '%s' has no function-pointer member '%s'"):format(what, field), 0)
+end
+
 return vmlinux
 

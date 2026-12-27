@@ -634,6 +634,42 @@ to allow and a negative errno to refuse, cgroup socket programs 1 to allow and 0
 (`doc/design/lsm-ebpf/kernel-notes.md`). The program type module owns the convention; a Lua
 program returns the type's constants.
 
+## A struct_ops callback's arguments
+
+A `struct_ops` callback is a trampoline program, not a network one, and its arguments do not arrive
+in `R1`, `R2`, `...` as an XDP context does. The member it attaches to is a function pointer, and
+the entry's one argument is `unsigned long long *ctx`, the member's arguments laid out as an array
+of words. `BPF_STRUCT_OPS` expands to `SEC("struct_ops/"#name) BPF_PROG(name, ##args)`, and `BPF_PROG`
+defines `name(unsigned long long *ctx)` and reads argument `N` as `ctx[N]` through `___bpf_ctx_cast`
+([tools/lib/bpf/bpf_tracing.h#L642-L684](https://github.com/torvalds/linux/blob/v7.2/tools/lib/bpf/bpf_tracing.h#L642-L684)).
+So a callback `function(p, enq_flags)` reads `p` from `ctx[0]` and `enq_flags` from `ctx[1]`: the
+emitter loads each parameter the body names from `*(u64 *)(ctx + N * 8)`, where XDP and TC take their
+one context in `R1`.
+
+The verifier types each such load from the kernel's own member prototype, not from the object.
+`check_struct_ops_btf_id` resolves the member `prog->expected_attach_type` names in the struct's BTF,
+takes its function-pointer prototype with `btf_type_resolve_func_ptr` and stores it as
+`prog->aux->attach_func_proto`
+([kernel/bpf/verifier.c#L18653-L18718](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/verifier.c#L18653-L18718));
+`btf_ctx_access` reads that prototype, indexes argument `off / 8`, and for a pointer argument types
+the load `PTR_TO_BTF_ID | PTR_TRUSTED`
+([kernel/bpf/btf.c#L6855-L6872](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/btf.c#L6855-L6872),
+[#L7006-L7008](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/btf.c#L7006-L7008)). The object's
+`func_info` never enters this. It types only the arguments of a BPF-to-BPF call, through
+`btf_check_subprog_call`, which the note above keeps `long`; the entry's `func_info` stays `long`, and
+the parameter's real type is the kernel's. So the kernel-pointer work writes no pointer type for the
+entry parameter.
+
+A kernel pointer is such a load: a value the verifier trusts as, say, a `struct task_struct *`, which
+a kfunc may take but which the program may not store in a map, return, or do arithmetic on. The
+sched_ext kfunc that consumes it, `scx_bpf_dsq_insert(struct task_struct *p, u64 dsq_id, u64 slice,
+u64 enq_flags)` (6.13 and later; `scx_bpf_dispatch` the 6.12 name, both declared `__weak` in lunatik's
+`tests/scx/scx_min.bpf.h`), takes the pointer first and three scalars after it, so a callback that
+only forwards `p` to it loads `ctx[0]`, sets the three scalars and calls the kfunc. That is the shape
+the hand-written `luascx_enqueue` in lunatik's `tests/scx/` carries today, a `struct_ops` enqueue that
+forwards its task pointer to that kfunc, read here as the demonstration that the emitted form verifies
+and runs on the target range.
+
 ## The kfunc the escape hatch calls
 
 `bpf_luaxdp_run(char *key, size_t key__sz, struct xdp_md *xdp_ctx, void *arg, size_t arg__sz)`

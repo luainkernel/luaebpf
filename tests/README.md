@@ -609,12 +609,17 @@ its verdict.
   `init` divides by what it read from a map and loops up to the quotient,
   compiles into an object whose `.struct_ops.link` section has one relocation,
   to `init`'s function, renamed from the scheduler, and `init` returns `-1`
-  where it stops. A second scheduler, a name that is no C identifier or that a
-  map took, an `init` that is no Lua function, that takes an argument, that
-  returns a boolean, a value that may be nil or one no `s32` holds, or that
-  calls the runtime, and a device program declared before or after the
-  scheduler are each refused with its message. Skips where the kernel's BTF
-  carries no `sched_ext_ops`; Lunatik's suite registers a scheduler.
+  where it stops; and a scheduler whose `enqueue` forwards its task, a `struct
+  task_struct *` typed from the kernel's BTF, to `scx.dsq_insert` compiles into
+  an object naming `scx_bpf_dsq_insert` as an undefined symbol. A second
+  scheduler, a name that is no C identifier or that a map took, an `init` that
+  is no Lua function, that takes an argument, that returns a boolean, a value
+  that may be nil or one no `s32` holds, or that calls the runtime, a device
+  program declared before or after the scheduler, and an `enqueue` that returns
+  its task, reads a field of it, hands a number where the kfunc takes the task,
+  or takes more arguments than the kernel's `sched_ext_ops` gives it, are each
+  refused with its message. Skips where the kernel's BTF carries no
+  `sched_ext_ops`; Lunatik's suite registers a scheduler.
 - **license**: the license a program file names in its constructors' options.
   An XDP and a TC program naming `GPL` compile into an object whose `license`
   section reads `GPL`, and `bpftool` reads both loaded GPL-compatible; under

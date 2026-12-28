@@ -110,18 +110,19 @@ end
 -- compile-time value it holds, `name` what the source calls it, `map` the map a lookup came from,
 -- `codec` the codec a view reads with, and `recv` and `register` the receiver a method was read off and
 -- the register it was read into. A type whose values hold more than these, and join by it, derives its
--- own class, with a `join` and a `same`. A register no path set holds `luaebpf.emit.abstract.unset`.
--- @type luaebpf.emit.abstract.base
-abstract.base = class{}
+-- own class from what `luaebpf.emit.abstract.value` answers, with a `join` and a `same`. A register no
+-- path set holds `luaebpf.emit.abstract.unset`.
+-- @type luaebpf.emit.abstract.Value
+local Value = class{}
 
 ---
 -- The handler the value's type, or its kind, declares for an opcode that reads the value: `nil` for a
 -- register a join left with several types, and for a type or a kind that declares none, where the
 -- opcode does what it does with any other value.
--- @function luaebpf.emit.abstract.base:handler
+-- @function luaebpf.emit.abstract.Value:handler
 -- @tparam string op the opcode's name, `GETFIELD`, or `method` for the call of a method read off it
 -- @treturn function|nil the handler
-function abstract.base:handler(op)
+function Value:handler(op)
 	local of = kindof(self) or declared[self.t]
 	return of and of.reads[op]
 end
@@ -148,9 +149,9 @@ end
 -- The name a refusal gives a value: its kind's, where the kind has one, the Lua type of one the
 -- compiler holds, its type's name, or a join's as the type it holds first and what else it may be, nil
 -- last, so that a refusal never names it as one type.
--- @function luaebpf.emit.abstract.base:typename
+-- @function luaebpf.emit.abstract.Value:typename
 -- @treturn string
-function abstract.base:typename()
+function Value:typename()
 	local kind = kindof(self)
 	if kind and kind.name then
 		return kind.name
@@ -164,18 +165,18 @@ end
 ---
 -- Whether a value's type names one Lua type. A join widens a register to several, and the bits say
 -- which for none of them: false, nil and the integer zero are one word.
--- @function luaebpf.emit.abstract.base:exact
+-- @function luaebpf.emit.abstract.Value:exact
 -- @treturn boolean
-function abstract.base:exact()
+function Value:exact()
 	local mask = self.t
 	return mask ~= 0 and (mask & (mask - 1)) == 0
 end
 
 ---
 -- Whether the compiler holds the value itself, rather than the register.
--- @function luaebpf.emit.abstract.base:held
+-- @function luaebpf.emit.abstract.Value:held
 -- @treturn boolean
-function abstract.base:held()
+function Value:held()
 	return self.k ~= nil or self.t == abstract.NIL
 end
 
@@ -184,10 +185,10 @@ end
 -- only where every path agrees on it, the map a lookup came from where the other path agrees on it or
 -- is nil, and the codec a view reads with where every path agrees on it. A join with
 -- `luaebpf.emit.abstract.unset` is the other value.
--- @function luaebpf.emit.abstract.base:join
--- @tparam luaebpf.emit.abstract.base other
--- @treturn luaebpf.emit.abstract.base one of the two where the join leaves it as it is
-function abstract.base:join(other)
+-- @function luaebpf.emit.abstract.Value:join
+-- @tparam luaebpf.emit.abstract.Value other
+-- @treturn luaebpf.emit.abstract.Value one of the two where the join leaves it as it is
+function Value:join(other)
 	if other == abstract.unset or self:same(other) then
 		return self
 	end
@@ -204,60 +205,60 @@ end
 ---
 -- Whether two values of the abstract state are the same value: the same type, constant, map and
 -- codec.
--- @function luaebpf.emit.abstract.base:same
--- @tparam luaebpf.emit.abstract.base other
+-- @function luaebpf.emit.abstract.Value:same
+-- @tparam luaebpf.emit.abstract.Value other
 -- @treturn boolean
-function abstract.base:same(other)
+function Value:same(other)
 	return self.t == other.t and self.k == other.k and self.map == other.map and self.codec == other.codec
 end
 
 ---
 -- The value's name quoted, or what the caller says of one with none.
--- @function luaebpf.emit.abstract.base:named
+-- @function luaebpf.emit.abstract.Value:named
 -- @tparam string otherwise what a value with no name reads as
 -- @treturn string
-function abstract.base:named(otherwise)
+function Value:named(otherwise)
 	return self.name and string.format("'%s'", self.name) or otherwise
 end
 
 ---
 -- Whether a value may be of a type of the mask, which a join leaves as one of several.
--- @function luaebpf.emit.abstract.base:maybe
+-- @function luaebpf.emit.abstract.Value:maybe
 -- @tparam integer mask types, or a class of `luaebpf.emit.abstract.classes`
 -- @treturn boolean
-function abstract.base:maybe(mask)
+function Value:maybe(mask)
 	return (self.t & mask) ~= 0
 end
 
 ---
 -- Whether a value is a number and nothing else.
--- @function luaebpf.emit.abstract.base:isinteger
+-- @function luaebpf.emit.abstract.Value:isinteger
 -- @treturn boolean
-function abstract.base:isinteger()
+function Value:isinteger()
 	return self.t == abstract.INT
 end
 
 ---
 -- Whether a value may be an optional number the program has not tested.
--- @function luaebpf.emit.abstract.base:isoptional
+-- @function luaebpf.emit.abstract.Value:isoptional
 -- @treturn boolean
-function abstract.base:isoptional()
+function Value:isoptional()
 	return self:maybe(abstract.classes.optional)
 end
 
 ---
 -- Whether a value is a method read off its receiver.
--- @function luaebpf.emit.abstract.base:ismethod
+-- @function luaebpf.emit.abstract.Value:ismethod
 -- @treturn boolean
-function abstract.base:ismethod()
+function Value:ismethod()
 	return self:maybe(abstract.classes.method)
 end
 
 ---
 -- Whether a method can be read off a value: a proxy, or a value whose type lowers a method called on it.
--- @function luaebpf.emit.abstract.base:hasmethods
+-- @function luaebpf.emit.abstract.Value:hasmethods
 -- @treturn boolean
-function abstract.base:hasmethods()
+function Value:hasmethods()
 	return self:maybe(abstract.classes.proxy) or self:handler("method") ~= nil
 end
 
@@ -268,9 +269,9 @@ end
 -- Makes a table of a value's fields a value of the abstract state.
 -- @function luaebpf.emit.abstract.value
 -- @tparam table fields `t`, and the others the type holds
--- @treturn luaebpf.emit.abstract.base
+-- @treturn luaebpf.emit.abstract.Value
 function abstract.value(fields)
-	return abstract.base:new(fields)
+	return Value:new(fields)
 end
 
 ---

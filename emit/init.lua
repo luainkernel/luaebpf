@@ -18,7 +18,7 @@
 -- Each instruction is lowered by the module beside this one whose member carries its opcode's
 -- name, over what `luaebpf.emit.frame` and `luaebpf.emit.abstract` hold. An opcode that reads a value, a
 -- field of it, a method off it, a call or the length of it, runs the handler the value's type declares for it
--- (`luaebpf.emit.abstract.base:handler`), and does its own only with a value whose type declares none.
+-- (`luaebpf.emit.abstract.Value:handler`), and does its own only with a value whose type declares none.
 -- A lowering is called as `lower(frame, pc, ins, state)`, and answers `false` where it carried the state to
 -- the instructions that follow itself; its refusals are those `luaebpf.emit.frame.stackframe:refuse` raises.
 -- @module luaebpf.emit

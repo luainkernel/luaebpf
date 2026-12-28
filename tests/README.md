@@ -5,9 +5,9 @@ The cases of the compiler. Output follows
 
 ## Requirements
 
-- the compiler and this suite installed: `make LUNATIK=<a Lunatik checkout>` and
-  `sudo make install tests_install LUNATIK=<the same checkout>` here, which puts
-  the cases under `/usr/local/share/luaebpf/tests`, with that checkout's
+- the compiler and this suite installed: `make` and
+  `sudo make install tests_install` here, which puts
+  the cases under `/usr/local/share/luaebpf/tests`, with crater's
   `tests/lib.sh`, which every case sources, and the kernel scripts they call
   under `/lib/modules/lua/tests_luaebpf`
 - Root privileges

@@ -1,5 +1,6 @@
+/autogen/
+/bin/lunatic
 /bytecode/
 /standalone/
 *.so
 /site/
-/.lunatik

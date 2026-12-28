@@ -5,7 +5,7 @@
 
 ---
 -- Stands in for an installed Lunatik: the compiler reads what it needs of Lunatik from the copies
--- `make` takes of a checkout, installed under `standalone/` beside this module. Requiring it adds
+-- `make` leaves in `standalone/`, installed beside this module. Requiring it adds
 -- them to `package.path`, after an installed Lunatik's, so `lunatik.class` and `lunatik.config`
 -- are found on a host with no Lunatik.
 -- @module luaebpf.standalone

@@ -30,19 +30,16 @@ compiles may change in a minor release.
 `luaebpf`, which compiles a program file, runs and stops the program and reports its errors, needs no
 Lunatik on the host; a program that hands packets to a kernel script is attached by `lunatik run --dev`,
 a command of an installed Lunatik. `make` builds
-luaebpf against libbpf, a Lunatik checkout with its `lua` and `luac` submodules, the one `LUNATIK`
-names, `..` by default, where Lunatik mounts luaebpf at `luaebpf/`, and the build tree of the kernel it
-compiles for, the running one's unless `MODULES_BUILD_PATH` names another. `sudo make install` puts the
+luaebpf from a clone with its submodules, against libbpf and the build tree of the kernel it compiles
+for, the running one's unless `MODULES_BUILD_PATH` names another. `sudo make install` puts the
 compiler where the host's Lua finds it, and the command at `/usr/local/bin/luaebpf`:
 
 ```Shell
-make LUNATIK=../lunatik
+git clone --recursive https://github.com/luainkernel/luaebpf.git
+cd luaebpf
+make
 sudo make install
 ```
-
-`make` runs the checkout's own `autogen`, which rewrites its list of the modules `lunatik` loads. A
-checkout built with `CONFIG_LUNATIK_<NAME>=n` takes the same here, or that list names a module it did
-not build.
 
 [Compiling Lua to eBPF](doc/guide/08-luaebpf.md) is
 the guide for the author of a program file, [Lua to eBPF by example](doc/guide/09-luaebpf-by-example.md)

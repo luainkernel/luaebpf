@@ -10,7 +10,7 @@
 DIR="$(dirname "$(readlink -f "$0")")"
 FAILED=0
 
-# the KTAP helpers every case sources, which tests_install takes from the Lunatik checkout
+# the KTAP helpers every case sources
 LIB=/usr/local/share/luaebpf/tests/lib.sh
 [ -r "$LIB" ] || { echo "luaebpf: $LIB is missing; run make tests_install" >&2; exit 1; }
 

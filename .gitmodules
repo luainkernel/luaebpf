@@ -1,3 +1,12 @@
 [submodule "harness"]
 	path = harness
 	url = https://github.com/luainkernel/harness.git
+[submodule "lua"]
+	path = lua
+	url = https://github.com/luainkernel/lua.git
+[submodule "luac"]
+	path = luac
+	url = https://github.com/luainkernel/luac.git
+[submodule "crater"]
+	path = crater
+	url = https://github.com/luainkernel/crater.git

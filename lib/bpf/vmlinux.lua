@@ -130,7 +130,7 @@ local function resolve(self, id)
 		local nameoff, info, size = string.unpack(self.order .. "I4I4I4", self.bytes, at)
 		local kind = (info >> 24) & 0x1f
 		if not qualifiers[kind] then
-			return kind, size, at, big
+			return kind, size, at, big, info >> 31
 		end
 		big = big or kind == TYPEDEF and bigendians[name(self, nameoff)] == true
 		id = size
@@ -141,13 +141,12 @@ end
 -- an INT says how many bits it takes and where in its word they sit, so a bitfield declared
 -- without a kind_flag is caught here rather than by its member's offset
 local function scalar(self, id)
-	local kind, size, at, big = resolve(self, id)
-	if kind == nil or not integers[kind] then
+	local kind, size, at, big, kflag = resolve(self, id)
+	if not integers[kind] then
 		return nil
 	end
 	if kind ~= INT then
-		local _, info = string.unpack(self.order .. "I4I4", self.bytes, at)
-		return size, info >> 31 == 1, big
+		return size, kflag == 1, big
 	end
 	local encoding = string.unpack(self.order .. "I4", self.bytes, at + TYPESIZE)
 	local bits, offset = encoding & 0xff, (encoding >> 16) & 0xff
@@ -223,7 +222,6 @@ local function reader()
 	return cached
 end
 
--- the record of the struct `what` names: where it starts, its info word and its size
 local function struct(self, what)
 	local id = self.structs[what]
 	if id == nil then
@@ -231,7 +229,7 @@ local function struct(self, what)
 	end
 	local at = self.offsets[id]
 	local _, info, size = string.unpack(self.order .. "I4I4I4", self.bytes, at)
-	return at, info, size
+	return at, info & 0xffff, info >> 31, size
 end
 
 ---
@@ -283,8 +281,8 @@ end
 --   `<path> is shorter than its BTF header says`, and `the kernel BTF has no struct '<what>'`
 function vmlinux.layout(what)
 	local self = reader()
-	local at, info, size = struct(self, what)
-	local fields, bitfields = members(self, at, info & 0xffff, info >> 31)
+	local at, vlen, kflag, size = struct(self, what)
+	local fields, bitfields = members(self, at, vlen, kflag)
 	return {size = size, fields = fields, bitfields = bitfields}
 end
 
@@ -316,10 +314,10 @@ end
 --   '<what>'`
 function vmlinux.members(what)
 	local self = reader()
-	local at, info, size = struct(self, what)
+	local at, vlen, kflag, size = struct(self, what)
 	local found = {}
-	for i = 0, (info & 0xffff) - 1 do
-		local nameoff, typeid, bit = member(self, at, i, info >> 31)
+	for i = 0, vlen - 1 do
+		local nameoff, typeid, bit = member(self, at, i, kflag)
 		found[name(self, nameoff)] = {offset = bit // BYTE, size = memsize(self, typeid)}
 	end
 	return {size = size, members = found}

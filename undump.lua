@@ -291,7 +291,7 @@ function reader:checknum(what, size, read, value)
 	end
 end
 
-function reader:header()
+function reader:checkheader()
 	local fmt = self.format
 	self:literal(fmt.SIGNATURE, "not a binary chunk")
 	if self:byte() ~= fmt.LUAC_VERSION then
@@ -336,7 +336,7 @@ end
 -- @raise `<name>: bad binary format (<reason>)`, as `lua/lundump.c` words it
 function undump.read(bytes, name, tables)
 	local self = open(bytes, name, tables)
-	self:header()
+	self:checkheader()
 	self:byte() -- the main closure's upvalue count, which its prototype carries too
 	return self:load()
 end
@@ -393,7 +393,7 @@ end
 -- @raise `<name>: bad binary format (<reason>)`, as `luaebpf.undump.read` does
 function undump.rewrite(bytes, name, from, to)
 	local self = open(bytes, name, from)
-	self:header()
+	self:checkheader()
 	local head = header(to.format)
 	if #head ~= self.at - 1 then
 		self:fail("header size mismatch")

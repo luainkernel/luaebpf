@@ -130,6 +130,12 @@ static int lualoader_failreason(lua_State *L, const char *format, const char *su
 	return lualoader_fail(L, format, subject, lualoader_strerror(err));
 }
 
+static inline int lualoader_pushtrue(lua_State *L)
+{
+	lua_pushboolean(L, 1);
+	return 1;
+}
+
 #define lualoader_istcx(program)	\
 	(strncmp(bpf_program__section_name(program), LUALOADER_TCX, strlen(LUALOADER_TCX)) == 0)
 
@@ -351,8 +357,7 @@ static int lualoader_load(lua_State *L)
 	/* with a buffer and no log level, libbpf retries a failed load verbosely into the buffer */
 	if (bpf_object__load(loader->object) != 0)
 		return lualoader_fail(L, "%s", loader->log[0] != '\0' ? loader->log : lualoader_strerror(errno));
-	lua_pushboolean(L, 1);
-	return 1;
+	return lualoader_pushtrue(L);
 }
 
 static void lualoader_checkplace(lua_State *L, int ix, lualoader_target_t *target)
@@ -392,7 +397,7 @@ static int lualoader_link(lua_State *L)
 	lualoader_target_t target = {0};
 	LIBBPF_OPTS(bpf_link_create_opts, opts);
 	const char *name;
-	int err;
+	int ret;
 
 	lualoader_checkplace(L, 5, &target);
 	/* pushed after checkplace, or it would sit at the index an omitted where is read from */
@@ -408,11 +413,8 @@ static int lualoader_link(lua_State *L)
 	if (hook != 0)
 		return lualoader_fail(L, "tcx needs libbpf 1.3.0");
 #endif
-	err = lualoader_pinlink(L, program, target.ifindex, lualoader_attaches[hook], &opts, path, name);
-	if (err != 0)
-		return err;
-	lua_pushboolean(L, 1);
-	return 1;
+	ret = lualoader_pinlink(L, program, target.ifindex, lualoader_attaches[hook], &opts, path, name);
+	return ret != 0 ? ret : lualoader_pushtrue(L);
 }
 
 /* whether the object carries a struct_ops map, a scheduler the CLI registers with no device */
@@ -456,8 +458,7 @@ static int lualoader_register(lua_State *L)
 			return lualoader_failreason(L, "couldn't pin %s: %s", path, err);
 		lua_pop(L, 1);
 	}
-	lua_pushboolean(L, 1);
-	return 1;
+	return lualoader_pushtrue(L);
 }
 
 /***
@@ -520,8 +521,7 @@ static int lualoader_answer(lua_State *L, int err)
 {
 	if (err != 0)
 		return lualoader_fail(L, "%s", lualoader_strerror(err));
-	lua_pushboolean(L, 1);
-	return 1;
+	return lualoader_pushtrue(L);
 }
 
 /***
@@ -624,10 +624,7 @@ static int lualoader_pin(lua_State *L)
 	const char *root = luaL_checkstring(L, 2);
 	int ret = lualoader_pinmaps(L, loader, root, bpf_map__pin);
 
-	if (ret != 0)
-		return ret;
-	lua_pushboolean(L, 1);
-	return 1;
+	return ret != 0 ? ret : lualoader_pushtrue(L);
 }
 
 #if LUALOADER_HASTCX

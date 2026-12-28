@@ -77,6 +77,7 @@
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
   <li><a href="../modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></li>
   <li><a href="../modules/luaebpf.emit.time.html">luaebpf.emit.time</a></li>
+  <li><a href="../modules/luaebpf.refusal.html">luaebpf.refusal</a></li>
 </ul>
 <h3>Program file</h3>
 <ul class="mono">
@@ -347,7 +348,8 @@ program calls is logged at the callee&rsquo;s line, and its callers log nothing.
 
 <p>The line goes to the kernel&rsquo;s trace ring through <code>bpf_trace_printk</code>, not to the kernel log a kernel
 script&rsquo;s callback writes its error to: <code>bpftool prog tracelog</code> prints the ring as it fills, as
-<code>/sys/kernel/tracing/trace_pipe</code> does, and the file is named as <a href="../modules/luaebpf.html#">luaebpf</a> was given it. The
+<code>/sys/kernel/tracing/trace_pipe</code> does, and the file is named as <a href="../modules/luaebpf.html#">luaebpf</a> was given it, or by its name
+alone under <a href="#the-command"><code>--strip</code></a>. The
 helper limits nothing, so the program does, as the kernel&rsquo;s own log does: ten lines every five
 seconds at most, <code>DEFAULT_RATELIMIT_BURST</code> lines every <code>DEFAULT_RATELIMIT_INTERVAL</code> jiffies, counted
 for all the programs of an object together, so a program that stops on every packet logs the first
@@ -1295,10 +1297,10 @@ in a loop that sets <code>p = nil</code>. Lua raises on the pass where the varia
 the method would read through whatever word the register holds there.</li>
 <li>A method read into a variable and called through it, <code>m = p[k]</code> with <code>k</code> holding its name and then
 <code>m(p, 0)</code>: &ldquo;&lsquo;<method>&rsquo; is called through a variable, not where it was read&rdquo;, e.g. &ldquo;&lsquo;getbyte&rsquo; is
-called through a variable, not where it was read&rdquo;, and for the <code>run</code> of a runtime, &ldquo;a runtime is
-called through its method; write &lsquo;limits:run(&hellip;)&rsquo;&rdquo;. Lua calls whatever the variable holds, which
+called through a variable, not where it was read&rdquo;. Lua calls whatever the variable holds, which
 where two paths join may be either of two methods, and the compiler lowers a method for the call
-it is read for.</li>
+it is read for. One called on another value is refused as above, and a runtime, a codec or a queue
+is given there by its name: &ldquo;&lsquo;run&rsquo; takes the runtime &lsquo;limits&rsquo;, not a runtime&rdquo;.</li>
 <li>A field read by a name a variable holds, <code>v = ip[k]</code>, or by any name past the function&rsquo;s 256th
 constant, into the variable just below the one the receiver was copied into before it:
 <code>local v, w</code>, then <code>w = ip; v = ip[k]</code>. Lua writes that pair as it writes <code>ip:protocol(...)</code>, a
@@ -1596,9 +1598,9 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> part of it in a function it calls </td>
 </tr>
 <tr>
-<td> <code>&apos;&lt;method&gt;&apos; takes the &lt;receiver&gt;, not a &lt;type&gt;</code>, e.g. &lsquo;getbyte&rsquo; takes the packet, not a packet that may be nil </td>
-<td> a method called on a variable a loop sets to another value, e.g. <code>p:getbyte(i)</code> in a loop that sets <code>p = nil</code> </td>
-<td> a variable of its own for the other value </td>
+<td> <code>&apos;&lt;method&gt;&apos; takes the &lt;receiver&gt;, not a &lt;type&gt;</code>, e.g. &lsquo;getbyte&rsquo; takes the packet, not a packet that may be nil, or &lsquo;run&rsquo; takes the runtime &lsquo;limits&rsquo;, not a runtime </td>
+<td> a method called on a variable a loop sets to another value, e.g. <code>p:getbyte(i)</code> in a loop that sets <code>p = nil</code>, or one read into a variable and called on another value, e.g. <code>local m, s, k</code> and <code>local r = limits</code>, then <code>k = &quot;run&quot;; s = r; m = r[k]</code> and <code>m(words, 1)</code> </td>
+<td> a variable of its own for the other value; <code>words:run(1)</code> </td>
 </tr>
 <tr>
 <td> <code>&apos;&lt;method&gt;&apos; is called through a variable, not where it was read</code>, e.g. &lsquo;getbyte&rsquo; is called through a variable, not where it was read </td>
@@ -1712,7 +1714,7 @@ table lacks one of the two, the compile refuses that verdict, or the program sto
 
 <h2 id="the-command">The command</h2>
 
-<pre><code> luaebpf [--btf=&lt;file&gt;] [--scripts=&lt;dir&gt;] [-o &lt;object&gt;] &lt;program&gt;
+<pre><code> luaebpf [--btf=&lt;file&gt;] [--scripts=&lt;dir&gt;] [--strip] [-o &lt;object&gt;] &lt;program&gt;
  luaebpf --errors &lt;root&gt;
  luaebpf run --dev=&lt;ifname&gt; &lt;object&gt; &lt;root&gt;
  luaebpf stop &lt;root&gt;...
@@ -1731,6 +1733,20 @@ word alone: a program file of that name compiles as <code>luaebpf ./run</code>.<
 <p>It exits 0 when done, 1 with <code>luaebpf: &lt;message&gt;</code> on stderr for a program file it refuses, an object it
 cannot write, errors it cannot read, a run or a stop that fails or a directory with no program running,
 and 2 with the message and the usage for a wrong command line.</p>
+
+<p>An object holds the text of each Lua line it was compiled from, which the verifier&rsquo;s log quotes, and the
+path of each source file. <code>--strip</code> writes one without them, to distribute without its source: it names
+each file without its directory, so two files of one name are not told apart. It keeps the line numbers,
+which Lua&rsquo;s own strip, <code>luac -s</code>, removes, so a stop still logs <code>protocols.bpf.lua:18: out of bounds</code>, and it
+keeps the names of the functions, the programs, the maps and the runtimes. Before Linux 6.9 the
+verifier&rsquo;s log names no line of a stripped object. From Lua, the option is a field of the fourth argument:</p>
+
+<pre>
+<span class="keyword">local</span> luaebpf = <span class="global">require</span>(<span class="string">"luaebpf"</span>)
+
+<span class="keyword">local</span> object = luaebpf.<span class="function-name">compile</span>(<span class="string">"protocols.bpf.lua"</span>, <span class="keyword">nil</span>, <span class="keyword">nil</span>, {strip = <span class="keyword">true</span>})
+</pre>
+
 
 <p><a name="Running_a_program_without_Lunatik"></a></p>
 
@@ -1926,7 +1942,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 21:21:52</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 21:26:35</span>
 </div>
 </footer>
 </body>

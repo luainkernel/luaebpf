@@ -77,6 +77,7 @@
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
   <li><a href="../modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></li>
   <li><a href="../modules/luaebpf.emit.time.html">luaebpf.emit.time</a></li>
+  <li><a href="../modules/luaebpf.refusal.html">luaebpf.refusal</a></li>
 </ul>
 <h3>Program file</h3>
 <ul class="mono">
@@ -301,7 +302,7 @@
 	<tr>
 	<td class="name"><a href="#luaebpf.emit.frame.stackframe:stop">luaebpf.emit.frame.stackframe:stop (pc, reason, ...)</a></td>
 	<td class="summary">The way out of a check where Lua would raise: a block of its own, which counts the stop and logs the
- error Lua raises there, <code>&lt;chunk&gt;:&lt;line&gt;: &lt;reason&gt;</code>, and then takes the tail <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:abort">abort</a> gives the loops the
+ error Lua raises there, <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, and then takes the tail <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:abort">abort</a> gives the loops the
  check is in.</td>
 	</tr>
 	<tr>
@@ -1440,7 +1441,7 @@
     <dt id="luaebpf.emit.frame.stackframe:stop"><a name="luaebpf.emit.frame.stackframe:stop"></a><strong>luaebpf.emit.frame.stackframe:stop (pc, reason, ...)</strong></dt>
     <dd>
     The way out of a check where Lua would raise: a block of its own, which counts the stop and logs the
- error Lua raises there, <code>&lt;chunk&gt;:&lt;line&gt;: &lt;reason&gt;</code>, and then takes the tail <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:abort">abort</a> gives the loops the
+ error Lua raises there, <code>&lt;file&gt;:&lt;line&gt;: &lt;reason&gt;</code>, and then takes the tail <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:abort">abort</a> gives the loops the
  check is in.
 
 
@@ -1448,7 +1449,7 @@
     <ul>
         <li><span class="parameter">pc</span>
             <span class="types"><span class="type">integer</span></span>
-         the instruction, whose line a refusal names
+         the instruction, whose line the stop logs
         </li>
         <li><span class="parameter">reason</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
@@ -1526,7 +1527,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.frame.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 21:21:52</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 21:26:35</span>
 </div>
 </footer>
 </body>

@@ -77,6 +77,7 @@
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
   <li><a href="../modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></li>
   <li><a href="../modules/luaebpf.emit.time.html">luaebpf.emit.time</a></li>
+  <li><a href="../modules/luaebpf.refusal.html">luaebpf.refusal</a></li>
 </ul>
 <h3>Program file</h3>
 <ul class="mono">
@@ -119,12 +120,13 @@
 
 local object = luaebpf.compile(&quot;filter.bpf.lua&quot;)
 local image = luaebpf.compile(&quot;filter.bpf.lua&quot;, &quot;build/vmlinux.btf&quot;, &quot;staging/lib/modules/lua&quot;)
+local stripped = luaebpf.compile(&quot;filter.bpf.lua&quot;, nil, nil, {strip = true})
 </pre>
 
 <h2 id="Functions">Functions</h2>
 <div class="tbl"><table class="function_list">
 	<tr>
-	<td class="name"><a href="#compile">compile (path[, btffile[, scripts]])</a></td>
+	<td class="name"><a href="#compile">compile (path[, btffile[, scripts[, options]]])</a></td>
 	<td class="summary">Compiles the program file at <code>path</code>.</td>
 	</tr>
 	<tr>
@@ -147,7 +149,7 @@ local image = luaebpf.compile(&quot;filter.bpf.lua&quot;, &quot;build/vmlinux.bt
     <h2 class="section-header" id="Functions-details"><a name="Functions"></a>Functions in detail</h2>
 
     <dl class="function">
-    <dt id="compile"><a name="compile"></a><strong>compile (path[, btffile[, scripts]])</strong></dt>
+    <dt id="compile"><a name="compile"></a><strong>compile (path[, btffile[, scripts[, options]]])</strong></dt>
     <dd>
     Compiles the program file at <code>path</code>.  A module an earlier call&rsquo;s body loaded is loaded again, so
  this call&rsquo;s body reads the kernel scripts it names.
@@ -170,6 +172,12 @@ local image = luaebpf.compile(&quot;filter.bpf.lua&quot;, &quot;build/vmlinux.bt
          the one directory the body&rsquo;s <a href="https://www.lua.org/manual/5.5/manual.html#pdf-require">require</a> reads the kernel scripts from,
    laid out as <code>/lib/modules/lua</code> is; when absent, <code>/lib/modules/lua</code> and then the kernel
    scripts luaebpf installs, for a module the first lacks
+         (<em>optional</em>)
+        </li>
+        <li><span class="parameter">options</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         <code>{strip = true}</code> for an object that holds no text of a source line and
+   names each source file without its directory
          (<em>optional</em>)
         </li>
     </ul>
@@ -322,7 +330,7 @@ local image = luaebpf.compile(&quot;filter.bpf.lua&quot;, &quot;build/vmlinux.bt
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 21:21:52</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 21:26:35</span>
 </div>
 </footer>
 </body>

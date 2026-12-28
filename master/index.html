@@ -57,7 +57,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <a class="btn" href="https://github.com/luainkernel/luaebpf">GitHub</a>
     </div>
     <ul class="facts">
-        <li><strong>26</strong> Lua modules</li>
+        <li><strong>27</strong> Lua modules</li>
     </ul>
 </div>
 </div>
@@ -96,6 +96,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
   <li><a href="modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
   <li><a href="modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></li>
   <li><a href="modules/luaebpf.emit.time.html">luaebpf.emit.time</a></li>
+  <li><a href="modules/luaebpf.refusal.html">luaebpf.refusal</a></li>
 </ul>
 <h3>Program file</h3>
 <ul class="mono">
@@ -130,7 +131,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
             <span>luaebpf.emit.abstract</span>
             <span>luaebpf.emit.arithmetic</span>
             <span>luaebpf.emit.branch</span>
-            <span class="more">+13</span>
+            <span class="more">+14</span>
         </div>
     </a>
     <a class="area" href="#api-declarations">
@@ -307,6 +308,11 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 		<td class="name"><a href="modules/luaebpf.emit.time.html">luaebpf.emit.time</a></td>
 		<td class="summary">The call of <a href="modules/linux.html#time">linux.time</a> in a compiled function, which the kernel&rsquo;s helper for the clock answers.</td>
 	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.refusal.html">luaebpf.refusal</a></td>
+		<td class="summary">How the calls that run, stop, link and pin a compiled program, and read its errors, refuse: inside
+ them a refusal is raised, and the public call answers nil and its message.</td>
+	</tr>
 </table></div>
 <h3 id="api-declarations">Program file</h3>
 <div class="tbl"><table class="module_list">
@@ -354,7 +360,7 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 <span>luaebpf master ·
 <a href="../index.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 21:21:52</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 21:26:35</span>
 </div>
 </footer>
 </body>

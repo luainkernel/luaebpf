@@ -57,7 +57,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <a class="btn" href="https://github.com/luainkernel/luaebpf">GitHub</a>
     </div>
     <ul class="facts">
-        <li><strong>21</strong> Lua modules</li>
+        <li><strong>22</strong> Lua modules</li>
     </ul>
 </div>
 </div>
@@ -92,6 +92,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
   <li><a href="modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
   <li><a href="modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
   <li><a href="modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
+  <li><a href="modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></li>
 </ul>
 <h3>Program file</h3>
 <ul class="mono">
@@ -125,7 +126,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
             <span>luaebpf.emit.arithmetic</span>
             <span>luaebpf.emit.branch</span>
             <span>luaebpf.emit.call</span>
-            <span class="more">+9</span>
+            <span class="more">+10</span>
         </div>
     </a>
     <a class="area" href="#api-declarations">
@@ -241,8 +242,7 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 		<td class="summary">What every lowering shares of the function it lowers: the words each frame reserves and those a
  lowering holds, the abstract state the walk carries along each edge, where a Lua register lives and
  the truth Lua reads in it, the loops whose iterator a jump out of them destroys, the jumps, and the
- way out of a check that stops the program, which counts the stop at its place and logs the error Lua
- raises there.</td>
+ way out of a check that stops the program, the block <a href="modules/luaebpf.emit.stops.html#">luaebpf.emit.stops</a> emits.</td>
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.key.html">luaebpf.emit.key</a></td>
@@ -291,6 +291,11 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
  program&rsquo;s type, handed the runtime&rsquo;s key, the arguments and the context, and the answer it
  returns, which the program tests before it reads.</td>
 	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></td>
+		<td class="summary">The code of the checks that end a program: the block each stop of a function takes, which counts the
+ stop at its place and logs the error Lua raises there, and the map the stops of an object count in.</td>
+	</tr>
 </table></div>
 <h3 id="api-declarations">Program file</h3>
 <div class="tbl"><table class="module_list">
@@ -334,7 +339,7 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 <span>luaebpf master ·
 <a href="../index.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-27 21:20:37</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 15:03:30</span>
 </div>
 </footer>
 </body>

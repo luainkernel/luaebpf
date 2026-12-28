@@ -73,6 +73,7 @@
   <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
   <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
+  <li><a href="../modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></li>
 </ul>
 <h3>Program file</h3>
 <ul class="mono">
@@ -92,8 +93,7 @@
 <p class="lead">What every lowering shares of the function it lowers: the words each frame reserves and those a
  lowering holds, the abstract state the walk carries along each edge, where a Lua register lives and
  the truth Lua reads in it, the loops whose iterator a jump out of them destroys, the jumps, and the
- way out of a check that stops the program, which counts the stop at its place and logs the error Lua
- raises there.</p>
+ way out of a check that stops the program, the block <a href="../modules/luaebpf.emit.stops.html#">luaebpf.emit.stops</a> emits.</p>
 
 
 <h2 id="Class_luaebpf_emit_frame_stackframe">Class luaebpf.emit.frame.stackframe </h2>
@@ -250,11 +250,6 @@
 <h2 id="Control_flow">Control flow </h2>
 <div class="tbl"><table class="function_list">
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.frame.counts">luaebpf.emit.frame.counts (places)</a></td>
-	<td class="summary">The map the object&rsquo;s stops count in: a u64 per place and CPU, each CPU adding to its own, so two
- that stop at one place at once lose neither (Documentation/bpf/map_array.rst).</td>
-	</tr>
-	<tr>
 	<td class="name"><a href="#luaebpf.emit.frame.stackframe:abort">luaebpf.emit.frame.stackframe:abort ()</a></td>
 	<td class="summary">The tail taken where the interpreter would raise, through the destroys of the loops the code is in:
  the error verdict of the program&rsquo;s type in its own frame, and the flag that carries the stop one
@@ -304,12 +299,6 @@
 	<td class="summary">The way out of a check where Lua would raise: a block of its own, which counts the stop and logs the
  error Lua raises there, <code>&lt;chunk&gt;:&lt;line&gt;: &lt;reason&gt;</code>, and then takes the tail <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:abort">abort</a> gives the loops the
  check is in.</td>
-	</tr>
-	<tr>
-	<td class="name"><a href="#luaebpf.emit.frame.stackframe:stops">luaebpf.emit.frame.stackframe:stops ()</a></td>
-	<td class="summary">Emits each stop&rsquo;s block, after the function&rsquo;s tail: the stop counted at its place, and then its line
- to the trace ring under the kernel&rsquo;s default rate limit, as luakfunc_err logs a callback&rsquo;s error,
- since bpf_trace_printk limits nothing; the count comes first, so the limit drops no stop from it.</td>
 	</tr>
 	<tr>
 	<td class="name"><a href="#luaebpf.emit.frame.stackframe:testoptional">luaebpf.emit.frame.stackframe:testoptional (pc, ins, state, taken)</a></td>
@@ -1173,34 +1162,6 @@
     <h2 class="section-header" id="Control_flow-details"><a name="Control_flow"></a>Control flow  in detail</h2>
 
     <dl class="function">
-    <dt id="luaebpf.emit.frame.counts"><a name="luaebpf.emit.frame.counts"></a><strong>luaebpf.emit.frame.counts (places)</strong></dt>
-    <dd>
-    The map the object&rsquo;s stops count in: a u64 per place and CPU, each CPU adding to its own, so two
- that stop at one place at once lose neither (Documentation/bpf/map_array.rst).
-
-
-    <h3>Parameters</h3>
-    <ul>
-        <li><span class="parameter">places</span>
-            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
-         the line of each place, in the order of its entry
-        </li>
-    </ul>
-
-    <h3>Returns</h3>
-    <ol>
-
-           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
-        the map, <code>{name, type, entries, key, value}</code>, as <code>luaebpf.maps</code> holds one
-    </ol>
-
-    <h3>Raises</h3>
-    what <code>luaebpf.proto.script</code> raises, where <code>linux.bpf</code> is not a kernel script the compiler
-   reads
-
-
-
-</dd>
     <dt id="luaebpf.emit.frame.stackframe:abort"><a name="luaebpf.emit.frame.stackframe:abort"></a><strong>luaebpf.emit.frame.stackframe:abort ()</strong></dt>
     <dd>
     The tail taken where the interpreter would raise, through the destroys of the loops the code is in:
@@ -1507,22 +1468,6 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.frame.stackframe:stops"><a name="luaebpf.emit.frame.stackframe:stops"></a><strong>luaebpf.emit.frame.stackframe:stops ()</strong></dt>
-    <dd>
-    Emits each stop&rsquo;s block, after the function&rsquo;s tail: the stop counted at its place, and then its line
- to the trace ring under the kernel&rsquo;s default rate limit, as luakfunc_err logs a callback&rsquo;s error,
- since bpf_trace_printk limits nothing; the count comes first, so the limit drops no stop from it.
-
-
-
-
-    <h3>Raises</h3>
-    what <code>luaebpf.proto.script</code> raises, where <code>linux.bpf</code> or <code>linux.ratelimit</code> is not a kernel
-   script the compiler reads
-
-
-
-</dd>
     <dt id="luaebpf.emit.frame.stackframe:testoptional"><a name="luaebpf.emit.frame.stackframe:testoptional"></a><strong>luaebpf.emit.frame.stackframe:testoptional (pc, ins, state, taken)</strong></dt>
     <dd>
     Narrows an optional number where the program tests it: <code>if v then</code> and <code>v == nil</code> compare it with
@@ -1579,7 +1524,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.frame.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-27 21:20:37</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 15:03:30</span>
 </div>
 </footer>
 </body>

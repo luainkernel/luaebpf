@@ -39,7 +39,7 @@ end
 -- @tparam integer b the Lua register read
 function loads.moveslot(frame, state, a, b)
 	local value = state[b]
-	if (value.t & (abstract.classes.word | abstract.classes.proxy)) ~= 0 then
+	if value:maybe(abstract.classes.word | abstract.classes.proxy) then
 		frame:setreg(a, frame:fetch(b, insn.reg.R1))
 	end
 	state[a] = value

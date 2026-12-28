@@ -305,7 +305,7 @@ end
 -- @tparam table value the value in the abstract state
 -- @raise `<chunk>:<line>: '<name>' may be nil here; test it first`, `a value` for one with no name
 function stackframe:tested(pc, value)
-	if (value.t & abstract.classes.untested) ~= 0 then
+	if value:maybe(abstract.classes.untested) then
 		self:refuse(pc, "%s may be nil here; test it first", value:named("a value"))
 	end
 end

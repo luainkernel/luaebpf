@@ -217,6 +217,15 @@ function base:named(otherwise)
 end
 
 ---
+-- Whether a value may be of a type of the mask, which a join leaves as one of several.
+-- @function luaebpf.emit.abstract.base:maybe
+-- @tparam integer mask types, or a class of `luaebpf.emit.abstract.classes`
+-- @treturn boolean
+function base:maybe(mask)
+	return (self.t & mask) ~= 0
+end
+
+---
 -- Whether a value is a number and nothing else.
 -- @function luaebpf.emit.abstract.base:isinteger
 -- @treturn boolean
@@ -229,7 +238,7 @@ end
 -- @function luaebpf.emit.abstract.base:isoptional
 -- @treturn boolean
 function base:isoptional()
-	return (self.t & classes.optional) ~= 0
+	return self:maybe(classes.optional)
 end
 
 ---
@@ -237,7 +246,7 @@ end
 -- @function luaebpf.emit.abstract.base:ismethod
 -- @treturn boolean
 function base:ismethod()
-	return (self.t & classes.method) ~= 0
+	return self:maybe(classes.method)
 end
 
 ---
@@ -246,7 +255,7 @@ end
 -- @function luaebpf.emit.abstract.base:hasmethods
 -- @treturn boolean
 function base:hasmethods()
-	return (self.t & classes.proxy) ~= 0 or self:handler("SELF") ~= nil or self:handler("method") ~= nil
+	return self:maybe(classes.proxy) or self:handler("SELF") ~= nil or self:handler("method") ~= nil
 end
 
 --- What a register holds.

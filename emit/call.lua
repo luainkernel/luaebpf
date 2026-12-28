@@ -33,8 +33,8 @@ end
 -- a verdict is one of its program type's actions, which no bits of nil or of a boolean are
 local function checkverdict(frame, pc, value)
 	-- a register carries nil and 0 as one word
-	frame:check(pc, value.t & NIL == 0, "the verdict may be nil here; test it first")
-	frame:check(pc, value.t & BOOL == 0, "the verdict may be a boolean here; return an action")
+	frame:check(pc, not value:maybe(NIL), "the verdict may be nil here; test it first")
+	frame:check(pc, not value:maybe(BOOL), "the verdict may be a boolean here; return an action")
 	local actions = frame.unit.actions
 	frame:check(pc, not isoutside(actions, value), "the verdict %d is not %s", value.k, actions.name)
 end

@@ -35,6 +35,8 @@
 /* the map an object counts the stops of its programs in, a name no map of a program file takes */
 #define LUALOADER_ERRORS	"luaebpf_errors"
 
+#define LUALOADER_MAPPIN	"%s/%s"
+
 /* a scheduler attaches to no device, so its link's pin names none */
 #define LUALOADER_SCHEDLINK	"%s/%s-link"
 
@@ -294,13 +296,11 @@ static int lualoader_pinmaps(lua_State *L, lualoader_t *loader, const char *root
 		const char *path;
 		int err;
 
-		if (map == lines)
-			path = lua_pushfstring(L, LUALOADER_LINES, root);
 		/* .data, which no script opens, and whose dotted name bpffs refuses */
-		else if (bpf_map__is_internal(map))
+		if (map != lines && bpf_map__is_internal(map))
 			continue;
-		else
-			path = lua_pushfstring(L, "%s/%s", root, bpf_map__name(map));
+		path = map == lines ? lua_pushfstring(L, LUALOADER_LINES, root) :
+			lua_pushfstring(L, LUALOADER_MAPPIN, root, bpf_map__name(map));
 		if ((err = pin(map, path)) != 0)
 			return lualoader_failreason(L, "couldn't pin %s: %s", path, err);
 		lua_pop(L, 1);
@@ -325,7 +325,7 @@ static int lualoader_adopt(lua_State *L, lualoader_t *loader, const char *root, 
 			return luaL_argerror(L, ix, "a map's name is a string");
 		if ((map = bpf_object__find_map_by_name(loader->object, name)) == NULL)
 			return lualoader_fail(L, "the object has no map %s", name);
-		path = lua_pushfstring(L, "%s/%s", root, name);
+		path = lua_pushfstring(L, LUALOADER_MAPPIN, root, name);
 		if (bpf_map__set_pin_path(map, path) != 0)
 			return lualoader_failreason(L, "couldn't pin %s: %s", path, errno);
 		lua_pop(L, 2);

@@ -171,8 +171,6 @@ local function cover(bit, bits, size)
 	return offset, size
 end
 
--- adds a bitfield to bitfields with the load that covers it and the shift and the mask that take it
--- out of that load, unless no load covers it
 local function addbitfield(self, bitfields, nameoff, bit, bits, size, signed)
 	local offset, width = cover(bit, bits, size)
 	if offset == nil then
@@ -185,8 +183,7 @@ local function addbitfield(self, bitfields, nameoff, bit, bits, size, signed)
 		shift = shift, mask = (1 << bits) - 1})
 end
 
--- the name, the type and the bit offset of the member `index` of the struct at `at`, and its bits where
--- the struct's kind_flag marks it a bitfield, 0 otherwise
+-- a struct's kind_flag packs a member's bits above its bit offset
 local function member(self, at, index, kflag)
 	local nameoff, typeid, offset = string.unpack(self.order .. "I4I4I4", self.bytes, at + TYPESIZE + index * MEMBER)
 	local bitfield = kflag == 1 and offset >> 24 or 0
@@ -281,9 +278,7 @@ function vmlinux.layout(what)
 	return {size = size, fields = fields, bitfields = bitfields}
 end
 
--- the byte size of a member's type: a pointer a word, an array its element's size times its count,
--- an integer, struct, union or enum the size its record carries, read through the qualifiers a
--- declaration may wrap it in
+-- a pointer's and an array's records carry no size of their own
 local function memsize(self, id)
 	local kind, size, at = resolve(self, id)
 	if kind == PTR then

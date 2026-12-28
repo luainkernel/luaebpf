@@ -20,14 +20,14 @@ local MORE   <const> = 0x80
 
 local reader = class{}
 
-local function fail(self, why)
+function reader:fail(why)
 	error(string.format("%s: bad binary format (%s)", self.name, why), 0)
 end
 
 function reader:take(n)
 	local at = self.at
 	if at + n - 1 > #self.bytes then
-		fail(self, "truncated chunk")
+		self:fail("truncated chunk")
 	end
 	self.at = at + n
 	return self.bytes:sub(at, at + n - 1)
@@ -80,7 +80,7 @@ function reader:string()
 		if index == 0 then
 			return nil
 		end
-		return self.saved[index] or fail(self, "invalid string index")
+		return self.saved[index] or self:fail("invalid string index")
 	end
 	local s = self:take(size):sub(1, size - 1)
 	table.insert(self.saved, s)
@@ -142,7 +142,7 @@ function reader:instruction()
 	local ins = {op = field(i, layout.POS_OP, layout.SIZE_OP)}
 	local decode = self.decoders[ins.op]
 	if decode == nil then
-		fail(self, "invalid opcode")
+		self:fail("invalid opcode")
 	end
 	decode(layout, i, ins)
 	return ins
@@ -172,7 +172,7 @@ function constants.LUA_VNUMFLT(self)
 end
 
 function constants.LUA_VSHRSTR(self)
-	return self:string() or fail(self, "bad format for constant string")
+	return self:string() or self:fail("bad format for constant string")
 end
 
 constants.LUA_VLNGSTR = constants.LUA_VSHRSTR
@@ -180,7 +180,7 @@ constants.LUA_VLNGSTR = constants.LUA_VSHRSTR
 function reader:constant()
 	local read = self.constants[self:byte()]
 	if read == nil then
-		fail(self, "invalid constant")
+		self:fail("invalid constant")
 	end
 	return read(self)
 end
@@ -278,16 +278,16 @@ end
 
 function reader:literal(s, why)
 	if self:take(#s) ~= s then
-		fail(self, why)
+		self:fail(why)
 	end
 end
 
 function reader:checknum(what, size, read, value)
 	if self:byte() ~= size then
-		fail(self, what .. " size mismatch")
+		self:fail(what .. " size mismatch")
 	end
 	if read(self, size) ~= value then
-		fail(self, what .. " format mismatch")
+		self:fail(what .. " format mismatch")
 	end
 end
 
@@ -295,10 +295,10 @@ function reader:header()
 	local fmt = self.format
 	self:literal(fmt.SIGNATURE, "not a binary chunk")
 	if self:byte() ~= fmt.LUAC_VERSION then
-		fail(self, "version mismatch")
+		self:fail("version mismatch")
 	end
 	if self:byte() ~= fmt.LUAC_FORMAT then
-		fail(self, "format mismatch")
+		self:fail("format mismatch")
 	end
 	self:literal(fmt.DATA, "corrupted chunk")
 	self:checknum("int", fmt.INT, reader.signed, fmt.LUAC_INT)
@@ -396,7 +396,7 @@ function undump.rewrite(bytes, name, from, to)
 	self:header()
 	local head = header(to.format)
 	if #head ~= self.at - 1 then
-		fail(self, "header size mismatch")
+		self:fail("header size mismatch")
 	end
 	local rewrite = {bytes = bytes, at = self.at, to = to, opnames = {}, events = {},
 		size = from.format.INSTRUCTION}

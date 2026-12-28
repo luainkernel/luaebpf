@@ -1,8 +1,7 @@
 -- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
 -- SPDX-License-Identifier: MIT OR GPL-2.0-only
 
--- LDoc configuration of luaebpf's site, which takes Lunatik's style: the docs workflow checks Lunatik
--- out at .lunatik/, and `ldoc .` writes the site to site/
+-- LDoc configuration of luaebpf's site, which takes the style of crater; `ldoc .` writes it to site/
 project = 'luaebpf'
 description = 'Lua compiled to eBPF for Lunatik.'
 title = 'luaebpf API Documentation'
@@ -27,8 +26,8 @@ postprocess_html = function(html)
 		return '<code>' .. code:gsub('&(%a+);', unsmart) .. '</code>'
 	end))
 end
-style = './.lunatik/doc/style'
-template = './.lunatik/doc/style'
+style = './crater/doc/style'
+template = './crater/doc/style'
 -- the template renders README.md as the home page and the other topics as the guide
 topics = {
 	'README.md',

@@ -197,18 +197,17 @@ function packetreads.method(frame, pc, ins, state, callee)
 	packetread(frame, pc, ins, state, access, callee.name)
 end
 
+local function find(fields, key)
+	for _, field in ipairs(fields) do
+		if field.name == key then
+			return field
+		end
+	end
+end
+
 -- the field or the bitfield a codec's layout names key, or nil
 local function fieldof(codec, key)
-	for _, field in ipairs(codec.layout.fields) do
-		if field.name == key then
-			return field
-		end
-	end
-	for _, field in ipairs(codec.layout.bitfields or {}) do
-		if field.name == key then
-			return field
-		end
-	end
+	return find(codec.layout.fields, key) or find(codec.layout.bitfields or {}, key)
 end
 
 -- the parameter holding the context or a packet, each the context pointer, which a view, holding its

@@ -9,36 +9,20 @@
 -- of each place, one after another in the order of their entries, each ending in a NUL.
 -- @module luaebpf.errors
 
-local loader = require("luaebpf.loader")
-local pins   = require("luaebpf.pins")
-local proto  = require("luaebpf.proto")
-local stops  = require("luaebpf.emit.stops")
+local loader  = require("luaebpf.loader")
+local pins    = require("luaebpf.pins")
+local refusal = require("luaebpf.refusal")
+local stops   = require("luaebpf.emit.stops")
 
 local PLACE  <const> = "^(.*):(%d+): (.*)$" -- no reason the compiler writes holds a colon, digits and ": "
 
 local errors = {}
 
--- what the map holds at the index, or nil and a message naming the pin it was opened from
-local function entry(map, path, index)
-	local value, reason = map:lookup(index)
-	if value == nil then
-		return nil, string.format("couldn't read %s: %s", path, reason)
-	end
-	return value
-end
-
 -- the line of each place, in the order of their entries
 local function lines(path)
-	local map <close>, unopened = loader.openmap(path)
-	if map == nil then
-		return nil, unopened
-	end
-	local bytes, err = entry(map, path, 0)
-	if bytes == nil then
-		return nil, err
-	end
+	local map <close> = refusal.check(loader.openmap(path))
 	local found = {}
-	for line in bytes:gmatch("([^\0]*)\0") do
+	for line in refusal.ask(map, path, "lookup", 0):gmatch("([^\0]*)\0") do
 		table.insert(found, line)
 	end
 	return found
@@ -46,12 +30,8 @@ end
 
 -- the count of the place at the index, summed over the entries of the CPUs
 local function count(map, path, index)
-	local values, err = entry(map, path, index)
-	if values == nil then
-		return nil, err
-	end
 	local sum = 0
-	for _, value in ipairs(values) do
+	for _, value in ipairs(refusal.ask(map, path, "lookup", index)) do
 		sum = sum + string.unpack("I8", value)
 	end
 	return sum
@@ -63,15 +43,15 @@ local function place(line, n)
 	return {file = file, line = math.tointeger(number), reason = reason, count = n}
 end
 
--- the place of each line with its count, or nil and a message naming the pin the counts were opened from
-local function counted(found, counts, path)
+local function readplaces(root)
+	local path = pins.path(root, stops.ERRORS)
+	local counts <close> = refusal.openmap(path)
+	if counts == nil then
+		return {} -- an object whose program stops nowhere declares no map to count in
+	end
 	local places = {}
-	for index, line in ipairs(found) do
-		local total, failed = count(counts, path, index - 1)
-		if total == nil then
-			return nil, failed
-		end
-		table.insert(places, place(line, total))
+	for index, line in ipairs(lines(pins.path(root, stops.LINES))) do
+		table.insert(places, place(line, count(counts, path, index - 1)))
 	end
 	return places
 end
@@ -83,20 +63,7 @@ end
 -- @treturn table|nil a table per place, `{file, line, reason, count}`, in the order of their entries
 -- @treturn string the message, where a pin cannot be read
 function errors.read(root)
-	local path = pins.path(root, stops.ERRORS)
-	local counts <close>, unopened, errno = loader.openmap(path)
-	-- read here, not as the module loads: a compile loads it too, and reads no errno
-	if errno == proto.script("linux.errno").ENOENT then
-		return {} -- an object whose program stops nowhere declares no map to count in
-	end
-	if counts == nil then
-		return nil, unopened
-	end
-	local found, err = lines(pins.path(root, stops.LINES))
-	if found == nil then
-		return nil, err
-	end
-	return counted(found, counts, path)
+	return refusal.catch(readplaces, root)
 end
 
 return errors

@@ -9,7 +9,8 @@
 -- place on its hook's chain, and the order of an update and its undo.
 -- @module luaebpf.links
 
-local loader = require("luaebpf.loader")
+local loader  = require("luaebpf.loader")
+local refusal = require("luaebpf.refusal")
 
 -- bpffs refuses a dot in a name (bpf_lookup), and a map's name is a C identifier, so a hyphen tells a
 -- link's pin from a map's; a program's name holds no hyphen, so the first one ends it
@@ -17,34 +18,30 @@ local PIN <const> = "%s/%s-%s-link"
 
 local links = {}
 
--- the verb a refusal of each method takes in its message
-local verbs = {info = "read", detach = "detach", program = "open", update = "update"}
-
-local function ask(link, pin, method, ...)
-	local answer, reason = link[method](link, ...)
-	if answer == nil then
-		return nil, string.format("couldn't %s %s: %s", verbs[method], pin, reason)
-	end
-	return answer
-end
-
 local function call(pin, method)
-	local link <close>, err = loader.openlink(pin)
-	if link == nil then
-		return nil, err
-	end
-	return ask(link, pin, method)
+	local link <close> = refusal.check(loader.openlink(pin))
+	return refusal.ask(link, pin, method)
 end
 
 local function link(program, hook, root, device, place)
 	local spelled = device:gsub("%.", "%%") -- no device's final name holds a % (__dev_alloc_name)
 	local pin = PIN:format(root, program.name, spelled)
-	local linked, refusal = loader.link(program.program, hook, device, pin, place.where, place.relative)
+	local linked, reason = loader.link(program.program, hook, device, pin, place.where, place.relative)
 	if not linked then
-		return nil, (refusal:gsub("^(couldn't %a+) program %d+", "%1 " .. program.name))
+		error((reason:gsub("^(couldn't %a+) program %d+", "%1 " .. program.name)), 0)
 	end
-	local info, unread = call(pin, "info")
-	return info and info.id, unread
+	return call(pin, "info").id
+end
+
+local function attachall(programs, root, device, where, relative)
+	local first = {where = where, relative = relative}
+	local places = {}
+	for _, program in ipairs(programs) do
+		local hook = program.hook or program.type
+		local id = link(program, hook, root, device, places[hook] or first)
+		places[hook] = program.hook and {where = "after", relative = id} -- an XDP program takes no place
+	end
+	return true
 end
 
 ---
@@ -63,17 +60,7 @@ end
 -- @treturn boolean|nil true
 -- @treturn string the message, `link`'s with the program's name in place of its id
 function links.attach(programs, root, device, where, relative)
-	local first = {where = where, relative = relative}
-	local places = {}
-	for _, program in ipairs(programs) do
-		local hook = program.hook or program.type
-		local id, message = link(program, hook, root, device, places[hook] or first)
-		if id == nil then
-			return nil, message
-		end
-		places[hook] = program.hook and {where = "after", relative = id} -- an XDP program takes no place
-	end
-	return true
+	return refusal.catch(attachall, programs, root, device, where, relative)
 end
 
 ---
@@ -83,7 +70,7 @@ end
 -- @treturn boolean|nil true
 -- @treturn string the message
 function links.detach(pin)
-	return call(pin, "detach")
+	return refusal.catch(call, pin, "detach")
 end
 
 local closing = {}
@@ -102,10 +89,7 @@ local function resolve(programs, list)
 	end
 	local swaps = {}
 	for _, entry in ipairs(list) do
-		local new = named[entry.program]
-		if new == nil then
-			return nil, "the object has no " .. entry.program
-		end
+		local new = refusal.check(named[entry.program], "the object has no " .. entry.program)
 		table.insert(swaps, {pin = entry.pin, new = new})
 	end
 	return swaps
@@ -114,28 +98,21 @@ end
 -- opens each link and the program it runs, which stays loaded to be given back
 local function open(swaps, opened)
 	for _, swap in ipairs(swaps) do
-		local link, err = loader.openlink(swap.pin)
-		if link == nil then
-			return nil, err
-		end
+		local link = refusal.check(loader.openlink(swap.pin))
 		table.insert(opened, link)
-		local old, refusal = ask(link, swap.pin, "program")
-		if old == nil then
-			return nil, refusal
-		end
+		local old = refusal.ask(link, swap.pin, "program")
 		table.insert(opened, old)
 		swap.link, swap.old = link, old
 	end
-	return true
 end
 
 local function forward(swaps, taken)
 	for _, swap in ipairs(swaps) do
 		table.insert(taken, swap) -- before the call: an interrupt raises as it returns, with the link updated
-		local updated, refusal = ask(swap.link, swap.pin, "update", swap.new)
+		local updated, reason = swap.link:update(swap.new)
 		if not updated then
 			table.remove(taken)
-			error(refusal, 0)
+			error(refusal.word(swap.pin, "update", reason), 0)
 		end
 	end
 end
@@ -153,6 +130,20 @@ local function back(taken)
 	return kept
 end
 
+local function relink(programs, list)
+	local swaps = resolve(programs, list)
+	local opened <close> = setmetatable({}, closing)
+	open(swaps, opened)
+	local taken = {}
+	local updated, message = pcall(forward, swaps, taken)
+	if updated then
+		return true
+	end
+	-- an interrupt, which lua raises once, can end this pass, and a program given back twice changes nothing
+	local undone, kept = pcall(back, taken)
+	error(tostring(message) .. (undone and kept or back(taken)), 0)
+end
+
 ---
 -- Gives each link its new program in place, in the list's order: all of them, or none. Every pin is
 -- opened, and the program each link runs held, before the first link is updated; where the kernel
@@ -166,23 +157,7 @@ end
 --   them, the last followed by `, and <pin> keeps the new program: <reason>` for each link the kernel
 --   does not give its old program back
 function links.update(programs, list)
-	local swaps, lacking = resolve(programs, list)
-	if swaps == nil then
-		return nil, lacking
-	end
-	local opened <close> = setmetatable({}, closing)
-	local held, unopened = open(swaps, opened)
-	if not held then
-		return nil, unopened
-	end
-	local taken = {}
-	local updated, message = pcall(forward, swaps, taken)
-	if updated then
-		return true
-	end
-	-- an interrupt, which lua raises once, can end this pass, and a program given back twice changes nothing
-	local undone, kept = pcall(back, taken)
-	return nil, tostring(message) .. (undone and kept or back(taken))
+	return refusal.catch(relink, programs, list)
 end
 
 return links

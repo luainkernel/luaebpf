@@ -8,9 +8,8 @@
 -- ones a new object keeps from what the root pins, and the pin of the rest.
 -- @module luaebpf.pins
 
-local loader = require("luaebpf.loader")
-local proto  = require("luaebpf.proto")
-local stops  = require("luaebpf.emit.stops")
+local refusal = require("luaebpf.refusal")
+local stops   = require("luaebpf.emit.stops")
 
 -- what a pinned map and its declaration agree on, or the first that differs is refused by its name
 local attributes = {"type", "key", "value", "entries", "flags"}
@@ -29,40 +28,25 @@ function pins.path(root, name)
 	return root .. "/" .. (name == stops.LINES and stops.ERRORS .. "-lines" or name)
 end
 
--- true where the map opened from the path is as declared, or nil and a message
 -- based on map_is_reuse_compat() @ tools/lib/bpf/libbpf.c, without map_extra, which no object declares
-local function matches(declared, map, path)
-	local pinned, reason = map:info()
-	if pinned == nil then
-		return nil, string.format("couldn't read %s: %s", path, reason)
-	end
+local function compare(declared, map, path)
+	local pinned = refusal.ask(map, path, "info")
 	for _, name in ipairs(attributes) do
 		if pinned[name] ~= declared[name] then
-			return nil, string.format("map %s does not match the running one: %s is %d there and %d in the object",
-				declared.name, name, pinned[name], declared[name])
+			error(string.format("map %s does not match the running one: %s is %d there and %d in the object",
+				declared.name, name, pinned[name], declared[name]), 0)
 		end
 	end
-	return true
 end
 
--- whether the path pins the declared map, which the object then holds, or nil and a message
+-- whether the path pins the declared map, which the object then holds
 local function adopt(object, declared, path)
-	local map <close>, unopened, errno = loader.openmap(path)
-	if errno == proto.script("linux.errno").ENOENT then
+	local map <close> = refusal.openmap(path)
+	if map == nil then
 		return false
 	end
-	if map == nil then
-		return nil, unopened
-	end
-	local matched, mismatch = matches(declared, map, path)
-	if not matched then
-		return nil, mismatch
-	end
-	local adopted, reason = object:adopt(declared.name, map)
-	if not adopted then
-		return nil, string.format("couldn't adopt %s: %s", path, reason)
-	end
-	return true
+	compare(declared, map, path)
+	return refusal.ask(object, path, "adopt", declared.name, map)
 end
 
 local function filter(maps, test, ...)
@@ -80,6 +64,15 @@ local function keeps(map)
 	return not map.internal and map.name ~= stops.ERRORS
 end
 
+local function loadover(object, root)
+	local kept = {}
+	for _, map in ipairs(filter(refusal.check(object:maps()), keeps)) do
+		kept[map.name] = adopt(object, map, pins.path(root, map.name)) or nil
+	end
+	refusal.check(object:load())
+	return kept
+end
+
 ---
 -- Loads an object over the maps the root pins: each map its program file declares is adopted from its
 -- pin, entries and all, and one the root does not pin is created. It pins nothing and removes no pin, so
@@ -91,19 +84,7 @@ end
 -- @treturn string the message, the verifier's log and `map <name> does not match the running one:
 --   <attribute> is <n> there and <n> in the object` among them, the attribute one of `map:info`'s
 function pins.load(object, root)
-	local kept = {}
-	for _, map in ipairs(filter(assert(object:maps()), keeps)) do
-		local adopted, err = adopt(object, map, pins.path(root, map.name))
-		if adopted == nil then
-			return nil, err
-		end
-		kept[map.name] = adopted or nil
-	end
-	local loaded, log = object:load()
-	if not loaded then
-		return nil, log
-	end
-	return kept
+	return refusal.catch(loadover, object, root)
 end
 
 -- of the maps libbpf keeps for the object's own data, errors.read alone opens one, the lines
@@ -116,13 +97,19 @@ local function unpinned(map, kept)
 	return pinnable(map) and not kept[map.name]
 end
 
-local function pinall(maps, root, kept)
-	for _, map in ipairs(filter(maps, unpinned, kept)) do
+local closing = {}
+
+function closing:__close()
+	for _, map in ipairs(self) do
+		map.map:close()
+	end
+end
+
+local function pinall(object, root, kept)
+	local maps <close> = setmetatable(refusal.check(object:maps()), closing)
+	for _, map in ipairs(filter(maps, unpinned, kept or {})) do
 		local path = pins.path(root, map.name)
-		local done, reason = map.map:pin(path)
-		if not done then
-			return nil, string.format("couldn't pin %s: %s", path, reason)
-		end
+		refusal.ask(map.map, path, "pin", path)
 	end
 	return true
 end
@@ -138,15 +125,7 @@ end
 -- @treturn boolean|nil true
 -- @treturn string the message, `couldn't pin <path>: File exists` where the root pins one it does not keep
 function pins.pin(object, root, kept)
-	local maps, unopened = object:maps()
-	if maps == nil then
-		return nil, unopened
-	end
-	local done, err = pinall(maps, root, kept or {})
-	for _, map in ipairs(maps) do
-		map.map:close()
-	end
-	return done, err
+	return refusal.catch(pinall, object, root, kept)
 end
 
 return pins

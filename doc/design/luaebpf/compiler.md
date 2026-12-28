@@ -195,6 +195,11 @@ after the command has returned. The root is any path, so a run claims only a dir
 in it, which it makes without its parents, and a stop opens every file as a pin before it removes
 one.
 
+The public calls of `links.lua`, `pins.lua`, `errors.lua` and `runner.lua` answer nil and a message,
+and raise inside: `refusal.lua` raises the message a call answers after nil, words the refusal of a
+link's or a map's method with its pin, tells a pin that is not there from one that cannot be opened,
+and catches once, at the public call.
+
 ### Building and installing
 
 The compiler reads four things of Lunatik: `lunatic`, `lunatik.class`, `lunatik.config` and the kernel

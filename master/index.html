@@ -57,7 +57,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <a class="btn" href="https://github.com/luainkernel/luaebpf">GitHub</a>
     </div>
     <ul class="facts">
-        <li><strong>25</strong> Lua modules</li>
+        <li><strong>26</strong> Lua modules</li>
     </ul>
 </div>
 </div>
@@ -78,6 +78,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
 </ul>
 <h3>Compiler internals</h3>
 <ul class="mono">
+  <li><a href="modules/luaebpf.codec.html">luaebpf.codec</a></li>
   <li><a href="modules/luaebpf.emit.html">luaebpf.emit</a></li>
   <li><a href="modules/luaebpf.emit.abstract.html">luaebpf.emit.abstract</a></li>
   <li><a href="modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
@@ -124,12 +125,12 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <h3>Compiler internals</h3>
         <p>The modules the compiler lowers a program with, for whoever extends it.</p>
         <div class="mods">
+            <span>luaebpf.codec</span>
             <span>luaebpf.emit</span>
             <span>luaebpf.emit.abstract</span>
             <span>luaebpf.emit.arithmetic</span>
             <span>luaebpf.emit.branch</span>
-            <span>luaebpf.emit.call</span>
-            <span class="more">+12</span>
+            <span class="more">+13</span>
         </div>
     </a>
     <a class="area" href="#api-declarations">
@@ -207,6 +208,10 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 </table></div>
 <h3 id="api-internals">Compiler internals</h3>
 <div class="tbl"><table class="module_list">
+	<tr>
+		<td class="name"><a href="modules/luaebpf.codec.html">luaebpf.codec</a></td>
+		<td class="summary">Reads the spec of a map&rsquo;s key or value into a codec.</td>
+	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.html">luaebpf.emit</a></td>
 		<td class="summary">The translator: Lua bytecode in, eBPF instructions out.</td>
@@ -349,7 +354,7 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 <span>luaebpf master ·
 <a href="../index.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 17:45:27</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 17:52:52</span>
 </div>
 </footer>
 </body>

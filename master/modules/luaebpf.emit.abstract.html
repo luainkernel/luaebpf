@@ -59,6 +59,7 @@
 </ul>
 <h3>Compiler internals</h3>
 <ul class="mono">
+  <li><a href="../modules/luaebpf.codec.html">luaebpf.codec</a></li>
   <li><a href="../modules/luaebpf.emit.html">luaebpf.emit</a></li>
   <li><a href="../modules/luaebpf.emit.abstract.html" aria-current="page">luaebpf.emit.abstract</a></li>
   <li><a href="../modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
@@ -276,7 +277,7 @@
           <div class="section-description">
           A value of the abstract state, what the compiler knows of a Lua register: <code>t</code> its type, <code>k</code> the
  compile-time value it holds, <code>name</code> what the source calls it, <a href="../modules/luaebpf.emit.map.html">map</a> the map a lookup came from,
- <code>codec</code> the codec a view reads with, and <code>recv</code> and <code>register</code> the receiver a method was read off and
+ <a href="../modules/luaebpf.codec.html">codec</a> the codec a view reads with, and <code>recv</code> and <code>register</code> the receiver a method was read off and
  the register it was read into.  A type whose values hold more than these, and join by it, derives its
  own class, with a <a href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base:join">join</a> and a <a href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base:same">same</a>. A register no path set holds <a href="../modules/luaebpf.emit.abstract.html#unset">luaebpf.emit.abstract.unset</a>.
           </div>
@@ -633,7 +634,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.abstract.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 17:45:27</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 17:52:52</span>
 </div>
 </footer>
 </body>

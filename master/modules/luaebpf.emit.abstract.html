@@ -126,6 +126,11 @@
  opcode does what it does with any other value.</td>
 	</tr>
 	<tr>
+	<td class="name"><a href="#luaebpf.emit.abstract.base:hasmethods">luaebpf.emit.abstract.base:hasmethods ()</a></td>
+	<td class="summary">Whether a method can be read off a value: a runtime, a proxy, or a value whose type lowers a method
+ called on it.</td>
+	</tr>
+	<tr>
 	<td class="name"><a href="#luaebpf.emit.abstract.base:held">luaebpf.emit.abstract.base:held ()</a></td>
 	<td class="summary">Whether the compiler holds the value itself, rather than the register.</td>
 	</tr>
@@ -134,10 +139,22 @@
 	<td class="summary">Whether a value is a number and nothing else.</td>
 	</tr>
 	<tr>
+	<td class="name"><a href="#luaebpf.emit.abstract.base:ismethod">luaebpf.emit.abstract.base:ismethod ()</a></td>
+	<td class="summary">Whether a value is a method read off its receiver.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.abstract.base:isoptional">luaebpf.emit.abstract.base:isoptional ()</a></td>
+	<td class="summary">Whether a value may be an optional number the program has not tested.</td>
+	</tr>
+	<tr>
 	<td class="name"><a href="#luaebpf.emit.abstract.base:join">luaebpf.emit.abstract.base:join (other)</a></td>
 	<td class="summary">The join of the value with the one another path carries: the types of both, the compile-time value
  only where every path agrees on it, the map a lookup came from where the other path agrees on it or
  is nil, and the codec a view reads with where every path agrees on it.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#luaebpf.emit.abstract.base:maybe">luaebpf.emit.abstract.base:maybe (mask)</a></td>
+	<td class="summary">Whether a value may be of a type of the mask, which a join leaves as one of several.</td>
 	</tr>
 	<tr>
 	<td class="name"><a href="#luaebpf.emit.abstract.base:named">luaebpf.emit.abstract.base:named (otherwise)</a></td>
@@ -158,20 +175,6 @@
 <h2 id="What_a_register_holds">What a register holds </h2>
 <div class="tbl"><table class="function_list">
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.isinteger">luaebpf.emit.abstract.isinteger ([value])</a></td>
-	<td class="summary">Whether a register holds a number and nothing else: <code>false</code> for a register no path set.</td>
-	</tr>
-	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.isoptional">luaebpf.emit.abstract.isoptional ([value])</a></td>
-	<td class="summary">Whether a register holds an optional number the program has not tested, alone or joined with another
- type.</td>
-	</tr>
-	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.typename">luaebpf.emit.abstract.typename ([value])</a></td>
-	<td class="summary">The name a refusal gives what a register holds: the value&rsquo;s own, or <code>undefined value</code> for a register
- no path set.</td>
-	</tr>
-	<tr>
 	<td class="name"><a href="#luaebpf.emit.abstract.typeof">luaebpf.emit.abstract.typeof (value)</a></td>
 	<td class="summary">The type a register takes of a value the body computed or a constant of the function: a number,
  a boolean and nil their own, a table, a function and a string a compile-time value.</td>
@@ -183,6 +186,11 @@
 	<tr>
 	<td class="name"><a href="#luaebpf.emit.abstract.word">luaebpf.emit.abstract.word (value)</a></td>
 	<td class="summary">The word the kernel holds of a number, a boolean or nil: the number, 1 for true, 0 for false and nil.</td>
+	</tr>
+	<tr>
+	<td class="name"><a href="#unset">unset</a></td>
+	<td class="summary">What a register no path set holds: a value of no type, which declares no handler and which a refusal
+ calls <code>undefined value</code>.</td>
 	</tr>
 </table></div>
 
@@ -267,8 +275,7 @@
  compile-time value it holds, <code>name</code> what the source calls it, <a href="../modules/luaebpf.emit.map.html">map</a> the map a lookup came from,
  <code>codec</code> the codec a view reads with, and <code>recv</code> and <code>register</code> the receiver a method was read off and
  the register it was read into.  A type whose values hold more than these, and join by it, derives its
- own class, with a <a href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base:join">join</a> and a <a href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base:same">same</a>. A register no path set holds nil, which has no methods, and
- <a href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.typename">luaebpf.emit.abstract.typename</a> names what a register holds for a refusal.
+ own class, with a <a href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base:join">join</a> and a <a href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base:same">same</a>. A register no path set holds <a href="../modules/luaebpf.emit.abstract.html#unset">luaebpf.emit.abstract.unset</a>.
           </div>
     <dl class="function">
     <dt id="luaebpf.emit.abstract.base:exact"><a name="luaebpf.emit.abstract.base:exact"></a><strong>luaebpf.emit.abstract.base:exact ()</strong></dt>
@@ -315,6 +322,24 @@
 
 
 </dd>
+    <dt id="luaebpf.emit.abstract.base:hasmethods"><a name="luaebpf.emit.abstract.base:hasmethods"></a><strong>luaebpf.emit.abstract.base:hasmethods ()</strong></dt>
+    <dd>
+    Whether a method can be read off a value: a runtime, a proxy, or a value whose type lowers a method
+ called on it.
+
+
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+
+    </ol>
+
+
+
+
+</dd>
     <dt id="luaebpf.emit.abstract.base:held"><a name="luaebpf.emit.abstract.base:held"></a><strong>luaebpf.emit.abstract.base:held ()</strong></dt>
     <dd>
     Whether the compiler holds the value itself, rather than the register.
@@ -349,11 +374,46 @@
 
 
 </dd>
+    <dt id="luaebpf.emit.abstract.base:ismethod"><a name="luaebpf.emit.abstract.base:ismethod"></a><strong>luaebpf.emit.abstract.base:ismethod ()</strong></dt>
+    <dd>
+    Whether a value is a method read off its receiver.
+
+
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.abstract.base:isoptional"><a name="luaebpf.emit.abstract.base:isoptional"></a><strong>luaebpf.emit.abstract.base:isoptional ()</strong></dt>
+    <dd>
+    Whether a value may be an optional number the program has not tested.
+
+
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+
+    </ol>
+
+
+
+
+</dd>
     <dt id="luaebpf.emit.abstract.base:join"><a name="luaebpf.emit.abstract.base:join"></a><strong>luaebpf.emit.abstract.base:join (other)</strong></dt>
     <dd>
     The join of the value with the one another path carries: the types of both, the compile-time value
  only where every path agrees on it, the map a lookup came from where the other path agrees on it or
- is nil, and the codec a view reads with where every path agrees on it.
+ is nil, and the codec a view reads with where every path agrees on it.  A join with
+ <a href="../modules/luaebpf.emit.abstract.html#unset">luaebpf.emit.abstract.unset</a> is the other value.
 
 
     <h3>Parameters</h3>
@@ -368,7 +428,31 @@
     <ol>
 
            <span class="types"><a class="type" href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base">luaebpf.emit.abstract.base</a></span>
-        the value itself where the two are the same
+        one of the two where the join leaves it as it is
+    </ol>
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.abstract.base:maybe"><a name="luaebpf.emit.abstract.base:maybe"></a><strong>luaebpf.emit.abstract.base:maybe (mask)</strong></dt>
+    <dd>
+    Whether a value may be of a type of the mask, which a join leaves as one of several.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">mask</span>
+            <span class="types"><span class="type">integer</span></span>
+         types, or a class of <code>luaebpf.emit.abstract.classes</code>
+        </li>
+    </ul>
+
+    <h3>Returns</h3>
+    <ol>
+
+           <span class="types"><span class="type">boolean</span></span>
+
     </ol>
 
 
@@ -447,83 +531,6 @@
     <h2 class="section-header" id="What_a_register_holds-details"><a name="What_a_register_holds"></a>What a register holds  in detail</h2>
 
     <dl class="function">
-    <dt id="luaebpf.emit.abstract.isinteger"><a name="luaebpf.emit.abstract.isinteger"></a><strong>luaebpf.emit.abstract.isinteger ([value])</strong></dt>
-    <dd>
-    Whether a register holds a number and nothing else: <code>false</code> for a register no path set.
-
-
-    <h3>Parameters</h3>
-    <ul>
-        <li><span class="parameter">value</span>
-            <span class="types"><a class="type" href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base">luaebpf.emit.abstract.base</a></span>
-         what the register holds
-         (<em>optional</em>)
-        </li>
-    </ul>
-
-    <h3>Returns</h3>
-    <ol>
-
-           <span class="types"><span class="type">boolean</span></span>
-
-    </ol>
-
-
-
-
-</dd>
-    <dt id="luaebpf.emit.abstract.isoptional"><a name="luaebpf.emit.abstract.isoptional"></a><strong>luaebpf.emit.abstract.isoptional ([value])</strong></dt>
-    <dd>
-    Whether a register holds an optional number the program has not tested, alone or joined with another
- type.
-
-
-    <h3>Parameters</h3>
-    <ul>
-        <li><span class="parameter">value</span>
-            <span class="types"><a class="type" href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base">luaebpf.emit.abstract.base</a></span>
-         what the register holds
-         (<em>optional</em>)
-        </li>
-    </ul>
-
-    <h3>Returns</h3>
-    <ol>
-
-           <span class="types"><span class="type">boolean</span></span>
-
-    </ol>
-
-
-
-
-</dd>
-    <dt id="luaebpf.emit.abstract.typename"><a name="luaebpf.emit.abstract.typename"></a><strong>luaebpf.emit.abstract.typename ([value])</strong></dt>
-    <dd>
-    The name a refusal gives what a register holds: the value&rsquo;s own, or <code>undefined value</code> for a register
- no path set.
-
-
-    <h3>Parameters</h3>
-    <ul>
-        <li><span class="parameter">value</span>
-            <span class="types"><a class="type" href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base">luaebpf.emit.abstract.base</a></span>
-         what the register holds
-         (<em>optional</em>)
-        </li>
-    </ul>
-
-    <h3>Returns</h3>
-    <ol>
-
-           <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.4">string</a></span>
-
-    </ol>
-
-
-
-
-</dd>
     <dt id="luaebpf.emit.abstract.typeof"><a name="luaebpf.emit.abstract.typeof"></a><strong>luaebpf.emit.abstract.typeof (value)</strong></dt>
     <dd>
     The type a register takes of a value the body computed or a constant of the function: a number,
@@ -595,6 +602,18 @@
 
 
 </dd>
+    <dt id="unset"><a name="unset"></a><strong>unset</strong></dt>
+    <dd>
+    What a register no path set holds: a value of no type, which declares no handler and which a refusal
+ calls <code>undefined value</code>.
+
+
+
+
+
+
+
+</dd>
 </dl>
 
 
@@ -611,7 +630,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.abstract.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 15:09:53</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 15:18:58</span>
 </div>
 </footer>
 </body>

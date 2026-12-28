@@ -113,7 +113,7 @@
 	<td class="summary">Refuses a construct at its line, as <a href="../modules/luaebpf.emit.frame.html#luaebpf.emit.frame.stackframe:refuse">refuse</a> does, where the condition does not hold.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.frame.stackframe:checktype">luaebpf.emit.frame.stackframe:checktype (pc, cond, name, expected[, value])</a></td>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:checktype">luaebpf.emit.frame.stackframe:checktype (pc, cond, name, expected, value)</a></td>
 	<td class="summary">Refuses a value <code>name</code> does not take, naming what it takes and what the value may be.</td>
 	</tr>
 	<tr>
@@ -208,7 +208,7 @@
  pieces aligned to their width, R2 carrying each piece shifted down out of R1.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.frame.stackframe:tested">luaebpf.emit.frame.stackframe:tested (pc[, value])</a></td>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:tested">luaebpf.emit.frame.stackframe:tested (pc, value)</a></td>
 	<td class="summary">Refuses a value the program must test before the kernel reads it: the verifier lets a lookup&rsquo;s
  pointer be used only where the program has tested it.</td>
 	</tr>
@@ -401,7 +401,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.frame.stackframe:checktype"><a name="luaebpf.emit.frame.stackframe:checktype"></a><strong>luaebpf.emit.frame.stackframe:checktype (pc, cond, name, expected[, value])</strong></dt>
+    <dt id="luaebpf.emit.frame.stackframe:checktype"><a name="luaebpf.emit.frame.stackframe:checktype"></a><strong>luaebpf.emit.frame.stackframe:checktype (pc, cond, name, expected, value)</strong></dt>
     <dd>
     Refuses a value <code>name</code> does not take, naming what it takes and what the value may be.
 
@@ -426,7 +426,6 @@
         <li><span class="parameter">value</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
          the value it is given
-         (<em>optional</em>)
         </li>
     </ul>
 
@@ -968,7 +967,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.frame.stackframe:tested"><a name="luaebpf.emit.frame.stackframe:tested"></a><strong>luaebpf.emit.frame.stackframe:tested (pc[, value])</strong></dt>
+    <dt id="luaebpf.emit.frame.stackframe:tested"><a name="luaebpf.emit.frame.stackframe:tested"></a><strong>luaebpf.emit.frame.stackframe:tested (pc, value)</strong></dt>
     <dd>
     Refuses a value the program must test before the kernel reads it: the verifier lets a lookup&rsquo;s
  pointer be used only where the program has tested it.
@@ -983,7 +982,6 @@
         <li><span class="parameter">value</span>
             <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
          the value in the abstract state
-         (<em>optional</em>)
         </li>
     </ul>
 
@@ -1524,7 +1522,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.frame.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 15:09:53</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 15:18:58</span>
 </div>
 </footer>
 </body>

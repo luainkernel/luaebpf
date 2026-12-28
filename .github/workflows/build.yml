@@ -11,24 +11,19 @@ on:
     - master
 jobs:
   build:
-    name: Build against Lunatik's master
+    name: Build and install
     runs-on: ubuntu-latest
     steps:
     - name: Checkout
       uses: actions/checkout@v4
       with:
-        # retry.sh is the harness's
+        # what make reads, and the harness's retry.sh
         submodules: true
-    - name: Checkout Lunatik
-      # make reads lua/ and lunatik_conf.h of the Lunatik checkout LUNATIK names, and builds its lunatic and autogen
-      run: |
-        git clone --depth 1 https://github.com/luainkernel/lunatik.git .lunatik
-        git -C .lunatik submodule update --init --depth 1 lua luac
     - name: Install dependencies
       # apt-get update exits 0 on an index it could not fetch, so each try fetches the indexes again
       run: bash harness/tools/retry.sh 5 90 sudo sh -c 'apt-get update -qq && apt-get install -yq libbpf-dev lua5.5 linux-headers-$(uname -r)'
     - name: Build
-      run: make LUNATIK=.lunatik
+      run: make
     - name: Verify install
       run: |
         dest="$RUNNER_TEMP/install"
@@ -40,26 +35,24 @@ jobs:
         # what an earlier install leaves: a file the tree dropped
         mkdir -p "$dest"/{share/luaebpf,tests,lua/tests_luaebpf}
         touch "$dest"/{share/luaebpf/stale.lua,tests/stale.sh,lua/tests_luaebpf/stale.lua}
-        make install tests_install LUNATIK=.lunatik "${prefix[@]}"
+        make install tests_install "${prefix[@]}"
         # quotePath: git would write tests/ação.bpf.lua in octal escapes
         list() { git -c core.quotePath=false ls-files "$@"; }
         diff <(find "$dest" ! -type d ! -name 'kept*' -printf '%P\n' | sort) <({
           list '*.lua' ':!tests' | sed 's,^,share/luaebpf/,'
           printf '%s\n' share/luaebpf/bytecode/{host,kernel}.lua lib/luaebpf/loader.so bin/luaebpf
-          # the copies make takes of the Lunatik checkout
           printf '%s\n' share/luaebpf/standalone/{lunatic,lunatik/{class,config}.lua,scripts/{class,struct}.lua} tests/lib.sh
-          (cd .lunatik/autogen && printf 'share/luaebpf/standalone/scripts/%s\n' linux/*.lua)
+          (cd autogen && printf 'share/luaebpf/standalone/scripts/%s\n' linux/*.lua)
           list 'tests/*.sh' 'tests/*.bpf.lua' 'tests/*.host.lua'
           list 'tests/*.lua' ':!tests/*.bpf.lua' ':!tests/*.host.lua' | sed 's,^tests/,lua/tests_luaebpf/,'
         } | sort) || { echo "make install put other files (<) than the tree's (>)"; exit 1; }
         make uninstall tests_uninstall "${prefix[@]}"
         diff <(find "$dest" | sort) <(echo "$before") || { echo "make uninstall left (<) or removed (>) a file"; exit 1; }
         make clean
-        # .lunatik/ is the checkout the job cloned
-        diff <(git status --ignored --porcelain) <(echo '!! .lunatik/') || { echo "make clean did not leave the checkout as cloned (<)"; exit 1; }
-    - name: Build at Lunatik's mount
+        diff <(git status --ignored --porcelain) /dev/null || { echo "make clean did not leave the checkout as cloned (<)"; exit 1; }
+    - name: Build as a submodule of another tree, its own submodules empty
       run: |
-        git worktree add --detach .lunatik/luaebpf
-        # LUNATIK by default, .., then as the absolute path a make -C passes; -B rebuilds what the first left up to date
-        make -C .lunatik/luaebpf
-        make -B -C .lunatik/luaebpf LUNATIK="$PWD/.lunatik"
+        tree="$RUNNER_TEMP/mounted" dest="$RUNNER_TEMP/mounted-tests"
+        git worktree add --detach "$tree"
+        make -C "$tree" all tests_install CRATER="$PWD/crater" LUNATIC_LUA="$PWD/lua" LUNATIC_LUAC="$PWD/luac" \
+          INSTALL=install TESTS_INSTALL_PATH="$dest/tests" TESTS_SCRIPTS_INSTALL_PATH="$dest/scripts"

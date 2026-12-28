@@ -36,7 +36,6 @@ local function call(pin, method)
 	return ask(link, pin, method)
 end
 
--- links the program and answers its link's id
 local function link(program, hook, root, device, place)
 	local spelled = device:gsub("%.", "%%") -- no device's final name holds a % (__dev_alloc_name)
 	local pin = PIN:format(root, program.name, spelled)

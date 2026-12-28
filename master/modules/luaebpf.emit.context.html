@@ -110,16 +110,19 @@
  register <code>B</code>, as <code>#</code> on the context reads it.</td>
 	</tr>
 </table></div>
+<h2 id="Tables">Tables</h2>
+<div class="tbl"><table class="function_list">
+	<tr>
+	<td class="name"><a href="#kinds">kinds</a></td>
+	<td class="summary">What a method of the context does, a function per kind, which the method&rsquo;s row in the context&rsquo;s table
+ names, called as <code>lower(frame, pc, ins, state, name, row)</code>, <code>name</code> the method&rsquo;s.</td>
+	</tr>
+</table></div>
 <h2 id="Fields">Fields</h2>
 <div class="tbl"><table class="function_list">
 	<tr>
 	<td class="name"><a href="#CTX">CTX</a></td>
 	<td class="summary">The type of a register that holds the context.</td>
-	</tr>
-	<tr>
-	<td class="name"><a href="#kinds">kinds</a></td>
-	<td class="summary">What a method of the context does, a function per kind, which the method&rsquo;s row in the context&rsquo;s table
- names, called as <code>lower(frame, pc, ins, state, name, row)</code>, <code>name</code> the method&rsquo;s.</td>
 	</tr>
 </table></div>
 
@@ -184,12 +187,14 @@
 
 </dd>
 </dl>
-    <h2 class="section-header" id="Fields-details"><a name="Fields"></a>Fields in detail</h2>
+    <h2 class="section-header" id="Tables-details"><a name="Tables"></a>Tables in detail</h2>
 
     <dl class="function">
-    <dt id="CTX"><a name="CTX"></a><strong>CTX</strong></dt>
+    <dt id="kinds"><a name="kinds"></a><strong>kinds</strong></dt>
     <dd>
-    The type of a register that holds the context.
+    What a method of the context does, a function per kind, which the method&rsquo;s row in the context&rsquo;s table
+ names, called as <code>lower(frame, pc, ins, state, name, row)</code>, <code>name</code> the method&rsquo;s.  <a href="../modules/luaebpf.emit.packet.html#">luaebpf.emit.packet</a>
+ adds <a href="../modules/luaebpf.emit.packet.html">packet</a>, since the packet is read through the context.
 
 
 
@@ -198,11 +203,13 @@
 
 
 </dd>
-    <dt id="kinds"><a name="kinds"></a><strong>kinds</strong></dt>
+</dl>
+    <h2 class="section-header" id="Fields-details"><a name="Fields"></a>Fields in detail</h2>
+
+    <dl class="function">
+    <dt id="CTX"><a name="CTX"></a><strong>CTX</strong></dt>
     <dd>
-    What a method of the context does, a function per kind, which the method&rsquo;s row in the context&rsquo;s table
- names, called as <code>lower(frame, pc, ins, state, name, row)</code>, <code>name</code> the method&rsquo;s.  <a href="../modules/luaebpf.emit.packet.html#">luaebpf.emit.packet</a>
- adds <a href="../modules/luaebpf.emit.packet.html">packet</a>, since the packet is read through the context.
+    The type of a register that holds the context.
 
 
 
@@ -227,7 +234,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.context.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 15:21:37</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 15:39:58</span>
 </div>
 </footer>
 </body>

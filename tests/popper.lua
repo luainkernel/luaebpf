@@ -13,7 +13,7 @@ for number = 1, event.STREAM do
 	local owed = {number = number, port = event.PORT | number, delta = -number, stamp = -number, kind = number}
 	local record = assert(events:pop(), "the queue ran out before record " .. number)
 	for name, value in pairs(owed) do
-		assert(record[name] == value, ("record %d holds %d as its %s"):format(number, record[name], name))
+		assert(record[name] == value, string.format("record %d holds %d as its %s", number, record[name], name))
 	end
 end
 assert(events:pop() == nil, "the queue holds more than the stream")

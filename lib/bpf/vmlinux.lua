@@ -207,7 +207,7 @@ end
 local function struct(self, what)
 	local id = self.structs[what]
 	if id == nil then
-		error(("the kernel BTF has no struct '%s'"):format(what), 0)
+		error(string.format("the kernel BTF has no struct '%s'", what), 0)
 	end
 	local at = self.offsets[id]
 	local _, info, size = string.unpack(self.order .. "I4I4I4", self.bytes, at)

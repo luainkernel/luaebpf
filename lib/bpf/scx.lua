@@ -70,7 +70,7 @@ function scx.scheduler(opts)
 		error("a program file declares one scheduler", 2)
 	end
 	if type(opts.name) ~= "string" or not opts.name:match(IDENTIFIER) then
-		error(("a scheduler name is a C identifier, not '%s'"):format(tostring(opts.name)), 2)
+		error(string.format("a scheduler name is a C identifier, not '%s'", tostring(opts.name)), 2)
 	end
 	local ops = vmlinux.members(STRUCT)
 	local init, field = ops.members.init, ops.members.name

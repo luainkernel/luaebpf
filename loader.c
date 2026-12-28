@@ -125,6 +125,11 @@ static const char *lualoader_strerror(int err)
 	return message;
 }
 
+static int lualoader_failreason(lua_State *L, const char *format, const char *subject, int err)
+{
+	return lualoader_fail(L, format, subject, lualoader_strerror(err));
+}
+
 #define lualoader_istcx(program)	\
 	(strncmp(bpf_program__section_name(program), LUALOADER_TCX, strlen(LUALOADER_TCX)) == 0)
 
@@ -193,11 +198,11 @@ static int lualoader_readpin(lua_State *L, const char *path, void *info, __u32 s
 	int fd = bpf_obj_get(path), err;
 
 	if (fd < 0)
-		return lualoader_fail(L, "couldn't open %s: %s", path, lualoader_strerror(errno));
+		return lualoader_failreason(L, "couldn't open %s: %s", path, errno);
 	err = lualoader_readinfo(fd, info, size);
 	close(fd);
 	if (err != 0)
-		return lualoader_fail(L, "couldn't read %s: %s", path, lualoader_strerror(err));
+		return lualoader_failreason(L, "couldn't read %s: %s", path, err);
 	return 0;
 }
 
@@ -231,11 +236,11 @@ static int lualoader_pinlink(lua_State *L, int program, int ifindex, enum bpf_at
 	int link, err;
 
 	if ((link = bpf_link_create(program, ifindex, type, opts)) < 0)
-		return lualoader_fail(L, "couldn't attach %s: %s", name, lualoader_strerror(link));
+		return lualoader_failreason(L, "couldn't attach %s: %s", name, link);
 	err = bpf_obj_pin(link, path);
 	close(link); /* its pin holds the link, or the close detaches it */
 	if (err != 0)
-		return lualoader_fail(L, "couldn't pin %s: %s", path, lualoader_strerror(err));
+		return lualoader_failreason(L, "couldn't pin %s: %s", path, err);
 	return 0;
 }
 
@@ -252,7 +257,7 @@ static int lualoader_open(lua_State *L)
 	luaL_setmetatable(L, LUALOADER_OBJECT);
 	loader->object = bpf_object__open_file(path, &opts);
 	if (loader->object == NULL)
-		return lualoader_fail(L, "couldn't open %s: %s", path, lualoader_strerror(errno));
+		return lualoader_failreason(L, "couldn't open %s: %s", path, errno);
 	bpf_object__for_each_program(program, loader->object) {
 		/* below 1.3.0 libbpf reads no program type from the section, and the load fails with EINVAL */
 		if (!LUALOADER_HASTCX && lualoader_istcx(program))
@@ -291,7 +296,7 @@ static int lualoader_pinmaps(lua_State *L, lualoader_t *loader, const char *root
 		else
 			path = lua_pushfstring(L, "%s/%s", root, bpf_map__name(map));
 		if ((err = pin(map, path)) != 0)
-			return lualoader_fail(L, "couldn't pin %s: %s", path, lualoader_strerror(err));
+			return lualoader_failreason(L, "couldn't pin %s: %s", path, err);
 		lua_pop(L, 1);
 	}
 	return 0;
@@ -316,7 +321,7 @@ static int lualoader_adopt(lua_State *L, lualoader_t *loader, const char *root, 
 			return lualoader_fail(L, "the object has no map %s", name);
 		path = lua_pushfstring(L, "%s/%s", root, name);
 		if (bpf_map__set_pin_path(map, path) != 0)
-			return lualoader_fail(L, "couldn't pin %s: %s", path, lualoader_strerror(errno));
+			return lualoader_failreason(L, "couldn't pin %s: %s", path, errno);
 		lua_pop(L, 2);
 	}
 	return 0;
@@ -444,11 +449,11 @@ static int lualoader_register(lua_State *L)
 		path = lua_pushfstring(L, LUALOADER_SCHEDLINK, root, name);
 		link = bpf_map__attach_struct_ops(map);
 		if (link == NULL)
-			return lualoader_fail(L, "couldn't register %s: %s", name, lualoader_strerror(errno));
+			return lualoader_failreason(L, "couldn't register %s: %s", name, errno);
 		err = bpf_link__pin(link, path);
 		bpf_link__destroy(link); /* closes the link: its pin holds it, or the close unregisters it */
 		if (err != 0)
-			return lualoader_fail(L, "couldn't pin %s: %s", path, lualoader_strerror(err));
+			return lualoader_failreason(L, "couldn't pin %s: %s", path, err);
 		lua_pop(L, 1);
 	}
 	lua_pushboolean(L, 1);
@@ -468,7 +473,7 @@ static int lualoader_openlink(lua_State *L)
 	int *link = lualoader_newfd(L, LUALOADER_LINK);
 
 	if ((*link = bpf_obj_get(path)) < 0)
-		return lualoader_fail(L, "couldn't open %s: %s", path, lualoader_strerror(errno));
+		return lualoader_failreason(L, "couldn't open %s: %s", path, errno);
 	return 1;
 }
 
@@ -575,7 +580,7 @@ static int lualoader_programs(lua_State *L)
 		lualoader_sethook(L, lualoader_istcx(program), lualoader_isegress(program));
 		if (id != 0) {
 			if (lualoader_pushprogram(L, bpf_program__fd(program)) < 0)
-				return lualoader_fail(L, "couldn't open %s: %s", name, lualoader_strerror(errno));
+				return lualoader_failreason(L, "couldn't open %s: %s", name, errno);
 			lua_setfield(L, -2, "program");
 			lualoader_setinteger(L, "id", id);
 		}
@@ -676,7 +681,7 @@ static int lualoader_chain(lua_State *L)
 /* nil, the message and the error number, as io.open answers, which tells a path that pins nothing */
 static int lualoader_failerrno(lua_State *L, const char *format, const char *path, int err)
 {
-	lualoader_fail(L, format, path, lualoader_strerror(err));
+	lualoader_failreason(L, format, path, err);
 	lua_pushinteger(L, err);
 	return 3;
 }

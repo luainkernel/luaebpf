@@ -24,9 +24,6 @@ jobs:
       uses: actions/checkout@v4
       with:
         submodules: true
-    - name: Checkout Lunatik's style
-      # the site takes the template, the stylesheet and the search of Lunatik's, whose master config.ld reads at .lunatik/
-      run: git clone --depth 1 https://github.com/luainkernel/lunatik.git .lunatik
     - name: Setup dependencies
       run: |
         # LDoc runs on lua5.4, the newest Lua the archive builds it for, and discount, which the archive dropped, comes from luarocks for that Lua
@@ -46,9 +43,9 @@ jobs:
         esac
         echo "$RELEASE" > doc/.releases
         ldoc .
-        cp .lunatik/doc/style/site.js site/
-        cp -r .lunatik/doc/style/fonts site/
-        lua5.5 .lunatik/doc/style/search.lua site
+        cp crater/doc/style/site.js site/
+        cp -r crater/doc/style/fonts site/
+        lua5.5 crater/doc/style/search.lua site
     - name: Deploy the release
       # a dispatch rebuilds the root from master, for v0.1, whose tree has no config.ld
       if: ${{ github.event_name == 'release' || github.event_name == 'workflow_dispatch' }}

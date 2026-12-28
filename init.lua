@@ -89,10 +89,6 @@ local function runbody(chunk)
 	end
 end
 
-local function name(program, chunk)
-	return program.name or (chunk:match("([^/]+)$"):gsub("%.bpf%.lua$", ""):gsub("%.lua$", ""))
-end
-
 ---
 -- Compiles the program file at `path`. A module an earlier call's body loaded is loaded again, so
 -- this call's body reads the kernel scripts it names.
@@ -127,8 +123,9 @@ function luaebpf.compile(path, btffile, scripts)
 	if #declared == 0 then
 		error(string.format("%s: no program declared", path), 0)
 	end
+	local default = path:match("([^/]+)$"):gsub("%.bpf%.lua$", ""):gsub("%.lua$", "")
 	for _, program in ipairs(declared) do
-		program.name = name(program, path)
+		program.name = program.name or default
 	end
 	local object, calls = writer.write(declared, os.getenv(DROP))
 	vmlinux.check(emit.bigendian)

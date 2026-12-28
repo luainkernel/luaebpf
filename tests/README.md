@@ -171,6 +171,14 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   `LUAEBPF_DROP=lineinfo` it carries no Lua line, and with
   `LUAEBPF_DROP=verdict` the program never writes `R0`, is rejected, and the
   rejection still names the Lua line.
+- **strip**: `luaebpf --strip` over a program file that calls a function of a
+  module it requires. The object holds no line of the two files and neither of
+  the directories they are in, which the object compiled without `--strip`
+  holds. It loads, `bpftool prog dump xlated ... linum` prints the file's name
+  and the line, and a stop in the program file and one in the module each log
+  and count the file's name and the line. A program file the compiler refuses
+  under `--strip` is named by its path. The case of the stops skips where the
+  trace ring cannot be read.
 - **arith**: every arithmetic and bitwise operator in its register, constant
   and immediate forms over negatives, zero, `-1`, `mininteger`, `maxinteger`
   and shift counts of 0, 1, 63, 64, 65 and `-1`.

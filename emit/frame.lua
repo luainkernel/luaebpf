@@ -62,9 +62,9 @@ function frames.new(fields)
 	return frame
 end
 
--- the chunk and the line a refusal names, and a stop logs, as Lua's own error spells them
-local function where(frame, pc)
-	return string.format("%s:%d: ", frame.chunk, frame.proto.lines[pc] or frame.proto.linedefined)
+-- the file and the line a refusal names, and a stop logs, as Lua's own error spells them
+local function where(frame, file, pc)
+	return string.format("%s:%d: ", file, frame.proto.lines[pc] or frame.proto.linedefined)
 end
 
 ---
@@ -75,7 +75,7 @@ end
 -- @param ... its arguments
 -- @raise `<chunk>:<line>: <reason>`, always
 function stackframe:refuse(pc, reason, ...)
-	error(where(self, pc) .. string.format(reason, ...), 0)
+	error(where(self, self.chunk, pc) .. string.format(reason, ...), 0)
 end
 
 ---
@@ -626,16 +626,16 @@ end
 
 ---
 -- The way out of a check where Lua would raise: a block of its own, which counts the stop and logs the
--- error Lua raises there, `<chunk>:<line>: <reason>`, and then takes the tail `abort` gives the loops the
+-- error Lua raises there, `<file>:<line>: <reason>`, and then takes the tail `abort` gives the loops the
 -- check is in.
 -- @function luaebpf.emit.frame.stackframe:stop
--- @tparam integer pc the instruction, whose line a refusal names
+-- @tparam integer pc the instruction, whose line the stop logs
 -- @tparam string reason a format of `string.format`
 -- @param ... its arguments
 -- @treturn integer the label of the block
 function stackframe:stop(pc, reason, ...)
 	local site = {label = self.code:label(), line = self.proto.lines[pc], after = self:abort(),
-		message = where(self, pc) .. string.format(reason, ...) .. "\0"}
+		message = where(self, self.file, pc) .. string.format(reason, ...) .. "\0"}
 	table.insert(self.sites, site)
 	return site.label
 end

@@ -7,7 +7,7 @@
     <meta name="description" content="Lua compiled to eBPF for Lunatik."/>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 98 100'%3E%3Ccircle cx='36.2' cy='63.8' r='34.7' fill='none' stroke='%238a91a3' stroke-width='3' stroke-dasharray='6 4'/%3E%3Cpath fill='%2313139a' fill-rule='evenodd' d='M41 28.5a28.1 28.1 0 1 0 56.2 0a28.1 28.1 0 1 0 -56.2 0ZM46.6 40.3a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0Z'/%3E%3Ccircle fill='%2313139a' cx='36.2' cy='61.5' r='8.9'/%3E%3C/svg%3E"/>
     <link rel="stylesheet" href="../ldoc.css" type="text/css" />
-    <script>try { var t = localStorage.getItem('lunatik-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) { }</script>
+    <script>try { var t = localStorage.getItem('site-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) { }</script>
     <script src="../search.js" defer=""></script>
     <script src="../site.js" defer=""></script>
 </head>
@@ -1616,8 +1616,10 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 
 
 <p>The body requires a kernel script from <code>/lib/modules/lua/</code>, where Lunatik installs them, and one
-missing there from the ones luaebpf installs, the <code>linux.*</code> tables, <code>class</code> and <code>struct</code>, which a host
-with no Lunatik compiles with. The directory <code>--scripts</code> names is read alone.</p>
+missing there from the ones luaebpf installs, which a host with no Lunatik compiles with: <code>class</code>,
+<code>struct</code> and the tables <code>linux.bpf</code>, <code>linux.btf</code>, <code>linux.errno</code>, <code>linux.eth</code>, <code>linux.limits</code>,
+<code>linux.ratelimit</code> and <code>linux.xdp</code>, with <code>action</code> alone of <code>linux.tc</code> and <code>ipproto</code> alone of
+<code>linux.socket</code>. The directory <code>--scripts</code> names is read alone.</p>
 
 <p>Kernel scripts older than the compiler, under <code>/lib/modules/lua/</code> or the directory <code>--scripts</code> names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of
@@ -1845,7 +1847,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 15:03:30</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 15:09:53</span>
 </div>
 </footer>
 </body>

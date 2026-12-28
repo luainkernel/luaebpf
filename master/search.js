@@ -1,4 +1,4 @@
-window.LUNATIK_SEARCH = [
+window.SEARCH_INDEX = [
 ["bpf.map","modules/bpf.map.html","Module · Declares a map in a program file."],
 ["bpf.map.array (name, spec)","modules/bpf.map.html#bpf.map.array","bpf.map · Declares an array map in a program file, whose keys are its u32 indices."],
 ["bpf.map.hash (name, spec)","modules/bpf.map.html#bpf.map.hash","bpf.map · Declares a hash map in a program file, which luaebpf compiles."],

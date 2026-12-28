@@ -16,7 +16,7 @@
 			(!root.hasAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
 		var theme = dark ? 'light' : 'dark';
 		root.setAttribute('data-theme', theme);
-		store('lunatik-theme', theme);
+		store('site-theme', theme);
 	});
 
 	var navButton = document.getElementById('nav');
@@ -132,8 +132,8 @@
 
 	/* search over the index search.js holds */
 	var input = document.getElementById('q'), results = document.getElementById('results');
-	if (!input || !results || !window.LUNATIK_SEARCH) return;
-	var index = window.LUNATIK_SEARCH, selected = -1;
+	if (!input || !results || !window.SEARCH_INDEX) return;
+	var index = window.SEARCH_INDEX, selected = -1;
 	function render(q) {
 		q = q.trim().toLowerCase();
 		results.innerHTML = '';

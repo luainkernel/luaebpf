@@ -66,3 +66,8 @@ needs. Lunatik carries it at the commit its mount pins, gathered per Lunatik rel
 
 A need of luaebpf is read in its consumers: the `examples/` of Lunatik and the clones
 `LUNATIK_CONSUMERS` lists.
+
+luaebpf offers a program file Lunatik's own API: where a script of Lunatik has a call for a need, a program
+writes the same one, `linux.time(clock.MONOTONIC)` for the clock, from a compile-time twin under `lib/`, and
+the compiler refuses at its line what of that call it cannot compile. luaebpf gives a name of its own only to
+what Lunatik has no name for.

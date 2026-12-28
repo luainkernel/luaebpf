@@ -17,6 +17,7 @@ file = {
 	'./lib/bpf/xdp.lua',
 	'./lib/linux.lua',
 	'./lib/lunatik.lua',
+	'./refusal.lua',
 }
 dir = 'site'
 -- discount renders tables, which the built-in markdown leaves as text
@@ -52,7 +53,7 @@ vars = {
 			{'^luaebpf$'},
 			'M8 6l-6 6 6 6M16 6l6 6-6 6'},
 		{'internals', 'Compiler internals', 'The modules the compiler lowers a program with, for whoever extends it.',
-			{'^luaebpf%.codec$', '^luaebpf%.emit'},
+			{'^luaebpf%.codec$', '^luaebpf%.emit', '^luaebpf%.refusal$'},
 			'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3'},
 		{'declarations', 'Program file', 'The modules a program file\'s body requires to declare what the object carries.',
 			{},

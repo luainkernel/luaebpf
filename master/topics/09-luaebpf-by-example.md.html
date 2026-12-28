@@ -75,6 +75,7 @@
   <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
   <li><a href="../modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></li>
+  <li><a href="../modules/luaebpf.emit.time.html">luaebpf.emit.time</a></li>
 </ul>
 <h3>Program file</h3>
 <ul class="mono">
@@ -83,6 +84,7 @@
   <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
+  <li><a href="../modules/linux.html">linux</a></li>
   <li><a href="../modules/lunatik.html">lunatik</a></li>
 </ul>
 </aside>
@@ -311,6 +313,12 @@ instruction alone computes something else, the compiler emits what lies between:
 <td> the field the codec decodes, most significant byte first where the layout marks it <code>bigendian</code>, and a bitfield as the codec&rsquo;s view takes it out of its load </td>
 <td> a load the verifier refuses until the program tests the lookup, in the kernel&rsquo;s byte order </td>
 <td> a load at the field&rsquo;s offset and width, or, past offset 32767, the last an instruction holds, the offset added to a copy of the value&rsquo;s pointer and a load at 0; then a <code>BPF_END</code> to big-endian where the layout marks a field wider than a byte <code>bigendian</code>, and the sign extended where the field is signed; for a bitfield, the load that covers it shifted right and masked, and the weight of its sign bit taken twice where it is signed, as the view computes it </td>
+</tr>
+<tr>
+<td> <code>linux.time(clock.MONOTONIC)</code> </td>
+<td> <code>ktime_get_ns()</code>, the kernel&rsquo;s monotonic clock </td>
+<td> no instruction reads a clock </td>
+<td> the helper <code>bpf_ktime_get_ns</code>, which reads the same clock with no lock; a call with no argument, one with another clock and one with a clock the program computes refused </td>
 </tr>
 <tr>
 <td> <code>return v</code>, the verdict </td>
@@ -1647,6 +1655,87 @@ to 89 past the end of the packet.</p>
 queue with <code>map.queue(&quot;/sys/fs/bpf/lunatik/&lt;script&gt;/events&quot;, event)</code> pops <code>{port = 53, length = 64}</code>, then
 <code>{port = 443, length = 64}</code>, then nil.</p>
 
+<p><a name="The_time"></a></p>
+
+<h2 id="the-time">The time</h2>
+
+<pre>
+<span class="keyword">local</span> map    = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
+<span class="keyword">local</span> xdp    = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
+<span class="keyword">local</span> linux  = <span class="global">require</span>(<span class="string">"linux"</span>)
+<span class="keyword">local</span> clock  = <span class="global">require</span>(<span class="string">"linux.clock"</span>)
+<span class="keyword">local</span> action = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
+
+<span class="keyword">local</span> KEY   &lt;const&gt; = <span class="number">1</span>
+<span class="keyword">local</span> BOUND &lt;const&gt; = <span class="number">120</span> * <span class="number">1000000000</span> <span class="comment">-- two minutes, in nanoseconds
+</span>
+<span class="keyword">local</span> denied = map.<span class="function-name">lru_hash</span>(<span class="string">"denied"</span>, {key = <span class="string">"I4"</span>, value = <span class="string">"I8"</span>, entries = <span class="number">1024</span>})
+
+<span class="keyword">return</span> xdp.<span class="function-name">program</span>(<span class="keyword">function</span>(_)
+    <span class="keyword">local</span> since = denied[KEY]
+    <span class="keyword">if</span> since <span class="keyword">and</span> linux.<span class="function-name">time</span>(clock.MONOTONIC) - since &lt; BOUND <span class="keyword">then</span>
+        <span class="keyword">return</span> action.DROP
+    <span class="keyword">end</span>
+    <span class="keyword">return</span> action.PASS
+<span class="keyword">end</span>, {default = action.PASS})
+</pre>
+
+
+<p><a href="../modules/linux.html#time">linux.time</a> and <code>clock.MONOTONIC</code> are values of the body, so the call compiles to the helper alone,
+number 5, <code>bpf_ktime_get_ns</code>, which takes no argument. Instructions 0 to 14 look the entry up and read
+<code>since</code> into <code>r7</code>, as <a href="#maps">Maps</a> does, or jump to 29 where there is none.</p>
+
+<pre><code>      line 14: if since and linux.time(clock.MONOTONIC) - since &lt; BOUND then
+  15  r9 = 1                        clock.MONOTONIC, in Lua register 3, which the helper does not read
+  16  call 5                        bpf_ktime_get_ns
+  17  r8 = r0                       the time
+  18  r1 = r8
+  19  r2 = r7                       since
+  20  r1 -= r2
+  21  r8 = r1                       the entry's age
+  22  r9 = 120000000000 ll          BOUND, two slots
+  24  r1 = r8
+  25  if r1 s&gt;= r9 goto 29          as old as the bound
+      line 15: return action.DROP
+  26  to 28: r0 is 1, and the exit
+      line 17: return action.PASS
+  29  to 31: r0 is 2, and the exit
+</code></pre>
+
+<p>No check here may stop the program, so it has no block that logs. The comparison is signed, so an entry
+written on another CPU a moment ahead of this one&rsquo;s read, whose age is below 0, is young. Three runs:</p>
+
+<table>
+<thead>
+<tr>
+<th> <code>denied[1]</code> </th>
+<th> Path </th>
+<th> The program returns </th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td> none </td>
+<td> nil, so 14 jumps to 29 </td>
+<td> 2, <code>XDP_PASS</code> </td>
+</tr>
+<tr>
+<td> the clock 30 seconds before the run </td>
+<td> the age is some 30000000000, under <code>BOUND</code> </td>
+<td> 1, <code>XDP_DROP</code> </td>
+</tr>
+<tr>
+<td> the clock 130 seconds before the run </td>
+<td> 25 jumps to 29 </td>
+<td> 2, <code>XDP_PASS</code>, the entry still in the map </td>
+</tr>
+</tbody>
+</table>
+
+
+<p><code>bpftool prog run</code> returned these for the object loaded on Linux 6.8, arm64, the entries written with
+<code>bpftool map update</code> from the host&rsquo;s <code>CLOCK_MONOTONIC</code>.</p>
+
 <p><a name="Loops"></a></p>
 
 <h2 id="loops">Loops</h2>
@@ -2161,7 +2250,7 @@ and <code>r3</code> holds the <code>__sk_buff</code>.</p>
 <span>luaebpf master ·
 <a href="../../topics/09-luaebpf-by-example.md.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 16:36:31</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 17:45:27</span>
 </div>
 </footer>
 </body>

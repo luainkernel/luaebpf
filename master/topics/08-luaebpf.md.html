@@ -75,6 +75,7 @@
   <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
   <li><a href="../modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></li>
+  <li><a href="../modules/luaebpf.emit.time.html">luaebpf.emit.time</a></li>
 </ul>
 <h3>Program file</h3>
 <ul class="mono">
@@ -83,6 +84,7 @@
   <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
+  <li><a href="../modules/linux.html">linux</a></li>
   <li><a href="../modules/lunatik.html">lunatik</a></li>
 </ul>
 </aside>
@@ -580,6 +582,12 @@ where it names none; &ldquo;refused&rdquo; means
 <td> the field does not exist; a write </td>
 </tr>
 <tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#the-time"><code>linux.time(clock.MONOTONIC)</code></a> </td>
+<td> the kernel&rsquo;s monotonic clock, in nanoseconds (<a href="#the-time">The time</a>) </td>
+<td> never </td>
+<td> no argument; another clock, or one the program computes; a call in the body </td>
+</tr>
+<tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#the-verdict"><code>return v</code>, the verdict</a> </td>
 <td> <code>v</code>, an action of the program&rsquo;s type </td>
 <td> <code>v</code> is no action of it </td>
@@ -963,6 +971,65 @@ the program computes for a field narrower than eight bytes may stop it, and a pr
 loads only under a GPL-compatible license (<a href="#the-license">The license</a>). The helper&rsquo;s number is
 <code>map_push_elem</code> of Lunatik&rsquo;s <code>linux.bpf</code>: over the kernel scripts of a Lunatik without it, a file that
 pushes is refused, &ldquo;carries no &lsquo;func.map_push_elem&rsquo;&rdquo; (<a href="#messages">Messages</a>).</p>
+
+<p><a name="The_time"></a></p>
+
+<h2 id="the-time">The time</h2>
+
+<p>A compiled function reads the time as a kernel script does, <code>linux.time(clock.MONOTONIC)</code>, in
+nanoseconds. A map&rsquo;s entry has no timeout, so one that is to hold for a while keeps the time it was
+written at. This program drops the packets of a flow for two minutes after a verdict against it:</p>
+
+<p><code>quarantine.bpf.lua</code>:</p>
+
+<pre>
+<span class="keyword">local</span> map    = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
+<span class="keyword">local</span> tc     = <span class="global">require</span>(<span class="string">"bpf.tc"</span>)
+<span class="keyword">local</span> linux  = <span class="global">require</span>(<span class="string">"linux"</span>)
+<span class="keyword">local</span> clock  = <span class="global">require</span>(<span class="string">"linux.clock"</span>)
+<span class="keyword">local</span> action = <span class="global">require</span>(<span class="string">"linux.tc"</span>).action
+
+<span class="keyword">local</span> BOUND &lt;const&gt; = <span class="number">120</span> * <span class="number">1000000000</span> <span class="comment">-- two minutes, in nanoseconds
+</span>
+<span class="keyword">local</span> denied = map.<span class="function-name">lru_hash</span>(<span class="string">"denied"</span>, {key = <span class="string">"I4"</span>, value = <span class="string">"I8"</span>, entries = <span class="number">65536</span>})
+
+<span class="keyword">return</span> tc.<span class="function-name">program</span>(<span class="keyword">function</span>(skb)
+    <span class="keyword">local</span> since = denied[skb:<span class="function-name">hash</span>()]
+    <span class="keyword">if</span> since <span class="keyword">and</span> linux.<span class="function-name">time</span>(clock.MONOTONIC) - since &lt; BOUND <span class="keyword">then</span>
+        <span class="keyword">return</span> action.SHOT
+    <span class="keyword">end</span>
+    <span class="keyword">return</span> action.OK
+<span class="keyword">end</span>, {default = action.OK})
+</pre>
+
+
+<p>The kernel script that decides the verdict writes the entry, and nothing has to delete it. <code>hash</code> is the
+flow&rsquo;s, and never 0, which <code>skb:hash()</code> gives for every packet that nothing hashed yet:</p>
+
+<pre>
+<span class="keyword">local</span> denied &lt;close&gt; = map.<span class="function-name">lru_hash</span>(<span class="string">"/sys/fs/bpf/lunatik/quarantine/denied"</span>, <span class="string">"I4"</span>, <span class="string">"I8"</span>)
+denied[hash] = linux.<span class="function-name">time</span>(clock.MONOTONIC)
+</pre>
+
+
+<ul>
+<li>The clock counts from the host&rsquo;s boot and stands still while the host is suspended, so the two minutes
+are of a host that runs. No change of the host&rsquo;s date moves it.</li>
+<li>Every CPU reads one clock, and a kernel script the same one, so a time either keeps in a map compares
+with one a later run reads on any CPU. The program&rsquo;s read takes no lock, and of two close to each
+other the later one may give a slightly lower time (<code>ktime_get_mono_fast_ns</code>,
+<code>kernel/time/timekeeping.c</code>): an age may be below 0, which <code>&lt;</code> takes as young.</li>
+<li>A call with no argument, which in a kernel script reads the host&rsquo;s date, one with another clock and
+one with a clock the program computes are refused, &ldquo;linux.time reads linux.clock.MONOTONIC here, and
+no other clock&rdquo;. So is a call in the body, which runs on the host when the file is compiled:
+&ldquo;linux.time is called in a compiled function, not in the body&rdquo;.</li>
+<li><a href="../modules/linux.html#">linux</a> holds <code>time</code> alone in a program file.</li>
+</ul>
+
+
+<p>The read calls a helper the kernel gives a program under any license. Its number is <code>ktime_get_ns</code> of
+Lunatik&rsquo;s <code>linux.bpf</code>: over the kernel scripts of a Lunatik without it, a file that reads the time is
+refused, &ldquo;carries no &lsquo;func.ktime_get_ns&rsquo;&rdquo; (<a href="#messages">Messages</a>).</p>
 
 <p><a name="Calls"></a></p>
 
@@ -1508,6 +1575,16 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> <code>limits:run(1)</code> </td>
 </tr>
 <tr>
+<td> linux.time reads linux.clock.MONOTONIC here, and no other clock </td>
+<td> <code>linux.time()</code>, <code>linux.time(clock.BOOTTIME)</code> </td>
+<td> <code>linux.time(clock.MONOTONIC)</code> </td>
+</tr>
+<tr>
+<td> linux.time is called in a compiled function, not in the body </td>
+<td> <code>local start = linux.time(clock.MONOTONIC)</code> in the body </td>
+<td> the call in the function </td>
+</tr>
+<tr>
 <td> the function needs 528 bytes of stack, over the 512 eBPF allows </td>
 <td> a call into a runtime named by 480 bytes </td>
 <td> a shorter name </td>
@@ -1618,9 +1695,9 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 
 <p>The body requires a kernel script from <code>/lib/modules/lua/</code>, where Lunatik installs them, and one
 missing there from the ones luaebpf installs, which a host with no Lunatik compiles with: <code>class</code>,
-<code>struct</code> and the tables <code>linux.bpf</code>, <code>linux.btf</code>, <code>linux.errno</code>, <code>linux.eth</code>, <code>linux.limits</code>,
-<code>linux.ratelimit</code> and <code>linux.xdp</code>, with <code>action</code> alone of <code>linux.tc</code> and <code>ipproto</code> alone of
-<code>linux.socket</code>. The directory <code>--scripts</code> names is read alone.</p>
+<code>struct</code> and the tables <code>linux.bpf</code>, <code>linux.btf</code>, <code>linux.clock</code>, <code>linux.errno</code>, <code>linux.eth</code>,
+<code>linux.limits</code>, <code>linux.ratelimit</code> and <code>linux.xdp</code>, with <code>action</code> alone of <code>linux.tc</code> and <code>ipproto</code> alone
+of <code>linux.socket</code>. The directory <code>--scripts</code> names is read alone.</p>
 
 <p>Kernel scripts older than the compiler, under <code>/lib/modules/lua/</code> or the directory <code>--scripts</code> names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of
@@ -1788,7 +1865,7 @@ whole size, so the object carries only those and loads on any kernel of that lay
    the chunk of the program file
           |
           | 2. the Lua of the CLI (lua5.5) runs the body from that chunk;
-          |    require finds bpf.xdp, bpf.tc, bpf.map and lunatik,
+          |    require finds bpf.xdp, bpf.tc, bpf.map, lunatik and linux,
           |    then the kernel scripts under /lib/modules/lua/ and the ones
           |    luaebpf installs, or the --scripts directory alone
           v
@@ -1848,7 +1925,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 16:36:31</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 17:45:27</span>
 </div>
 </footer>
 </body>

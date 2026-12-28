@@ -366,6 +366,7 @@ What the body of a program file can `require`:
 * `bpf.xdp` and `bpf.tc`: the program constructors and their proxies;
 * `bpf.map`: map declarations;
 * `lunatik`: the kernel Lua runtimes a program calls, `lunatik.runtime` alone;
+* `linux`: the time a program reads, `linux.time(clock.MONOTONIC)` alone;
 * `luaebpf.*`: the compiler's own modules, which a test reads from a body;
 * `linux.*`: the autogen constant tables, loaded from the same files the kernel scripts use;
 * `string`, `table`, `math`, `utf8`: the CLI's standard libraries, for building constants;
@@ -379,8 +380,8 @@ scripts, `linux.*` among them, and nothing else the CLI's Lua would: while the b
 the host installs, Lua or C, never stands in for a kernel script of its name.
 
 What a compiled function may reference from the body: constants (integers, booleans, strings,
-tables of those, folded), map proxies, runtime proxies, and other functions declared in the file.
-A body value of any other type reached from a compiled function is a compile error at the line
+tables of those, folded), map proxies, runtime proxies, `linux.time`, and other functions declared in
+the file. A body value of any other type reached from a compiled function is a compile error at the line
 that reaches it. A float is one: the body's own arithmetic is the kernel's, `10 / 4` is 2 there,
 but the CLI's libraries can still return one, as `math.sqrt` does.
 

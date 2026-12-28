@@ -51,6 +51,7 @@ instruction alone computes something else, the compiler emits what lies between:
 | `m[{len = len, net = net}]`, `m` keyed by a `struct` codec | the entry under the bytes `codec:pack` writes for the same fields: each at its offset, the padding zero; raises where a field does not fit | a key is one integer in a word of the frame; a store to the stack not aligned to its width, which the verifier refuses | each field in a word of the frame held for its constructor and its name; at the map's use, the key's bytes zeroed below the frame, each field loaded from its word, tested against its width and sign, which stops the program, swapped where the layout marks it `bigendian`, and stored at its offset in pieces aligned to their width |
 | `q:push(n)`, `q:push({port = port, length = length})` | `string.pack` or `codec:pack` packs the record, raising where a value does not fit, and `push` answers `false` where the queue is full | `bpf_map_push_elem` reads the record by address, and answers 0 or an errno, `-E2BIG` from a full queue | each field of a table in a word of the frame, as a struct key's; at the push, the record zeroed below the frame, the number, or each field loaded from its word, tested against its width and sign, which stops the program, swapped where the layout marks it `bigendian`, and stored at its offset; then the helper with the flags at `BPF_ANY`, its 0 turned into `true` and any other answer into `false` |
 | `v.field` of a struct value | the field the codec decodes, most significant byte first where the layout marks it `bigendian`, and a bitfield as the codec's view takes it out of its load | a load the verifier refuses until the program tests the lookup, in the kernel's byte order | a load at the field's offset and width, or, past offset 32767, the last an instruction holds, the offset added to a copy of the value's pointer and a load at 0; then a `BPF_END` to big-endian where the layout marks a field wider than a byte `bigendian`, and the sign extended where the field is signed; for a bitfield, the load that covers it shifted right and masked, and the weight of its sign bit taken twice where it is signed, as the view computes it |
+| `linux.time(clock.MONOTONIC)` | `ktime_get_ns()`, the kernel's monotonic clock | no instruction reads a clock | the helper `bpf_ktime_get_ns`, which reads the same clock with no lock; a call with no argument, one with another clock and one with a clock the program computes refused |
 | `return v`, the verdict | the kernel's Lua answers a value outside its type's actions, or a boolean, with the hook's fallback | `r0`, whose low 32 bits the kernel reads as an action, a boolean as 1 or 0 | `v` tested against the first and the last action, which stops the program outside them; a boolean refused, and so is a known `v` outside them |
 | any stop | the error, `<file>:<line>: <reason>`, which the hook logs, rate limited, in `luakfunc_invoke` | nothing: a program writes no log | a block per check, after the instructions where the function stops, that adds one to this CPU's count of the line's place in the map `luaebpf_errors`, then hands `bpf_trace_printk` the line, a constant of the object's `.data.luaebpf_errors`, under a window of `bpf_jiffies64` that lets ten lines through every five seconds, and goes on to them; a callee's stop is counted and logged by the callee alone |
 
@@ -1069,6 +1070,63 @@ Four frames, one after the other, on a little-endian kernel, over a queue that s
 Each run returns 2 but the last, which stops and returns 0, `XDP_ABORTED`. A kernel script that opens the
 queue with `map.queue("/sys/fs/bpf/lunatik/<script>/events", event)` pops `{port = 53, length = 64}`, then
 `{port = 443, length = 64}`, then nil.
+
+## The time
+
+```Lua
+local map    = require("bpf.map")
+local xdp    = require("bpf.xdp")
+local linux  = require("linux")
+local clock  = require("linux.clock")
+local action = require("linux.xdp").action
+
+local KEY   <const> = 1
+local BOUND <const> = 120 * 1000000000 -- two minutes, in nanoseconds
+
+local denied = map.lru_hash("denied", {key = "I4", value = "I8", entries = 1024})
+
+return xdp.program(function(_)
+	local since = denied[KEY]
+	if since and linux.time(clock.MONOTONIC) - since < BOUND then
+		return action.DROP
+	end
+	return action.PASS
+end, {default = action.PASS})
+```
+
+`linux.time` and `clock.MONOTONIC` are values of the body, so the call compiles to the helper alone,
+number 5, `bpf_ktime_get_ns`, which takes no argument. Instructions 0 to 14 look the entry up and read
+`since` into `r7`, as [Maps](#maps) does, or jump to 29 where there is none.
+
+```
+     line 14: if since and linux.time(clock.MONOTONIC) - since < BOUND then
+ 15  r9 = 1                        clock.MONOTONIC, in Lua register 3, which the helper does not read
+ 16  call 5                        bpf_ktime_get_ns
+ 17  r8 = r0                       the time
+ 18  r1 = r8
+ 19  r2 = r7                       since
+ 20  r1 -= r2
+ 21  r8 = r1                       the entry's age
+ 22  r9 = 120000000000 ll          BOUND, two slots
+ 24  r1 = r8
+ 25  if r1 s>= r9 goto 29          as old as the bound
+     line 15: return action.DROP
+ 26  to 28: r0 is 1, and the exit
+     line 17: return action.PASS
+ 29  to 31: r0 is 2, and the exit
+```
+
+No check here may stop the program, so it has no block that logs. The comparison is signed, so an entry
+written on another CPU a moment ahead of this one's read, whose age is below 0, is young. Three runs:
+
+| `denied[1]` | Path | The program returns |
+|-------------|------|---------------------|
+| none | nil, so 14 jumps to 29 | 2, `XDP_PASS` |
+| the clock 30 seconds before the run | the age is some 30000000000, under `BOUND` | 1, `XDP_DROP` |
+| the clock 130 seconds before the run | 25 jumps to 29 | 2, `XDP_PASS`, the entry still in the map |
+
+`bpftool prog run` returned these for the object loaded on Linux 6.8, arm64, the entries written with
+`bpftool map update` from the host's `CLOCK_MONOTONIC`.
 
 ## Loops
 

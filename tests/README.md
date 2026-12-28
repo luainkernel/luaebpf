@@ -504,6 +504,19 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   its own, and every other use of it, a key past the stack and an array, a
   field width and a key spec the object cannot carry are refused with their
   lines.
+- **time**: the clock a program reads, `linux.time(clock.MONOTONIC)`, over an
+  LRU hash whose entries hold the time they were written at and which nothing
+  deletes from. A TC and an XDP program whose first run writes the entry drop
+  on that run and on the next one, while the entry is younger than five
+  seconds, and pass once it is not; so does an XDP program whose first run is on
+  one CPU and the others on another; and one drops and then passes by the
+  entry a kernel script wrote with Lunatik's `linux.time`. A call with no
+  argument, after one that left `MONOTONIC` in the register its argument takes,
+  a call with `BOOTTIME` or with a number the program computes, and a call in
+  the body are refused with their messages and lines. The compiles read the
+  kernel scripts luaebpf installs, since the `linux.bpf` of an installed Lunatik
+  may lack `ktime_get_ns`. Skips the case of two CPUs on a host with one, and
+  the kernel script's where Lunatik is not installed.
 - **view**: `codec:view(p, at)` in a compiled function, a field read by name as
   one packet read at the view's offset plus the field's, over the five packets
   of `packets.lua` through `ctx:packet()` and through `skb:data()`, against the

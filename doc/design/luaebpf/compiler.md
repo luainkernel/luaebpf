@@ -392,6 +392,9 @@ what `frame.lua` holds of the function and `abstract.lua` of a register:
   `key.lua` packs there, and the refusal of every other use of one.
 * `runtime.lua`: the `run` method of a runtime, which `SELF` hands it, a call into the kernel Lua
   runtime, which `CALL` hands it, and the test of its answer, which `TEST` and `EQK` hand it.
+* `time.lua`: the call of `linux.time`, of the compile-time twin of the kernel's `linux`, which `CALL`
+  hands it: the helper `bpf_ktime_get_ns`, where the compiler holds `linux.clock.MONOTONIC` as the
+  argument.
 
 An opcode none of them lowers is refused with the reason `emit/init.lua` keeps for it, a positional
 table constructor's, `SETLIST`: "a table constructor cannot run in the kernel; build it in the file

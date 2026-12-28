@@ -14,6 +14,7 @@ file = {
 	'./lib/bpf/tc.lua',
 	'./lib/bpf/vmlinux.lua',
 	'./lib/bpf/xdp.lua',
+	'./lib/linux.lua',
 	'./lib/lunatik.lua',
 }
 dir = 'site'

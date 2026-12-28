@@ -309,6 +309,7 @@ where it names none; "refused" means
 | [`local flow = {proto = proto}`, then `flow.dport = dport`](09-luaebpf-by-example.md#a-struct-key) | a key of a map keyed by a `struct`, or a record of a queue of one, its fields given by name | never | a field is given by index or a computed name, or is not a number; `flow` is used other than as a map's key or a push's value, or copied into another local |
 | [`q:push(n)`, `q:push({port = port, length = length})`, `q` a queue](09-luaebpf-by-example.md#queues) | `true` with the record queued, or `false` where it is not, as where the queue is full | `n` does not fit its spec, or a field its width and sign | the push takes no value or more than one; `n` is not a number, or the value of a `struct` spec not a table the function builds; a field is missing or the codec lacks it; a known value does not fit; a field's offset is not a multiple of its width; `q[k]`, `q[k] = v`, another method |
 | [`v.field`, `v` a struct value](09-luaebpf-by-example.md#maps) | the field, or the bitfield taken out of its load | never | the field does not exist; a write |
+| [`linux.time(clock.MONOTONIC)`](09-luaebpf-by-example.md#the-time) | the kernel's monotonic clock, in nanoseconds ([The time](#the-time)) | never | no argument; another clock, or one the program computes; a call in the body |
 | [`return v`, the verdict](09-luaebpf-by-example.md#the-verdict) | `v`, an action of the program's type | `v` is no action of it | `v` may be nil or a boolean; a known `v` is no action |
 
 Besides what the table refuses, these are refused: a table constructor but as the key of a map
@@ -618,6 +619,58 @@ loads only under a GPL-compatible license ([The license](#the-license)). The hel
 `map_push_elem` of Lunatik's `linux.bpf`: over the kernel scripts of a Lunatik without it, a file that
 pushes is refused, "carries no 'func.map_push_elem'" ([Messages](#messages)).
 
+## The time
+
+A compiled function reads the time as a kernel script does, `linux.time(clock.MONOTONIC)`, in
+nanoseconds. A map's entry has no timeout, so one that is to hold for a while keeps the time it was
+written at. This program drops the packets of a flow for two minutes after a verdict against it:
+
+`quarantine.bpf.lua`:
+
+```Lua
+local map    = require("bpf.map")
+local tc     = require("bpf.tc")
+local linux  = require("linux")
+local clock  = require("linux.clock")
+local action = require("linux.tc").action
+
+local BOUND <const> = 120 * 1000000000 -- two minutes, in nanoseconds
+
+local denied = map.lru_hash("denied", {key = "I4", value = "I8", entries = 65536})
+
+return tc.program(function(skb)
+	local since = denied[skb:hash()]
+	if since and linux.time(clock.MONOTONIC) - since < BOUND then
+		return action.SHOT
+	end
+	return action.OK
+end, {default = action.OK})
+```
+
+The kernel script that decides the verdict writes the entry, and nothing has to delete it. `hash` is the
+flow's, and never 0, which `skb:hash()` gives for every packet that nothing hashed yet:
+
+```Lua
+local denied <close> = map.lru_hash("/sys/fs/bpf/lunatik/quarantine/denied", "I4", "I8")
+denied[hash] = linux.time(clock.MONOTONIC)
+```
+
+* The clock counts from the host's boot and stands still while the host is suspended, so the two minutes
+  are of a host that runs. No change of the host's date moves it.
+* Every CPU reads one clock, and a kernel script the same one, so a time either keeps in a map compares
+  with one a later run reads on any CPU. The program's read takes no lock, and of two close to each
+  other the later one may give a slightly lower time (`ktime_get_mono_fast_ns`,
+  `kernel/time/timekeeping.c`): an age may be below 0, which `<` takes as young.
+* A call with no argument, which in a kernel script reads the host's date, one with another clock and
+  one with a clock the program computes are refused, "linux.time reads linux.clock.MONOTONIC here, and
+  no other clock". So is a call in the body, which runs on the host when the file is compiled:
+  "linux.time is called in a compiled function, not in the body".
+* `linux` holds `time` alone in a program file.
+
+The read calls a helper the kernel gives a program under any license. Its number is `ktime_get_ns` of
+Lunatik's `linux.bpf`: over the kernel scripts of a Lunatik without it, a file that reads the time is
+refused, "carries no 'func.ktime_get_ns'" ([Messages](#messages)).
+
 ## Calls
 
 A compiled function calls a Lua function the program file declares, or one a kernel script it
@@ -924,6 +977,8 @@ Each refusal reads `luaebpf: <file>:<line>: <message>`.
 | lunatik.runtime takes a script | `lunatik.runtime()` | `lunatik.runtime("limits")` |
 | a runtime is called through its method; write 'limits:run(...)' | `limits(1)` | `limits:run(1)` |
 | a runtime has no method 'call'; write 'limits:run(...)' | `limits:call(1)` | `limits:run(1)` |
+| linux.time reads linux.clock.MONOTONIC here, and no other clock | `linux.time()`, `linux.time(clock.BOOTTIME)` | `linux.time(clock.MONOTONIC)` |
+| linux.time is called in a compiled function, not in the body | `local start = linux.time(clock.MONOTONIC)` in the body | the call in the function |
 | the function needs 528 bytes of stack, over the 512 eBPF allows | a call into a runtime named by 480 bytes | a shorter name |
 | the function compiles to `<n>` instructions, and a jump in it spans more than the `<S16_MAX>` a jump reaches | a function of eleven hundred reads of the packet | part of it in a function it calls |
 | `'<method>' takes the <receiver>, not a <type>`, e.g. 'getbyte' takes the packet, not a packet that may be nil | a method called on a variable a loop sets to another value, e.g. `p:getbyte(i)` in a loop that sets `p = nil` | a variable of its own for the other value |
@@ -948,9 +1003,9 @@ Each refusal reads `luaebpf: <file>:<line>: <message>`.
 
 The body requires a kernel script from `/lib/modules/lua/`, where Lunatik installs them, and one
 missing there from the ones luaebpf installs, which a host with no Lunatik compiles with: `class`,
-`struct` and the tables `linux.bpf`, `linux.btf`, `linux.errno`, `linux.eth`, `linux.limits`,
-`linux.ratelimit` and `linux.xdp`, with `action` alone of `linux.tc` and `ipproto` alone of
-`linux.socket`. The directory `--scripts` names is read alone.
+`struct` and the tables `linux.bpf`, `linux.btf`, `linux.clock`, `linux.errno`, `linux.eth`,
+`linux.limits`, `linux.ratelimit` and `linux.xdp`, with `action` alone of `linux.tc` and `ipproto` alone
+of `linux.socket`. The directory `--scripts` names is read alone.
 
 Kernel scripts older than the compiler, under `/lib/modules/lua/` or the directory `--scripts` names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of
@@ -1103,7 +1158,7 @@ whole size, so the object carries only those and loads on any kernel of that lay
   the chunk of the program file
          |
          | 2. the Lua of the CLI (lua5.5) runs the body from that chunk;
-         |    require finds bpf.xdp, bpf.tc, bpf.map and lunatik,
+         |    require finds bpf.xdp, bpf.tc, bpf.map, lunatik and linux,
          |    then the kernel scripts under /lib/modules/lua/ and the ones
          |    luaebpf installs, or the --scripts directory alone
          v

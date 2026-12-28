@@ -50,12 +50,12 @@ function reader:unsigned(size)
 end
 
 function reader:varint()
-	local x, b = 0, nil
+	local value = 0
 	repeat
-		b = self:byte()
-		x = (x << 7) | (b & VARINT)
-	until b & MORE == 0
-	return x
+		local byte = self:byte()
+		value = (value << 7) | (byte & VARINT)
+	until byte & MORE == 0
+	return value
 end
 
 -- loadInteger: the sign in the lowest bit

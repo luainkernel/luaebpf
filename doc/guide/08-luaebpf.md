@@ -238,7 +238,8 @@ $ sudo bpftool prog tracelog
 
 The line goes to the kernel's trace ring through `bpf_trace_printk`, not to the kernel log a kernel
 script's callback writes its error to: `bpftool prog tracelog` prints the ring as it fills, as
-`/sys/kernel/tracing/trace_pipe` does, and the file is named as `luaebpf` was given it. The
+`/sys/kernel/tracing/trace_pipe` does, and the file is named as `luaebpf` was given it, or by its name
+alone under [`--strip`](#the-command). The
 helper limits nothing, so the program does, as the kernel's own log does: ten lines every five
 seconds at most, `DEFAULT_RATELIMIT_BURST` lines every `DEFAULT_RATELIMIT_INTERVAL` jiffies, counted
 for all the programs of an object together, so a program that stops on every packet logs the first
@@ -1018,7 +1019,7 @@ table lacks one of the two, the compile refuses that verdict, or the program sto
 ## The command
 
 ```
-luaebpf [--btf=<file>] [--scripts=<dir>] [-o <object>] <program>
+luaebpf [--btf=<file>] [--scripts=<dir>] [--strip] [-o <object>] <program>
 luaebpf --errors <root>
 luaebpf run --dev=<ifname> <object> <root>
 luaebpf stop <root>...
@@ -1037,6 +1038,19 @@ word alone: a program file of that name compiles as `luaebpf ./run`.
 It exits 0 when done, 1 with `luaebpf: <message>` on stderr for a program file it refuses, an object it
 cannot write, errors it cannot read, a run or a stop that fails or a directory with no program running,
 and 2 with the message and the usage for a wrong command line.
+
+An object holds the text of each Lua line it was compiled from, which the verifier's log quotes, and the
+path of each source file. `--strip` writes one without them, to distribute without its source: it names
+each file without its directory, so two files of one name are not told apart. It keeps the line numbers,
+which Lua's own strip, `luac -s`, removes, so a stop still logs `protocols.bpf.lua:18: out of bounds`, and it
+keeps the names of the functions, the programs, the maps and the runtimes. Before Linux 6.9 the
+verifier's log names no line of a stripped object. From Lua, the option is a field of the fourth argument:
+
+```Lua
+local luaebpf = require("luaebpf")
+
+local object = luaebpf.compile("protocols.bpf.lua", nil, nil, {strip = true})
+```
 
 ## Running a program without Lunatik
 

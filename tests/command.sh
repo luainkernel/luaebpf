@@ -120,12 +120,14 @@ misused() {
 		takes nothing after the program file|pass.bpf.lua run
 		unknown option --object|--object=pass.o pass.bpf.lua
 		-o takes a value|-o
+		--strip takes no value|--strip=yes pass.bpf.lua
 		--errors takes no value|--errors=$ROOT
 		--errors takes a root|--errors
 		--errors takes nothing after the root|--errors $ROOT $ROOT
-		--errors takes no -o, --btf or --scripts|--errors -o pass.o $ROOT
-		--errors takes no -o, --btf or --scripts|--errors --btf=/sys/kernel/btf/vmlinux $ROOT
-		--errors takes no -o, --btf or --scripts|--errors --scripts=empty $ROOT
+		--errors takes no -o, --btf, --scripts or --strip|--errors -o pass.o $ROOT
+		--errors takes no -o, --btf, --scripts or --strip|--errors --btf=/sys/kernel/btf/vmlinux $ROOT
+		--errors takes no -o, --btf, --scripts or --strip|--errors --scripts=empty $ROOT
+		--errors takes no -o, --btf, --scripts or --strip|--errors --strip $ROOT
 		run needs --dev|run pass.bpf.o $ROOT
 		--dev takes a value|run --dev
 		run takes an object and a root|run --dev=$LUAEBPF_DEV pass.bpf.o

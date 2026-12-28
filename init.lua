@@ -31,6 +31,7 @@
 --
 -- local object = luaebpf.compile("filter.bpf.lua")
 -- local image = luaebpf.compile("filter.bpf.lua", "build/vmlinux.btf", "staging/lib/modules/lua")
+-- local stripped = luaebpf.compile("filter.bpf.lua", nil, nil, {strip = true})
 
 require("luaebpf.standalone") -- ahead of the modules that require lunatik.class and lunatik.config
 
@@ -99,6 +100,8 @@ end
 -- @tparam[opt] string scripts the one directory the body's `require` reads the kernel scripts from,
 --   laid out as `/lib/modules/lua` is; when absent, `/lib/modules/lua` and then the kernel
 --   scripts luaebpf installs, for a module the first lacks
+-- @tparam[opt] table options `{strip = true}` for an object that holds no text of a source line and
+--   names each source file without its directory
 -- @treturn string the BPF ELF object
 -- @treturn table a line per call into the kernel Lua runtime the compiler met, in that order,
 --   `<file>:<line>: calls the runtime '<name>'`
@@ -111,7 +114,7 @@ end
 --   scripts under <scripts> predate the compiler` when the kernel script at `<script>` does not
 --   carry a table or entry the compiler reads, as `func.map_lookup_elem`, and `'<name>' is declared
 --   twice` when a scheduler takes the name of a map or of `luaebpf_errors`
-function luaebpf.compile(path, btffile, scripts)
+function luaebpf.compile(path, btffile, scripts, options)
 	local chunk = proto.load(path)
 	programs.reset()
 	maps.reset()
@@ -126,6 +129,7 @@ function luaebpf.compile(path, btffile, scripts)
 	local default = path:match("([^/]+)$"):gsub("%.bpf%.lua$", ""):gsub("%.lua$", "")
 	for _, program in ipairs(declared) do
 		program.name = program.name or default
+		program.strip = options and options.strip
 	end
 	local object, calls = writer.write(declared, os.getenv(DROP))
 	vmlinux.check(emit.bigendian)

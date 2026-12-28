@@ -8,7 +8,7 @@ local luaebpf = require("luaebpf")
 local shell   = require("luaebpf.shell")
 
 local USAGE <const> = [=[
-usage: luaebpf [--btf=<file>] [--scripts=<dir>] [-o <object>] <program>
+usage: luaebpf [--btf=<file>] [--scripts=<dir>] [--strip] [-o <object>] <program>
        luaebpf --errors <root>
        luaebpf run --dev=<ifname> <object> <root>
        luaebpf stop <root>...]=]
@@ -35,7 +35,8 @@ end
 
 -- the name each spelling of an option stores its value under, where the command line names no verb
 local options = {["-o"] = "output", ["--output"] = "output", ["--btf"] = "btf", ["--scripts"] = "scripts",
-	["--errors"] = "errors"}
+	["--strip"] = "strip", ["--errors"] = "errors"}
+local flags = {errors = true, strip = true}
 
 -- fills parsed with the options from the index on, and returns the index of the first operand
 local function parse(parsed, names, index)
@@ -44,7 +45,7 @@ local function parse(parsed, names, index)
 		local spelling, value = arg[index]:match("^(%-%-[^=]+)=(.*)$")
 		spelling = spelling or arg[index]
 		local name = names[spelling] or misuse("unknown option " .. spelling)
-		if name == "errors" then
+		if flags[name] then
 			value = value == nil or misuse(spelling .. " takes no value")
 		elseif value == nil then
 			index = index + 1
@@ -68,8 +69,12 @@ local function attached(root)
 	return os.execute("ls -- " .. shell.quote(root) .. "/*-link > /dev/null 2>&1")
 end
 
+local function compiles(parsed)
+	return parsed.output or parsed.btf or parsed.scripts or parsed.strip
+end
+
 local function errors(parsed, ...)
-	if parsed.output or parsed.btf or parsed.scripts then misuse("--errors takes no -o, --btf or --scripts") end
+	if compiles(parsed) then misuse("--errors takes no -o, --btf, --scripts or --strip") end
 	local root = operand("--errors takes", "root", ...)
 	local places = must(luaebpf.errors(root))
 	-- no places: a program that stops nowhere, or no program
@@ -83,7 +88,7 @@ end
 
 local function compile(parsed, ...)
 	local program = operand("takes", "program file", ...)
-	local object, calls = luaebpf.compile(program, parsed.btf, parsed.scripts)
+	local object, calls = luaebpf.compile(program, parsed.btf, parsed.scripts, {strip = parsed.strip})
 	local file = must(io.open(parsed.output or program:gsub("%.lua$", "") .. ".o", "wb"))
 	must(file:write(object))
 	must(file:close())

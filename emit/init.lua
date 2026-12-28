@@ -208,8 +208,9 @@ end
 -- Lowers one Lua function into a code buffer, left on the frame's `code`.
 -- @local
 -- @function lower
--- @tparam table frame the frame: `fn`, `proto`, `chunk`, `params`, `default`, `isprogram`, `drop`
--- @raise `<file>:<line>: <reason>` for every construct the subset refuses
+-- @tparam table frame the frame: `fn`, `proto`, `chunk`, the path a refusal names, `file`, the name a
+--   stop logs, `params`, `default`, `isprogram`, `drop`
+-- @raise `<chunk>:<line>: <reason>` for every construct the subset refuses
 local function lower(frame)
 	frame:stack(1, frame:depth())
 	frame:check(1, not frame.proto.isvararg, VARARG)
@@ -262,6 +263,7 @@ local function compile(unit, fn, read, name, params, isprogram)
 		default = unit.default, isprogram = isprogram, name = identifier(unit, name), loops = {},
 	}
 	frame.chunk = frame.proto.source:gsub("^@", "")
+	frame.file = unit.strip and frame.chunk:match("[^/]*$") or frame.chunk
 	frame:check(nil, not isprogram or read.numparams <= #params, "a program takes %s",
 		#params == 1 and "one argument, the context" or "no argument")
 	unit.lowering[fn] = true
@@ -309,8 +311,8 @@ end
 ---
 -- Compiles one program: its function, and every function that function reaches.
 -- @function luaebpf.emit.program
--- @tparam table program `{name, fn, default, error, drop, names, places, context, kfunc, actions}`,
---   `context` nil for a program that takes no argument
+-- @tparam table program `{name, fn, default, error, drop, strip, names, places, context, kfunc,
+--   actions}`, `context` nil for a program that takes no argument
 -- @treturn table the frames, the program's own first
 -- @raise `a program takes one argument, the context`, or `a program takes no argument` where
 --   `context` is nil, and `<file>:<line>: <reason>` for every construct the subset refuses
@@ -318,7 +320,7 @@ function emit.program(program)
 	local unit = {
 		functions = {}, order = {}, lowering = {}, names = program.names or {}, places = program.places,
 		default = program.default, error = program.error, drop = program.drop, context = program.context,
-		kfunc = program.kfunc, actions = program.actions,
+		kfunc = program.kfunc, actions = program.actions, strip = program.strip,
 		-- no lowering can require luaebpf.emit back; read here, after the body that may set them ran
 		maygoto = emit.maygoto, unaligned = emit.unaligned, bigendian = emit.bigendian,
 		-- read here, at each compile, so from the directory luaebpf.proto.scripts named for it

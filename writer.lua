@@ -70,8 +70,8 @@ end
 
 local function lineinfo(types, frame, at, cache)
 	local records, lines, previous = {}, frame.code:sourcelines(), nil
-	local file = types:string(frame.chunk)
-	local text = sources(frame.chunk, cache)
+	local file = types:string(frame.file)
+	local text = frame.unit.strip and {} or sources(frame.chunk, cache)
 	for i = 1, #lines do
 		if lines[i] ~= previous then
 			table.insert(records, types:lineinfo(at + (i - 1) * insn.SIZE, file,
@@ -437,7 +437,7 @@ end
 -- Lowers the programs and writes the object that carries them.
 -- @function luaebpf.writer.write
 -- @tparam table declared the programs `luaebpf.programs` holds, in declaration order, each named,
---   under the one license they carry
+--   under the one license they carry, and each with `strip` where the object holds no source text
 -- @tparam[opt] string hook the mechanism `LUAEBPF_DROP` names, which the object is written without
 -- @treturn string the BPF ELF object
 -- @treturn table a line per call into the kernel Lua runtime the compiler met, in that order,

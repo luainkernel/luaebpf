@@ -108,7 +108,9 @@ the byte order of the kernel `lunatik.config` describes:
 * `.BTF`, a `FUNC` and its `FUNC_PROTO` for each compiled function, every parameter a `long`, a
   program's result an `int` and a subprogram's a `long`, a program global and a subprogram static;
 * `.BTF.ext`, each function's `func_info`, and the `line_info` that quotes the Lua line each
-  instruction came from, which is how the verifier's log quotes the program file;
+  instruction came from, which is how the verifier's log quotes the program file. Under `--strip` each
+  has an empty text and names the file without its directory, as the lines of `.data.luaebpf_errors`
+  do: the records stay, since libbpf refuses a `.BTF.ext` with none;
 * `.ksyms`, a `DATASEC` listing a `FUNC` of extern linkage for each kfunc a call names, the
   runtime's and the iterator's, whose prototype libbpf compares with the kernel's kind by kind, and
   an undefined symbol of no type, which the call's relocation names: libbpf resolves the kfunc in

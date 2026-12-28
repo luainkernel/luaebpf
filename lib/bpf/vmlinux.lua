@@ -194,21 +194,6 @@ local function member(self, at, index, kflag)
 	return nameoff, typeid, bit, bitfield
 end
 
-local function members(self, at, vlen, kflag)
-	local fields, bitfields = {}, {}
-	for i = 0, vlen - 1 do
-		local nameoff, typeid, bit, bitfield = member(self, at, i, kflag)
-		local size, signed, big = scalar(self, typeid)
-		if size ~= nil and bitfield == 0 and bit % BYTE == 0 then
-			table.insert(fields, {name = name(self, nameoff), offset = bit // BYTE,
-				size = size, signed = signed, bigendian = big or nil})
-		elseif size ~= nil and bitfield ~= 0 then
-			addbitfield(self, bitfields, nameoff, bit, bitfield, size, signed)
-		end
-	end
-	return fields, bitfields
-end
-
 local function reader()
 	if cached == nil then
 		local file, err = io.open(source, "rb")
@@ -282,7 +267,17 @@ end
 function vmlinux.layout(what)
 	local self = reader()
 	local at, vlen, kflag, size = struct(self, what)
-	local fields, bitfields = members(self, at, vlen, kflag)
+	local fields, bitfields = {}, {}
+	for i = 0, vlen - 1 do
+		local nameoff, typeid, bit, bitfield = member(self, at, i, kflag)
+		local width, signed, big = scalar(self, typeid)
+		if width ~= nil and bitfield == 0 and bit % BYTE == 0 then
+			table.insert(fields, {name = name(self, nameoff), offset = bit // BYTE,
+				size = width, signed = signed, bigendian = big or nil})
+		elseif width ~= nil and bitfield ~= 0 then
+			addbitfield(self, bitfields, nameoff, bit, bitfield, width, signed)
+		end
+	end
 	return {size = size, fields = fields, bitfields = bitfields}
 end
 

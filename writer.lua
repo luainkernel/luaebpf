@@ -323,7 +323,7 @@ local function reserve(names, declared)
 	end
 	for _, ops in ipairs(structops.declared()) do
 		if names[ops.name] then
-			error(("'%s' is declared twice"):format(ops.name), 0)
+			error(string.format("'%s' is declared twice", ops.name), 0)
 		end
 		names[ops.name] = true
 	end

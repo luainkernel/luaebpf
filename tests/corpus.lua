@@ -222,7 +222,7 @@ end
 function corpus.bytes(packed, how)
 	local out = {}
 	for i = 1, #packed do
-		insert(out, (how or "%d"):format(packed:byte(i)))
+		insert(out, string.format(how or "%d", packed:byte(i)))
 	end
 	return concat(out, " ")
 end

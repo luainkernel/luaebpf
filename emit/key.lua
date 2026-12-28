@@ -29,7 +29,7 @@ local FIELD  <const> = "map key or value field"
 -- instruction that copied it out of its constructor's register, as `copied`. Its register holds no word:
 -- each field waits in a word of the frame until a handler packs the table.
 -- @type luaebpf.emit.key.mapkey
-local mapkey = abstract.base:new{}
+local mapkey = abstract.value{}
 
 local key = {}
 
@@ -95,13 +95,13 @@ end
 ---
 -- The key two paths carry: the constructor where both agree on it, the fields both gave, and a copy
 -- either made. The key itself where the join leaves it as it is, so the walk settles. A value of
--- another type joins as `luaebpf.emit.abstract.base:join` does.
+-- another type joins as `luaebpf.emit.abstract.Value:join` does.
 -- @function luaebpf.emit.key.mapkey:join
--- @tparam luaebpf.emit.abstract.base other the value of the other path
--- @treturn luaebpf.emit.abstract.base
+-- @tparam luaebpf.emit.abstract.Value other the value of the other path
+-- @treturn luaebpf.emit.abstract.Value
 function mapkey:join(other)
 	if not key.is(other) then
-		return abstract.base.join(self, other)
+		return other:join(self)
 	end
 	local site = self.site == other.site and self.site or nil
 	local given, widened = meet(self.given, site ~= nil and other.given or {})
@@ -112,7 +112,7 @@ end
 ---
 -- Whether the other value is this very key, which a join that widens nothing answers.
 -- @function luaebpf.emit.key.mapkey:same
--- @tparam luaebpf.emit.abstract.base other
+-- @tparam luaebpf.emit.abstract.Value other
 -- @treturn boolean
 function mapkey:same(other)
 	return self == other

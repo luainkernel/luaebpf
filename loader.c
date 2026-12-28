@@ -422,13 +422,11 @@ static int lualoader_scheduler(lua_State *L)
 {
 	lualoader_t *loader = luaL_checkudata(L, 1, LUALOADER_OBJECT);
 	struct bpf_map *map;
+	int found = 0;
 
 	bpf_object__for_each_map(map, loader->object)
-		if (lualoader_isstructops(map)) {
-			lua_pushboolean(L, 1);
-			return 1;
-		}
-	lua_pushboolean(L, 0);
+		found |= lualoader_isstructops(map);
+	lua_pushboolean(L, found);
 	return 1;
 }
 

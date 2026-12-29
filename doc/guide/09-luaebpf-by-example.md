@@ -1,7 +1,5 @@
 # Lua to eBPF by example
 
-**Experimental**, as [Compiling Lua to eBPF](08-luaebpf.md) is.
-
 What a compiled function computes, construct by construct. The table below says what Lua computes,
 what the eBPF instruction alone would compute and what the compiler emits between the two. Each
 section after it compiles a program file whose operands come from the packet, so that `lunatic`

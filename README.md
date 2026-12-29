@@ -24,9 +24,6 @@ sudo luaebpf run --dev=eth0 runt.bpf.o /sys/fs/bpf/runt
 sudo luaebpf stop /sys/fs/bpf/runt
 ```
 
-**Experimental.** The compiler, the modules a program file's body requires and the part of Lua it
-compiles may change in a minor release.
-
 `luaebpf`, which compiles a program file, runs and stops the program and reports its errors, needs no
 Lunatik on the host; a program that hands packets to a kernel script is attached by `lunatik run --dev`,
 a command of an installed Lunatik. `make` builds

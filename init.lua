@@ -22,9 +22,6 @@
 -- where Lunatik installs them, and then from the ones luaebpf installs, which a host with no Lunatik
 -- compiles with. So a build host compiles for the kernel an image ships when `make` was handed that
 -- kernel's tree and the compiler its BTF and the image's kernel scripts.
---
--- Experimental: the compiler, the command `luaebpf`, `lunatik run --dev` and the modules a program file's
--- body requires may change in a minor release.
 -- @module luaebpf
 -- @usage
 -- local luaebpf = require("luaebpf")

@@ -1,9 +1,5 @@
 # Compiling Lua to eBPF
 
-**Experimental.** The compiler and what a program file reaches through it, `luaebpf`,
-`lunatik run --dev`, the modules a program file's body requires and the part of Lua it compiles,
-may change in a minor release.
-
 A program file is a Lua file whose functions become eBPF programs, which the kernel runs natively
 on each packet a device receives or sends. `luaebpf` compiles it on the host, `luaebpf run`
 attaches it, or `lunatik run --dev` where Lunatik's kernel scripts take part, and a map it declares

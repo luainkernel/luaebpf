@@ -118,59 +118,59 @@
  value of it does under each opcode that reads it.</td>
 	</tr>
 </table></div>
-<h2 id="Class_luaebpf_emit_abstract_base">Class luaebpf.emit.abstract.base </h2>
+<h2 id="Class_luaebpf_emit_abstract_Value">Class luaebpf.emit.abstract.Value </h2>
 <div class="tbl"><table class="function_list">
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.base:exact">luaebpf.emit.abstract.base:exact ()</a></td>
+	<td class="name"><a href="#luaebpf.emit.abstract.Value:exact">luaebpf.emit.abstract.Value:exact ()</a></td>
 	<td class="summary">Whether a value&rsquo;s type names one Lua type.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.base:handler">luaebpf.emit.abstract.base:handler (op)</a></td>
+	<td class="name"><a href="#luaebpf.emit.abstract.Value:handler">luaebpf.emit.abstract.Value:handler (op)</a></td>
 	<td class="summary">The handler the value&rsquo;s type, or its kind, declares for an opcode that reads the value: <code>nil</code> for a
  register a join left with several types, and for a type or a kind that declares none, where the
  opcode does what it does with any other value.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.base:hasmethods">luaebpf.emit.abstract.base:hasmethods ()</a></td>
+	<td class="name"><a href="#luaebpf.emit.abstract.Value:hasmethods">luaebpf.emit.abstract.Value:hasmethods ()</a></td>
 	<td class="summary">Whether a method can be read off a value: a proxy, or a value whose type lowers a method called on it.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.base:held">luaebpf.emit.abstract.base:held ()</a></td>
+	<td class="name"><a href="#luaebpf.emit.abstract.Value:held">luaebpf.emit.abstract.Value:held ()</a></td>
 	<td class="summary">Whether the compiler holds the value itself, rather than the register.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.base:isinteger">luaebpf.emit.abstract.base:isinteger ()</a></td>
+	<td class="name"><a href="#luaebpf.emit.abstract.Value:isinteger">luaebpf.emit.abstract.Value:isinteger ()</a></td>
 	<td class="summary">Whether a value is a number and nothing else.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.base:ismethod">luaebpf.emit.abstract.base:ismethod ()</a></td>
+	<td class="name"><a href="#luaebpf.emit.abstract.Value:ismethod">luaebpf.emit.abstract.Value:ismethod ()</a></td>
 	<td class="summary">Whether a value is a method read off its receiver.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.base:isoptional">luaebpf.emit.abstract.base:isoptional ()</a></td>
+	<td class="name"><a href="#luaebpf.emit.abstract.Value:isoptional">luaebpf.emit.abstract.Value:isoptional ()</a></td>
 	<td class="summary">Whether a value may be an optional number the program has not tested.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.base:join">luaebpf.emit.abstract.base:join (other)</a></td>
+	<td class="name"><a href="#luaebpf.emit.abstract.Value:join">luaebpf.emit.abstract.Value:join (other)</a></td>
 	<td class="summary">The join of the value with the one another path carries: the types of both, the compile-time value
  only where every path agrees on it, the map a lookup came from where the other path agrees on it or
  is nil, and the codec a view reads with where every path agrees on it.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.base:maybe">luaebpf.emit.abstract.base:maybe (mask)</a></td>
+	<td class="name"><a href="#luaebpf.emit.abstract.Value:maybe">luaebpf.emit.abstract.Value:maybe (mask)</a></td>
 	<td class="summary">Whether a value may be of a type of the mask, which a join leaves as one of several.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.base:named">luaebpf.emit.abstract.base:named (otherwise)</a></td>
+	<td class="name"><a href="#luaebpf.emit.abstract.Value:named">luaebpf.emit.abstract.Value:named (otherwise)</a></td>
 	<td class="summary">The value&rsquo;s name quoted, or what the caller says of one with none.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.base:same">luaebpf.emit.abstract.base:same (other)</a></td>
+	<td class="name"><a href="#luaebpf.emit.abstract.Value:same">luaebpf.emit.abstract.Value:same (other)</a></td>
 	<td class="summary">Whether two values of the abstract state are the same value: the same type, constant, map and
  codec.</td>
 	</tr>
 	<tr>
-	<td class="name"><a href="#luaebpf.emit.abstract.base:typename">luaebpf.emit.abstract.base:typename ()</a></td>
+	<td class="name"><a href="#luaebpf.emit.abstract.Value:typename">luaebpf.emit.abstract.Value:typename ()</a></td>
 	<td class="summary">The name a refusal gives a value: its kind&rsquo;s, where the kind has one, the Lua type of one the
  compiler holds, its type&rsquo;s name, or a join&rsquo;s as the type it holds first and what else it may be, nil
  last, so that a refusal never names it as one type.</td>
@@ -278,17 +278,18 @@
 
 </dd>
 </dl>
-    <h2 class="section-header" id="Class_luaebpf_emit_abstract_base-details"><a name="Class_luaebpf_emit_abstract_base"></a><a name="luaebpf.emit.abstract.base"></a>Class luaebpf.emit.abstract.base  in detail</h2>
+    <h2 class="section-header" id="Class_luaebpf_emit_abstract_Value-details"><a name="Class_luaebpf_emit_abstract_Value"></a><a name="luaebpf.emit.abstract.Value"></a>Class luaebpf.emit.abstract.Value  in detail</h2>
 
           <div class="section-description">
           A value of the abstract state, what the compiler knows of a Lua register: <code>t</code> its type, <code>k</code> the
  compile-time value it holds, <code>name</code> what the source calls it, <a href="../modules/luaebpf.emit.map.html">map</a> the map a lookup came from,
  <a href="../modules/luaebpf.codec.html">codec</a> the codec a view reads with, and <code>recv</code> and <code>register</code> the receiver a method was read off and
  the register it was read into.  A type whose values hold more than these, and join by it, derives its
- own class, with a <a href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base:join">join</a> and a <a href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base:same">same</a>. A register no path set holds <a href="../modules/luaebpf.emit.abstract.html#unset">luaebpf.emit.abstract.unset</a>.
+ own class from what <a href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.value">luaebpf.emit.abstract.value</a> answers, with a <a href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.Value:join">join</a> and a <a href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.Value:same">same</a>. A register no
+ path set holds <a href="../modules/luaebpf.emit.abstract.html#unset">luaebpf.emit.abstract.unset</a>.
           </div>
     <dl class="function">
-    <dt id="luaebpf.emit.abstract.base:exact"><a name="luaebpf.emit.abstract.base:exact"></a><strong>luaebpf.emit.abstract.base:exact ()</strong></dt>
+    <dt id="luaebpf.emit.abstract.Value:exact"><a name="luaebpf.emit.abstract.Value:exact"></a><strong>luaebpf.emit.abstract.Value:exact ()</strong></dt>
     <dd>
     Whether a value&rsquo;s type names one Lua type.  A join widens a register to several, and the bits say
  which for none of them: false, nil and the integer zero are one word.
@@ -306,7 +307,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.abstract.base:handler"><a name="luaebpf.emit.abstract.base:handler"></a><strong>luaebpf.emit.abstract.base:handler (op)</strong></dt>
+    <dt id="luaebpf.emit.abstract.Value:handler"><a name="luaebpf.emit.abstract.Value:handler"></a><strong>luaebpf.emit.abstract.Value:handler (op)</strong></dt>
     <dd>
     The handler the value&rsquo;s type, or its kind, declares for an opcode that reads the value: <code>nil</code> for a
  register a join left with several types, and for a type or a kind that declares none, where the
@@ -332,7 +333,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.abstract.base:hasmethods"><a name="luaebpf.emit.abstract.base:hasmethods"></a><strong>luaebpf.emit.abstract.base:hasmethods ()</strong></dt>
+    <dt id="luaebpf.emit.abstract.Value:hasmethods"><a name="luaebpf.emit.abstract.Value:hasmethods"></a><strong>luaebpf.emit.abstract.Value:hasmethods ()</strong></dt>
     <dd>
     Whether a method can be read off a value: a proxy, or a value whose type lowers a method called on it.
 
@@ -349,7 +350,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.abstract.base:held"><a name="luaebpf.emit.abstract.base:held"></a><strong>luaebpf.emit.abstract.base:held ()</strong></dt>
+    <dt id="luaebpf.emit.abstract.Value:held"><a name="luaebpf.emit.abstract.Value:held"></a><strong>luaebpf.emit.abstract.Value:held ()</strong></dt>
     <dd>
     Whether the compiler holds the value itself, rather than the register.
 
@@ -366,7 +367,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.abstract.base:isinteger"><a name="luaebpf.emit.abstract.base:isinteger"></a><strong>luaebpf.emit.abstract.base:isinteger ()</strong></dt>
+    <dt id="luaebpf.emit.abstract.Value:isinteger"><a name="luaebpf.emit.abstract.Value:isinteger"></a><strong>luaebpf.emit.abstract.Value:isinteger ()</strong></dt>
     <dd>
     Whether a value is a number and nothing else.
 
@@ -383,7 +384,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.abstract.base:ismethod"><a name="luaebpf.emit.abstract.base:ismethod"></a><strong>luaebpf.emit.abstract.base:ismethod ()</strong></dt>
+    <dt id="luaebpf.emit.abstract.Value:ismethod"><a name="luaebpf.emit.abstract.Value:ismethod"></a><strong>luaebpf.emit.abstract.Value:ismethod ()</strong></dt>
     <dd>
     Whether a value is a method read off its receiver.
 
@@ -400,7 +401,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.abstract.base:isoptional"><a name="luaebpf.emit.abstract.base:isoptional"></a><strong>luaebpf.emit.abstract.base:isoptional ()</strong></dt>
+    <dt id="luaebpf.emit.abstract.Value:isoptional"><a name="luaebpf.emit.abstract.Value:isoptional"></a><strong>luaebpf.emit.abstract.Value:isoptional ()</strong></dt>
     <dd>
     Whether a value may be an optional number the program has not tested.
 
@@ -417,7 +418,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.abstract.base:join"><a name="luaebpf.emit.abstract.base:join"></a><strong>luaebpf.emit.abstract.base:join (other)</strong></dt>
+    <dt id="luaebpf.emit.abstract.Value:join"><a name="luaebpf.emit.abstract.Value:join"></a><strong>luaebpf.emit.abstract.Value:join (other)</strong></dt>
     <dd>
     The join of the value with the one another path carries: the types of both, the compile-time value
  only where every path agrees on it, the map a lookup came from where the other path agrees on it or
@@ -428,7 +429,7 @@
     <h3>Parameters</h3>
     <ul>
         <li><span class="parameter">other</span>
-            <span class="types"><a class="type" href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base">luaebpf.emit.abstract.base</a></span>
+            <span class="types"><a class="type" href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.Value">luaebpf.emit.abstract.Value</a></span>
 
         </li>
     </ul>
@@ -436,7 +437,7 @@
     <h3>Returns</h3>
     <ol>
 
-           <span class="types"><a class="type" href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base">luaebpf.emit.abstract.base</a></span>
+           <span class="types"><a class="type" href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.Value">luaebpf.emit.abstract.Value</a></span>
         one of the two where the join leaves it as it is
     </ol>
 
@@ -444,7 +445,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.abstract.base:maybe"><a name="luaebpf.emit.abstract.base:maybe"></a><strong>luaebpf.emit.abstract.base:maybe (mask)</strong></dt>
+    <dt id="luaebpf.emit.abstract.Value:maybe"><a name="luaebpf.emit.abstract.Value:maybe"></a><strong>luaebpf.emit.abstract.Value:maybe (mask)</strong></dt>
     <dd>
     Whether a value may be of a type of the mask, which a join leaves as one of several.
 
@@ -468,7 +469,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.abstract.base:named"><a name="luaebpf.emit.abstract.base:named"></a><strong>luaebpf.emit.abstract.base:named (otherwise)</strong></dt>
+    <dt id="luaebpf.emit.abstract.Value:named"><a name="luaebpf.emit.abstract.Value:named"></a><strong>luaebpf.emit.abstract.Value:named (otherwise)</strong></dt>
     <dd>
     The value&rsquo;s name quoted, or what the caller says of one with none.
 
@@ -492,7 +493,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.abstract.base:same"><a name="luaebpf.emit.abstract.base:same"></a><strong>luaebpf.emit.abstract.base:same (other)</strong></dt>
+    <dt id="luaebpf.emit.abstract.Value:same"><a name="luaebpf.emit.abstract.Value:same"></a><strong>luaebpf.emit.abstract.Value:same (other)</strong></dt>
     <dd>
     Whether two values of the abstract state are the same value: the same type, constant, map and
  codec.
@@ -501,7 +502,7 @@
     <h3>Parameters</h3>
     <ul>
         <li><span class="parameter">other</span>
-            <span class="types"><a class="type" href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base">luaebpf.emit.abstract.base</a></span>
+            <span class="types"><a class="type" href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.Value">luaebpf.emit.abstract.Value</a></span>
 
         </li>
     </ul>
@@ -517,7 +518,7 @@
 
 
 </dd>
-    <dt id="luaebpf.emit.abstract.base:typename"><a name="luaebpf.emit.abstract.base:typename"></a><strong>luaebpf.emit.abstract.base:typename ()</strong></dt>
+    <dt id="luaebpf.emit.abstract.Value:typename"><a name="luaebpf.emit.abstract.Value:typename"></a><strong>luaebpf.emit.abstract.Value:typename ()</strong></dt>
     <dd>
     The name a refusal gives a value: its kind&rsquo;s, where the kind has one, the Lua type of one the
  compiler holds, its type&rsquo;s name, or a join&rsquo;s as the type it holds first and what else it may be, nil
@@ -580,7 +581,7 @@
     <h3>Returns</h3>
     <ol>
 
-           <span class="types"><a class="type" href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.base">luaebpf.emit.abstract.base</a></span>
+           <span class="types"><a class="type" href="../modules/luaebpf.emit.abstract.html#luaebpf.emit.abstract.Value">luaebpf.emit.abstract.Value</a></span>
 
     </ol>
 
@@ -639,7 +640,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.abstract.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-28 21:27:47</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-29 13:27:56</span>
 </div>
 </footer>
 </body>

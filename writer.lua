@@ -180,7 +180,11 @@ end
 -- reads a callback's type only as a pointer to a prototype (resolve_func_ptr @ tools/lib/bpf/libbpf.c)
 local function opsstruct(types, ops, at, relocations)
 	local char, members, bytes = types:integer("char", 1, BYTE), {}, ("\0"):rep(ops.size)
-	for _, member in ipairs(ops.members) do
+	-- BTF requires a struct's members in ascending bit-offset order, which is the kernel's member
+	-- order in the struct, not the order the scheduler's callbacks were declared in
+	local ordered = {table.unpack(ops.members)}
+	table.sort(ordered, function(a, b) return a.offset < b.offset end)
+	for _, member in ipairs(ordered) do
 		local id
 		if member.program ~= nil then
 			id = types:pointer(types:proto{result = types.int, params = {}})

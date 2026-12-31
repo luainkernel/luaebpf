@@ -7,12 +7,13 @@
 # kernel scripts in place of the installed ones, Lunatik's under /lib/modules/lua or, where it is not
 # installed, luaebpf's own. The body writes where its class came from beside the object.
 #   - a directory laid out as /lib/modules/lua, named relative to where the compile runs, whose
-#     linux/xdp.lua gives PASS a value no kernel gives it and whose class is a class/init.lua of its
-#     own: the body's class is that file, and the program, which returns the action.PASS the body
-#     read, returns that value; its linux/bpf.lua and linux/limits.lua, where the compiler reads the
-#     stack limit and the bounds of a jump, are the installed ones
+#     linux/xdp.lua gives PASS a value no kernel gives it, read from the directory's luaebpf.sentinel,
+#     a name the compiler has no module of, and whose class is a class/init.lua of its own: the body's
+#     class is that file, and the program, which returns the action.PASS the body read, returns that
+#     value; its linux/bpf.lua and linux/limits.lua, where the compiler reads the stack limit and the
+#     bounds of a jump, are the installed ones
 #   - luaebpf.compile, called in one process for the installed scripts, then for a directory whose
-#     linux/xdp.lua gives PASS another value and which lacks class, which raises, and then for the
+#     luaebpf.sentinel gives PASS another value and which lacks class, which raises, and then for the
 #     first directory, named by its absolute path, reads that directory the third time and writes
 #     the object luaebpf --scripts wrote: the modules an earlier body loaded, the one that raised
 #     included, are not the next one's; after the one that raises, package.path and package.cpath are
@@ -58,14 +59,16 @@ found() {
 }
 
 dir="$LUAEBPF_WORK/scripts"
-mkdir -p "$dir/linux" "$dir/class" || fail "luaebpf: the scripts directory could not be made"
-echo "return {action = {PASS = $SENTINEL, ABORTED = 0}}" > "$dir/linux/xdp.lua"
+mkdir -p "$dir/linux" "$dir/class" "$dir/luaebpf" || fail "luaebpf: the scripts directory could not be made"
+echo 'return {action = {PASS = require("luaebpf.sentinel"), ABORTED = 0}}' > "$dir/linux/xdp.lua"
+echo "return $SENTINEL" > "$dir/luaebpf/sentinel.lua"
 echo 'return function() end' > "$dir/class/init.lua"
 cp "$SCRIPTS/linux/bpf.lua" "$SCRIPTS/linux/limits.lua" "$dir/linux/" \
 	|| fail "luaebpf: $SCRIPTS/linux/bpf.lua and limits.lua could not be copied"
 broken="$LUAEBPF_WORK/broken"
-mkdir -p "$broken/linux" || fail "luaebpf: the directory lacking class could not be made"
-echo "return {action = {PASS = $((SENTINEL + 1))}}" > "$broken/linux/xdp.lua"
+mkdir -p "$broken/linux" "$broken/luaebpf" || fail "luaebpf: the directory lacking class could not be made"
+cp "$dir/linux/xdp.lua" "$broken/linux/" || fail "luaebpf: $dir/linux/xdp.lua could not be copied"
+echo "return $((SENTINEL + 1))" > "$broken/luaebpf/sentinel.lua"
 
 output=$(compile "$LUAEBPF_WORK/scripts.bpf.o" --scripts=scripts) \
 	|| { comment "$output"; fail "luaebpf: scripts.bpf.lua did not compile through --scripts"; }

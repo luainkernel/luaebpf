@@ -55,12 +55,15 @@ local DROP <const> = "LUAEBPF_DROP"
 -- the host's path, through which a body still reaches the compiler's own modules
 local HOSTPATH <const> = package.path
 
+local owned = {}
+
 local function own(name)
 	if name:find("^luaebpf%.") then
 		local path, err = package.searchpath(name, HOSTPATH)
 		if path == nil then
 			return err
 		end
+		owned[name] = true
 		return assert(loadfile(path)), path
 	end
 end
@@ -78,7 +81,7 @@ local function runbody(chunk)
 	local ok, message = pcall(chunk)
 	package.path, package.cpath = host, cpath
 	for modname in pairs(package.loaded) do
-		if not kept[modname] then
+		if not kept[modname] and not owned[modname] then -- the compiler's own modules load once in a process
 			package.loaded[modname] = nil
 		end
 	end
@@ -88,8 +91,8 @@ local function runbody(chunk)
 end
 
 ---
--- Compiles the program file at `path`. A module an earlier call's body loaded is loaded again, so
--- this call's body reads the kernel scripts it names.
+-- Compiles the program file at `path`. A module an earlier call's body loaded, but for the compiler's
+-- own, is loaded again, so the body reads the kernel scripts of this call's `scripts`.
 -- @function luaebpf.compile
 -- @tparam string path the program file, usually named `<something>.bpf.lua`
 -- @tparam[opt] string btffile the kernel's BTF as a raw BTF file, the bytes

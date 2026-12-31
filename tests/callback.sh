@@ -29,6 +29,8 @@
 #     the one extern of that name
 #   - the key the call stores reads back as the runtime's name from an object of either byte order,
 #     as llvm-objdump disassembles it for that order; skipped where llvm-objdump is not installed
+#   - luaebpf.compile, called on callback.bpf.lua again and again in one process, answers the same
+#     object each time
 # The runtime cases skip where Lunatik is not installed or the kernel publishes no BTF for luaxdp.
 #
 # Usage: sudo bash tests/callback.sh
@@ -48,7 +50,7 @@ PASS=2
 CALLS=5
 REFUSALS=15
 
-luaebpf_start $((CALLS + 1 + REFUSALS + 3))
+luaebpf_start $((CALLS + 1 + REFUSALS + 4))
 
 # every row of a refusal is one program over one runtime, so only the body and the parameter list
 # the program declares differ
@@ -168,6 +170,10 @@ else
 	done
 	ktap_pass "luaebpf: the key a call stores reads as the runtime's name in either byte order"
 fi
+
+output=$(lua5.5 "$LUAEBPF_SRC/repeated.host.lua" "$LUAEBPF_SRC/callback.bpf.lua" 2>&1) \
+	|| { comment "$output"; fail "luaebpf: callback.bpf.lua did not compile to one object each time"; }
+ktap_pass "luaebpf: a file naming a runtime compiles to one object however many compiles its process made"
 
 check_dmesg
 ktap_totals

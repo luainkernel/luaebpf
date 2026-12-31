@@ -85,12 +85,13 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   kernel scripts from in place of the installed ones, Lunatik's under
   `/lib/modules/lua` or, where it is not installed, luaebpf's own. Through a
   directory laid out as `/lib/modules/lua`, named relative to where the compile
-  runs, whose
-  `linux/xdp.lua` gives `PASS` a value no kernel gives it and whose `class` is a
-  `class/init.lua` of its own, the body's `class` is that file and the program,
-  which returns the `action.PASS` the body read, returns that value.
+  runs, whose `linux/xdp.lua` gives `PASS` a value no kernel gives it, read from
+  the directory's `luaebpf.sentinel`, a name the compiler has no module of, and
+  whose `class` is a `class/init.lua` of its own, the body's `class` is that file
+  and the program, which returns the `action.PASS` the body read, returns that
+  value.
   `luaebpf.compile`, called in one process for the installed ones, then for a
-  directory whose `linux/xdp.lua` gives `PASS` another value and which lacks
+  directory whose `luaebpf.sentinel` gives `PASS` another value and which lacks
   `class`, which raises, and then for the first directory, named by its absolute
   path, reads that directory the third time and writes the object `luaebpf
   --scripts` wrote; after the one that raises, `package.path` and
@@ -701,7 +702,8 @@ call.
   runtime called from an XDP and a TC program names both kfuncs in the object,
   a function of the file named as the kfunc takes another name there, and the
   key a call stores reads back as the runtime's name from an object of either
-  byte order, as `llvm-objdump` disassembles it.
+  byte order, as `llvm-objdump` disassembles it. `luaebpf.compile`, called on the
+  file again and again in one process, answers one object.
 - **miss**: with no runtime of the name called the call answers `nil` and the
   program takes its nil branch; returned there it is the program's default
   verdict, and joined with `true` it tests false, so the branch holds the zero

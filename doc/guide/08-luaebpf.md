@@ -1027,9 +1027,8 @@ Each refusal reads `luaebpf: <file>:<line>: <message>`.
 
 The body requires a kernel script from `/lib/modules/lua/`, where Lunatik installs them, and one
 missing there from the ones luaebpf installs, which a host with no Lunatik compiles with: `class`,
-`struct` and the tables `linux.bpf`, `linux.btf`, `linux.clock`, `linux.errno`, `linux.eth`,
-`linux.limits`, `linux.ratelimit` and `linux.xdp`, with `action` alone of `linux.tc` and `ipproto` alone
-of `linux.socket`. The directory `--scripts` names is read alone.
+`struct` and every `linux.*` table of kernel constants, `linux.eth` and `linux.xdp` among them. The
+directory `--scripts` names is read alone.
 
 Kernel scripts older than the compiler, under `/lib/modules/lua/` or the directory `--scripts` names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of

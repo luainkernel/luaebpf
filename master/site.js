@@ -39,7 +39,7 @@
 		h.insertBefore(a, h.firstChild);
 	});
 
-	/* code blocks: a light highlight where LDoc gave none, and a copy button */
+	/* code blocks: a highlight and a copy button */
 	var LUA = /\b(and|break|do|else|elseif|end|false|for|function|goto|if|in|local|nil|not|or|repeat|return|then|true|until|while)\b/g;
 	var COMMENT = {
 		lua: /^--\[\[[\s\S]*?\]\]|^--[^\n]*/,
@@ -84,7 +84,7 @@
 		var code = pre.querySelector('code') || pre;
 		var lang = pre.classList.contains('example') ? 'lua' : language(code.textContent);
 		pre.setAttribute('data-lang', lang);
-		/* LDoc colours every fenced block as Lua; a shell or C block is coloured again from its text */
+		/* a block may come with spans that colour it as Lua: keep them only where it is Lua */
 		if (!(lang === 'lua' && pre.querySelector('span'))) highlight(code, lang);
 		var text = code.innerText;
 		var button = document.createElement('button');

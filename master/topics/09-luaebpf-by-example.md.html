@@ -267,6 +267,12 @@ instruction alone computes something else, the compiler emits what lies between:
 <td> -1 where <code>vlan_present</code> is 0, and <code>vlan_tci &amp; 0x0fff</code> elsewhere, typed &ldquo;context answer&rdquo; until a test reads it </td>
 </tr>
 <tr>
+<td> <code>skb:vlan(nil)</code> </td>
+<td> in a kernel script, the ID, as <code>skb:vlan()</code>, which reads no argument </td>
+<td> <code>bpf_skb_vlan_pop</code> answers 0 or an errno, where Lua&rsquo;s <code>if</code> reads 0 as true </td>
+<td> the context register in R1, the helper, and, where the program reads the answer, its 0 turned into <code>true</code> and any other into <code>false</code> </td>
+</tr>
+<tr>
 <td> <code>m[k]</code> </td>
 <td> the value, or nil </td>
 <td> the helper answers a pointer, or NULL, which the verifier lets the program read only past a test </td>
@@ -1288,6 +1294,49 @@ the kernel&rsquo;s <code>skb:vlan()</code> reads:</p>
 program returns 2. One without a tag leaves -1 in <code>r7</code>, which instruction 8 finds, and the program
 returns 0; so does one whose tag has ID 0, through instructions 9 and 14.</p>
 
+<p><code>skb:vlan(nil)</code> takes the tag out through <code>bpf_skb_vlan_pop</code>, handed the context register:</p>
+
+<pre>
+<span class="keyword">local</span> tc     = <span class="global">require</span>(<span class="string">"bpf.tc"</span>)
+<span class="keyword">local</span> action = <span class="global">require</span>(<span class="string">"linux.tc"</span>).action
+
+<span class="keyword">return</span> tc.<span class="function-name">program</span>(<span class="keyword">function</span>(skb)
+    <span class="keyword">if</span> <span class="keyword">not</span> skb:<span class="function-name">vlan</span>(<span class="keyword">nil</span>) <span class="keyword">then</span>
+        <span class="keyword">return</span> action.SHOT
+    <span class="keyword">end</span>
+    <span class="keyword">return</span> action.OK
+<span class="keyword">end</span>, {default = action.OK})
+</pre>
+
+
+<pre><code>      line 4: return tc.program(function(skb)
+   0  r6 = r1                       skb
+      line 5: if not skb:vlan(nil) then
+   1  r8 = r6
+   2  r9 = 0                        the nil
+   3  r1 = r8                       the context
+   4  call 19                       bpf_skb_vlan_pop
+   5  r1 = 1                        true
+   6  if r0 == 0 goto 8             the kernel took the step
+   7  r1 = 0                        false
+   8  r7 = r1                       what skb:vlan(nil) answers
+   9  r1 = r7
+  10  r2 = 0
+  11  if r1 != r2 goto 15           true
+      line 6: return action.SHOT
+  12  r7 = 2                        TC_ACT_SHOT
+  13  r0 = r7
+  14  exit
+      line 8: return action.OK
+  15  r7 = 0                        TC_ACT_OK
+  16  r0 = r7
+  17  exit
+</code></pre>
+
+<p>A frame with a tag, or with none, takes the branch at instruction 11 and returns 0. One of 14 bytes
+whose EtherType is <code>0x8100</code> leaves an errno in <code>r0</code> at instruction 4, since the kernel cannot read the
+18 bytes a tag takes: the answer is false and the program returns 2, so the frame is dropped.</p>
+
 <p><a name="Maps"></a></p>
 
 <h2 id="maps">Maps</h2>
@@ -2250,7 +2299,7 @@ and <code>r3</code> holds the <code>__sk_buff</code>.</p>
 <span>luaebpf master ·
 <a href="../../topics/09-luaebpf-by-example.md.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:06:16</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:50:06</span>
 </div>
 </footer>
 </body>

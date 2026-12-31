@@ -145,6 +145,10 @@
 	<td class="summary"><code>dst</code> := the address of the frame&rsquo;s bytes at <code>at</code>, which a call reads through a pointer.</td>
 	</tr>
 	<tr>
+	<td class="name"><a href="#luaebpf.emit.frame.stackframe:answer">luaebpf.emit.frame.stackframe:answer (ins, state)</a></td>
+	<td class="summary">Lua register <code>A</code> := whether the helper just called answered 0, a boolean.</td>
+	</tr>
+	<tr>
 	<td class="name"><a href="#luaebpf.emit.frame.stackframe:below">luaebpf.emit.frame.stackframe:below (pc, size)</a></td>
 	<td class="summary">Takes <code>size</code> bytes below the frame&rsquo;s deepest word, in whole words, for a call that reads them by
  address: nothing outlives the call there.</td>
@@ -537,6 +541,28 @@
         <li><span class="parameter">at</span>
             <span class="types"><span class="type">integer</span></span>
          the offset from the frame pointer
+        </li>
+    </ul>
+
+
+
+
+
+</dd>
+    <dt id="luaebpf.emit.frame.stackframe:answer"><a name="luaebpf.emit.frame.stackframe:answer"></a><strong>luaebpf.emit.frame.stackframe:answer (ins, state)</strong></dt>
+    <dd>
+    Lua register <code>A</code> := whether the helper just called answered 0, a boolean.
+
+
+    <h3>Parameters</h3>
+    <ul>
+        <li><span class="parameter">ins</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the <code>CALL</code>, whose <code>A</code> takes the boolean
+        </li>
+        <li><span class="parameter">state</span>
+            <span class="types"><a class="type" href="https://www.lua.org/manual/5.5/manual.html#6.6">table</a></span>
+         the abstract state, a value per Lua register
         </li>
     </ul>
 
@@ -1527,7 +1553,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.frame.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:06:16</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:50:06</span>
 </div>
 </footer>
 </body>

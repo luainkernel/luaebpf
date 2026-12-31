@@ -539,6 +539,12 @@ where it names none; &ldquo;refused&rdquo; means
 <td> <code>v</code> is used before one of these tests reads it; <code>v</code> is the answer on one path and another value on another </td>
 </tr>
 <tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#the-context"><code>skb:vlan(nil)</code></a> </td>
+<td> the tag the skb carries taken out: <code>true</code> where the kernel took the step, a frame with no tag included, <code>false</code> where it refused it </td>
+<td> never </td>
+<td> it is given anything but one nil the compiler holds </td>
+</tr>
+<tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#maps"><code>m[k]</code></a> </td>
 <td> the value, or nil </td>
 <td> <code>k</code> does not fit the key&rsquo;s spec </td>
@@ -630,7 +636,7 @@ hook, and opens the packet:</p>
 </tr>
 <tr>
 <td> TC </td>
-<td> <code>skb:data()</code>, the packet; <code>#skb</code>, its length; <code>skb:ifindex()</code>, the index of its device; <code>skb:hash()</code>, its flow hash; <code>skb:mark()</code>, its mark, which <code>skb:mark(v)</code> sets and returns; <code>skb:priority()</code>, its priority, which <code>skb:priority(v)</code> sets and returns; <code>skb:vlan()</code>, the ID of the VLAN tag it carries, or nil </td>
+<td> <code>skb:data()</code>, the packet; <code>#skb</code>, its length; <code>skb:ifindex()</code>, the index of its device; <code>skb:hash()</code>, its flow hash; <code>skb:mark()</code>, its mark, which <code>skb:mark(v)</code> sets and returns; <code>skb:priority()</code>, its priority, which <code>skb:priority(v)</code> sets and returns; <code>skb:vlan()</code>, the ID of the VLAN tag it carries, or nil; <code>skb:vlan(nil)</code>, which takes that tag out </td>
 </tr>
 </tbody>
 </table>
@@ -734,6 +740,29 @@ before the program runs. A second tag stays in the bytes, where <code>skb:data()
 for the device under it, where the program runs, to insert.</li>
 </ul>
 
+
+<p><code>skb:vlan(nil)</code> takes out the tag <code>skb:vlan()</code> reads, a step the <code>skb:vlan()</code> of a kernel script does
+not take. A second tag in the bytes takes its place, so that <code>skb:vlan()</code> reads it afterwards, and
+<code>skb:data()</code> and <code>#skb</code> are the frame as it then stands, read through a proxy taken before the step
+too. Where <code>skb:mark(v)</code> answers the value it wrote, <code>skb:vlan(nil)</code> answers a boolean, because it can
+fail: <code>true</code> where the kernel took the step, a frame with no tag included, and <code>false</code> where the
+kernel refused it, after which the program goes on. A refused step may already have taken the first
+tag, which the kernel clears before it reads the next one from the bytes, so a program names a verdict
+for <code>false</code> rather than hand the frame on as untouched:</p>
+
+<pre>
+<span class="keyword">local</span> TAGS &lt;const&gt; = <span class="number">2</span> <span class="comment">-- the tags this program takes out at most
+</span>
+<span class="keyword">for</span> _ = <span class="number">1</span>, TAGS <span class="keyword">do</span>
+    <span class="keyword">if</span> <span class="keyword">not</span> skb:<span class="function-name">vlan</span>() <span class="keyword">then</span> <span class="keyword">break</span> <span class="keyword">end</span>
+    <span class="keyword">if</span> <span class="keyword">not</span> skb:<span class="function-name">vlan</span>(<span class="keyword">nil</span>) <span class="keyword">then</span> <span class="keyword">return</span> action.SHOT <span class="keyword">end</span>
+<span class="keyword">end</span>
+</pre>
+
+
+<p>At the ingress, a frame whose only tag is taken out goes to the port and no longer to its VLAN device.
+At the egress, the tag taken out is the one a VLAN device left in the skb; where the skb carries none and
+the frame&rsquo;s EtherType is a tag&rsquo;s, the kernel takes out the tag in its bytes.</p>
 
 <p><a name="Maps"></a></p>
 
@@ -1313,6 +1342,9 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 </ul>
 
 
+<p>One call is compiled to another answer: <code>skb:vlan(nil)</code> reads the ID in a kernel script, and takes the
+tag out in a compiled function, as <a href="#the-packet">The packet</a> says.</p>
+
 <p><a name="Messages"></a></p>
 
 <h2 id="messages">Messages</h2>
@@ -1512,6 +1544,11 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> the context has no method &lsquo;connmark&rsquo; </td>
 <td> <code>skb:connmark()</code>, <code>ctx:argument()</code> </td>
 <td> the methods of <a href="#the-packet">The packet</a> </td>
+</tr>
+<tr>
+<td> &lsquo;vlan&rsquo; takes nil alone: writing it is not compiled yet </td>
+<td> <code>skb:vlan(10)</code>, <code>skb:vlan(nil, nil)</code> </td>
+<td> <code>skb:vlan(nil)</code>, which takes the tag out </td>
 </tr>
 <tr>
 <td> &lsquo;data_end&rsquo; is a packet bound, not a number; &lsquo;#&rsquo; on the packet is its length </td>
@@ -1938,7 +1975,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:06:16</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:50:06</span>
 </div>
 </footer>
 </body>

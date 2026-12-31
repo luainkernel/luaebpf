@@ -100,7 +100,7 @@
  One reads the field of the context struct the method maps to, at the offset
  the kernel&rsquo;s BTF lays that field out at, one stores there first the value a setter is called with, and
  one answers a number the context may lack, nil where the field that says whether the context has it is
- 0. The packet the context gives is <a href="../modules/luaebpf.emit.packet.html#">luaebpf.emit.packet</a>&rsquo;s.
+ 0, or, called with nil, clears it through a helper. The packet the context gives is <a href="../modules/luaebpf.emit.packet.html#">luaebpf.emit.packet</a>&rsquo;s.
 
 <h2 id="Functions">Functions</h2>
 <div class="tbl"><table class="function_list">
@@ -238,7 +238,7 @@
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.emit.context.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:06:16</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:50:06</span>
 </div>
 </footer>
 </body>

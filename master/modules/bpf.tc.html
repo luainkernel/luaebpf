@@ -118,7 +118,16 @@
  tag the skb carries, or nil where it carries none, and the program tests it before it reads it. At
  ingress that is the frame&rsquo;s first tag, which the kernel or the device took out of the bytes
  <code>skb:data()</code> reads, where a second tag stays; at egress it is the tag a VLAN device left in the skb
- for the device to insert. Any other method is refused, <code>skb:connmark()</code> among them.
+ for the device to insert.</p>
+
+<p> <code>skb:vlan(nil)</code> takes that tag out, and a second tag in the bytes takes its place, so that
+ <code>skb:vlan()</code> and <code>skb:data()</code> then read the frame as it stands; where the skb carries none and the
+ frame&rsquo;s EtherType is a tag&rsquo;s, it takes out the tag in the bytes. It answers true where the kernel
+ took the step, a frame with no tag included, and false where the kernel refused it, after which the
+ program goes on; a refused step may already have taken the first tag. Any argument but nil is
+ refused, &ldquo;&lsquo;vlan&rsquo; takes nil alone: writing it is not compiled yet&rdquo;, since no tag is written.</p>
+
+<p> Any other method is refused, <code>skb:connmark()</code> among them.
  <code>skb.data</code>/<code>skb.data_end</code> are the packet&rsquo;s bounds rather than numbers, and
  <code>skb:data()</code> is the whole packet from <code>skb-&gt;data</code>, <code>#skb</code> bytes long, read as <code>ctx:packet()</code> is
  in <a href="../modules/bpf.xdp.html#">bpf.xdp</a> whether the skb is linear or not; a layer is refused.</p>
@@ -205,7 +214,7 @@ end, {egress = true, default = action.OK})
 <span>luaebpf master ·
 <a href="../../modules/bpf.tc.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:06:16</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:50:06</span>
 </div>
 </footer>
 </body>

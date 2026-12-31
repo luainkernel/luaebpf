@@ -148,8 +148,8 @@ local stripped = luaebpf.compile(&quot;filter.bpf.lua&quot;, nil, nil, {strip = 
     <dl class="function">
     <dt id="compile"><a name="compile"></a><strong>compile (path[, btffile[, scripts[, options]]])</strong></dt>
     <dd>
-    Compiles the program file at <code>path</code>.  A module an earlier call&rsquo;s body loaded is loaded again, so
- this call&rsquo;s body reads the kernel scripts it names.
+    Compiles the program file at <code>path</code>.  A module an earlier call&rsquo;s body loaded, but for the compiler&rsquo;s
+ own, is loaded again, so the body reads the kernel scripts of this call&rsquo;s <code>scripts</code>.
 
 
     <h3>Parameters</h3>
@@ -327,7 +327,7 @@ local stripped = luaebpf.compile(&quot;filter.bpf.lua&quot;, nil, nil, {strip = 
 <span>luaebpf master ·
 <a href="../../modules/luaebpf.html">0.2 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 02:56:31</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 12:12:50</span>
 </div>
 </footer>
 </body>

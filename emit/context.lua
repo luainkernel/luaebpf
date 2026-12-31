@@ -8,10 +8,11 @@
 -- constructor names for it. One reads the field of the context struct the method maps to, at the offset
 -- the kernel's BTF lays that field out at, one stores there first the value a setter is called with, and
 -- one answers a number the context may lack, nil where the field that says whether the context has it is
--- 0. The packet the context gives is `luaebpf.emit.packet`'s.
+-- 0, or, called with nil, clears it through a helper. The packet the context gives is `luaebpf.emit.packet`'s.
 -- @module luaebpf.emit.context
 
 local insn     = require("luaebpf.insn")
+local proto    = require("luaebpf.proto")
 local vmlinux  = require("bpf.vmlinux")
 local abstract = require("luaebpf.emit.abstract")
 local frames   = require("luaebpf.emit.frame")
@@ -21,7 +22,8 @@ local reads = {}
 
 local ANSWER <const> = abstract.type("context answer", "word", "untested", "optional")
 
--- a setter is called with the receiver and the value, both of which OP_CALL counts
+-- the arguments of a method given a value, the receiver and the value; the B of OP_CALL is one more than
+-- a call's arguments
 local VALUEARGS <const> = 2
 
 local context = {}
@@ -114,9 +116,23 @@ function context.kinds.readwrite(frame, pc, ins, state, name, row)
 	context.kinds.read(frame, pc, ins, state, name, row)
 end
 
+local function clear(frame, pc, ins, state, name, row)
+	frame:check(pc, ins.b == VALUEARGS + 1 and state[ins.a + 2].t == abstract.NIL,
+		"'%s' takes nil alone: writing it is not compiled yet", name)
+	frame:move(frame:fetch(ins.a + 1, insn.reg.R1), insn.reg.R1)
+	-- read at lowering: a program with no such call compiles over kernel scripts that lack the number
+	frame.code:helper(proto.script("linux.bpf").func[row.clear])
+	if ins.c > 1 then
+		frame:answer(ins, state)
+	end
+end
+
 -- a number the context may lack: 0 is a value of its field, so `present`, a field of its own, says
 -- whether the context has it
-function context.kinds.optional(frame, _, ins, state, name, row)
+function context.kinds.optional(frame, pc, ins, state, name, row)
+	if ins.b > VALUEARGS then
+		return clear(frame, pc, ins, state, name, row)
+	end
 	local code, fields, absent = frame.code, context.layout(frame), frame.code:label()
 	local present, field = fields[row.present], fields[row.member]
 	local ctx = frame:fetch(ins.a + 1, insn.reg.R1)

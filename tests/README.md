@@ -389,6 +389,23 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   Lunatik is not installed or `luatc` publishes no BTF. Skips without `nft` or
   `socat`, on a kernel whose configuration lacks nftables' netdev family or tcx,
   and where luaebpf's loader names a libbpf older than tcx.
+- **untag**: `skb:vlan(nil)`, which takes the tag a TC program's skb carries out
+  through `bpf_skb_vlan_pop`. An argument that is not nil, a number, what
+  `skb:vlan()` answered or two nils, is refused with its message and line. Over
+  kernel scripts whose `linux.bpf` lacks `func.skb_vlan_pop`, a program that
+  takes a tag out is refused naming it, and a TC program that takes none compiles.
+  Under `BPF_PROG_TEST_RUN`, a program that drops where the step answers false
+  passes a frame with no tag and drops one of 14 bytes whose EtherType is 0x8100,
+  which the kernel cannot read the 18 bytes of. At the tcx ingress of a bridge's
+  port, a veth whose peer sits in a namespace sends frames with no tag, one and
+  two of ID 0, and two whose second has ID 10, and a capture past the bridge shows
+  the tags that are left: one step leaves the frame of two tags with the second
+  alone, two leave it with none, a frame with no tag crosses as it was, and each
+  crosses with all its tags with no program at the port. The program reports the
+  EtherType it reads, through a packet proxy taken before the step, and what
+  `skb:vlan()` answers after it. The rows that need the port skip without `socat`
+  or `tcpdump`, on a kernel whose configuration lacks a bridge or tcx, and where
+  luaebpf's loader names a libbpf older than tcx.
 - **mapget**: the maps a program file declares are created and pinned by
   `bpftool prog loadall ... pinmaps`, each as the type its constructor names,
   and every program is run against the empty

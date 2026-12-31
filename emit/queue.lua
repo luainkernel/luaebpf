@@ -65,17 +65,6 @@ local function pack(frame, pc, ins, state, target)
 	return packtable(frame, pc, state, register, target)
 end
 
--- the helper answers 0 for a record it queued, and an errno, E2BIG from a full queue, for one it did not
-local function answer(frame, ins, state)
-	local code, queued = frame.code, frame.code:label()
-	code:set(insn.reg.R1, 1)
-	code:branchi(insn.jump.JEQ, insn.reg.R0, 0, queued)
-	code:set(insn.reg.R1, 0)
-	code:place(queued)
-	frame:setreg(ins.a, insn.reg.R1)
-	state[ins.a] = abstract.value{t = abstract.BOOL}
-end
-
 function queuereads.method(frame, pc, ins, state, callee)
 	frame:check(pc, callee.name == "push", "a queue has no method '%s' in a compiled function, which only pushes to it",
 		callee.name)
@@ -86,7 +75,8 @@ function queuereads.method(frame, pc, ins, state, callee)
 	code:set(insn.reg.R3, bpf.update.ANY)
 	code:helper(bpf.func.map_push_elem)
 	if ins.c > 1 then
-		answer(frame, ins, state)
+		-- the helper answers 0 for a record it queued, and an errno, E2BIG from a full queue, for one it did not
+		frame:answer(ins, state)
 	end
 end
 

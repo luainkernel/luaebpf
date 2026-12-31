@@ -341,6 +341,21 @@ function stackframe:setreg(i, src)
 end
 
 ---
+-- Lua register `A` := whether the helper just called answered 0, a boolean.
+-- @function luaebpf.emit.frame.stackframe:answer
+-- @tparam table ins the `CALL`, whose `A` takes the boolean
+-- @tparam table state the abstract state, a value per Lua register
+function stackframe:answer(ins, state)
+	local code, done = self.code, self.code:label()
+	code:set(insn.reg.R1, 1)
+	code:branchi(insn.jump.JEQ, insn.reg.R0, 0, done)
+	code:set(insn.reg.R1, 0)
+	code:place(done)
+	self:setreg(ins.a, insn.reg.R1)
+	state[ins.a] = abstract.value{t = abstract.BOOL}
+end
+
+---
 -- Lua register `i` := an integer, which R1 carries on its way where the register spills.
 -- @function luaebpf.emit.frame.stackframe:setimm
 -- @tparam integer i the Lua register

@@ -28,7 +28,16 @@
 -- tag the skb carries, or nil where it carries none, and the program tests it before it reads it. At
 -- ingress that is the frame's first tag, which the kernel or the device took out of the bytes
 -- `skb:data()` reads, where a second tag stays; at egress it is the tag a VLAN device left in the skb
--- for the device to insert. Any other method is refused, `skb:connmark()` among them.
+-- for the device to insert.
+--
+-- `skb:vlan(nil)` takes that tag out, and a second tag in the bytes takes its place, so that
+-- `skb:vlan()` and `skb:data()` then read the frame as it stands; where the skb carries none and the
+-- frame's EtherType is a tag's, it takes out the tag in the bytes. It answers true where the kernel
+-- took the step, a frame with no tag included, and false where the kernel refused it, after which the
+-- program goes on; a refused step may already have taken the first tag. Any argument but nil is
+-- refused, "'vlan' takes nil alone: writing it is not compiled yet", since no tag is written.
+--
+-- Any other method is refused, `skb:connmark()` among them.
 -- `skb.data`/`skb.data_end` are the packet's bounds rather than numbers, and
 -- `skb:data()` is the whole packet from `skb->data`, `#skb` bytes long, read as `ctx:packet()` is
 -- in `bpf.xdp` whether the skb is linear or not; a layer is refused.
@@ -72,7 +81,8 @@ local actions = programs.actions(action, "a TC action")
 -- what a program reaches on its context, spelled as the kernel's skb object spells it
 -- (lib/luaskb.c): '#' reads len and each method the field of its name, but data, which gives the
 -- packet, and vlan, which reads the ID out of the tag's TCI where the skb has a tag, as
--- skb_vlan_tag_get_id does. A method is of the kind luaebpf.emit.context lowers it by, and one the
+-- skb_vlan_tag_get_id does, and, called with nil, takes the tag out with the helper `clear` names,
+-- which luaskb's vlan does not. A method is of the kind luaebpf.emit.context lowers it by, and one the
 -- kernel lets a program write is a readwrite. tc_cls_act_is_valid_access allows a write only to mark,
 -- tc_index, priority, tc_classid, cb[0..4], tstamp and queue_mapping, and a write is four bytes
 -- wide (net/core/filter.c); that set is kernel policy rather than layout, so BTF cannot supply it.
@@ -89,7 +99,7 @@ local context = {
 		hash = {kind = "read", member = "hash"},
 		mark = {kind = "readwrite", member = "mark"},
 		priority = {kind = "readwrite", member = "priority"},
-		vlan = {kind = "optional", present = "vlan_present", member = "vlan_tci", mask = VID},
+		vlan = {kind = "optional", present = "vlan_present", member = "vlan_tci", mask = VID, clear = "skb_vlan_pop"},
 		data = {kind = "packet", layered = true},
 	},
 	packet = {kind = "copied", loadbytes = func.skb_load_bytes, copymax = limits.int.MAX,

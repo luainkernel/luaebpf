@@ -147,6 +147,9 @@ stops the program. `skb:vlan()` is the ID of the VLAN tag the skb carries, or ni
 none, a number the program tests before it reads, as it tests a runtime's answer: the kernel object
 reads `skb_vlan_tag_present` and `skb_vlan_tag_get_id`, and the program `vlan_present` and the low
 twelve bits of `vlan_tci`, which the kernel rewrites into loads of the same two members of the skb.
+`skb:vlan(nil)` takes that tag out through `bpf_skb_vlan_pop`, a second tag in the bytes taking its
+place, and answers `true` where the helper answered 0 and `false` where it did not, the program going
+on; the kernel object's `skb:vlan()` only reads, so this is a step of the compiled program's alone.
 The object has methods and no fields, so a field read or assigned is
 refused, and `__sk_buff`'s `ingress_ifindex`, which it does not carry, is refused too.
 `skb:data()` is the packet from `skb->data`, which in a TC program is the MAC header, and

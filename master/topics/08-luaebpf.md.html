@@ -22,7 +22,7 @@
         <span>luaebpf</span>
     </a>
     <nav class="versions" aria-label="Documentation version">
-        <a href="../../topics/08-luaebpf.md.html" title="This page in release 0.2">0.2</a>
+        <a href="../../topics/08-luaebpf.md.html" title="This page in release 0.3">0.3</a>
         <span aria-current="page">master</span>
     </nav>
     <div class="search" role="search">
@@ -1731,9 +1731,8 @@ tag out in a compiled function, as <a href="#the-packet">The packet</a> says.</p
 
 <p>The body requires a kernel script from <code>/lib/modules/lua/</code>, where Lunatik installs them, and one
 missing there from the ones luaebpf installs, which a host with no Lunatik compiles with: <code>class</code>,
-<code>struct</code> and the tables <code>linux.bpf</code>, <code>linux.btf</code>, <code>linux.clock</code>, <code>linux.errno</code>, <code>linux.eth</code>,
-<code>linux.limits</code>, <code>linux.ratelimit</code> and <code>linux.xdp</code>, with <code>action</code> alone of <code>linux.tc</code> and <code>ipproto</code> alone
-of <code>linux.socket</code>. The directory <code>--scripts</code> names is read alone.</p>
+<code>struct</code> and every <code>linux.*</code> table of kernel constants, <code>linux.eth</code> and <code>linux.xdp</code> among them. The
+directory <code>--scripts</code> names is read alone.</p>
 
 <p>Kernel scripts older than the compiler, under <code>/lib/modules/lua/</code> or the directory <code>--scripts</code> names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of
@@ -1973,9 +1972,9 @@ the machine that loads it.</p>
 <footer class="site-footer">
 <div>
 <span>luaebpf master ·
-<a href="../../topics/08-luaebpf.md.html">0.2 docs</a> ·
+<a href="../../topics/08-luaebpf.md.html">0.3 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:50:06</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 16:53:26</span>
 </div>
 </footer>
 </body>

@@ -7,7 +7,7 @@
     <meta name="description" content="Lua compiled to eBPF for Lunatik."/>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 98 100'%3E%3Ccircle cx='36.2' cy='63.8' r='34.7' fill='none' stroke='%238a91a3' stroke-width='3' stroke-dasharray='6 4'/%3E%3Cpath fill='%2313139a' fill-rule='evenodd' d='M41 28.5a28.1 28.1 0 1 0 56.2 0a28.1 28.1 0 1 0 -56.2 0ZM46.6 40.3a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0Z'/%3E%3Ccircle fill='%2313139a' cx='36.2' cy='61.5' r='8.9'/%3E%3C/svg%3E"/>
     <link rel="stylesheet" href="ldoc.css" type="text/css" />
-    <script>try { var t = localStorage.getItem('lunatik-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) { }</script>
+    <script>try { var t = localStorage.getItem('site-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) { }</script>
     <script src="search.js" defer=""></script>
     <script src="site.js" defer=""></script>
 </head>
@@ -22,7 +22,7 @@
         <span>luaebpf</span>
     </a>
     <nav class="versions" aria-label="Documentation version">
-        <span aria-current="page">0.2</span>
+        <span aria-current="page">0.3</span>
         <a href="master/index.html" title="This page in master, the development tree">master</a>
     </nav>
     <div class="search" role="search">
@@ -57,7 +57,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <a class="btn" href="https://github.com/luainkernel/luaebpf">GitHub</a>
     </div>
     <ul class="facts">
-        <li><strong>20</strong> Lua modules</li>
+        <li><strong>27</strong> Lua modules</li>
     </ul>
 </div>
 </div>
@@ -78,10 +78,13 @@ hand a packet to a kernel script when Lua is what it needs.</p>
 </ul>
 <h3>Compiler internals</h3>
 <ul class="mono">
+  <li><a href="modules/luaebpf.codec.html">luaebpf.codec</a></li>
   <li><a href="modules/luaebpf.emit.html">luaebpf.emit</a></li>
+  <li><a href="modules/luaebpf.emit.abstract.html">luaebpf.emit.abstract</a></li>
   <li><a href="modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
   <li><a href="modules/luaebpf.emit.branch.html">luaebpf.emit.branch</a></li>
   <li><a href="modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
+  <li><a href="modules/luaebpf.emit.context.html">luaebpf.emit.context</a></li>
   <li><a href="modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
   <li><a href="modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
   <li><a href="modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
@@ -91,6 +94,9 @@ hand a packet to a kernel script when Lua is what it needs.</p>
   <li><a href="modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
   <li><a href="modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
   <li><a href="modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
+  <li><a href="modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></li>
+  <li><a href="modules/luaebpf.emit.time.html">luaebpf.emit.time</a></li>
+  <li><a href="modules/luaebpf.refusal.html">luaebpf.refusal</a></li>
 </ul>
 <h3>Program file</h3>
 <ul class="mono">
@@ -99,6 +105,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
   <li><a href="modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="modules/bpf.xdp.html">bpf.xdp</a></li>
+  <li><a href="modules/linux.html">linux</a></li>
   <li><a href="modules/lunatik.html">lunatik</a></li>
 </ul>
 </aside>
@@ -119,12 +126,12 @@ hand a packet to a kernel script when Lua is what it needs.</p>
         <h3>Compiler internals</h3>
         <p>The modules the compiler lowers a program with, for whoever extends it.</p>
         <div class="mods">
+            <span>luaebpf.codec</span>
             <span>luaebpf.emit</span>
+            <span>luaebpf.emit.abstract</span>
             <span>luaebpf.emit.arithmetic</span>
             <span>luaebpf.emit.branch</span>
-            <span>luaebpf.emit.call</span>
-            <span>luaebpf.emit.forloop</span>
-            <span class="more">+8</span>
+            <span class="more">+14</span>
         </div>
     </a>
     <a class="area" href="#api-declarations">
@@ -137,7 +144,7 @@ hand a packet to a kernel script when Lua is what it needs.</p>
             <span>bpf.tc</span>
             <span>bpf.vmlinux</span>
             <span>bpf.xdp</span>
-            <span class="more">+1</span>
+            <span class="more">+2</span>
         </div>
     </a>
 </div>
@@ -167,26 +174,20 @@ sudo luaebpf run <span class="comment">--dev=eth0 runt.bpf.o /sys/fs/bpf/runt
 </pre>
 
 
-<p><strong>Experimental.</strong> The compiler, the modules a program file&rsquo;s body requires and the part of Lua it
-compiles may change in a minor release.</p>
-
 <p><a href="modules/luaebpf.html#">luaebpf</a>, which compiles a program file, runs and stops the program and reports its errors, needs no
 Lunatik on the host; a program that hands packets to a kernel script is attached by <code>lunatik run --dev</code>,
 a command of an installed Lunatik. <code>make</code> builds
-luaebpf against libbpf, a Lunatik checkout with its <code>lua</code> and <code>luac</code> submodules, the one <code>LUNATIK</code>
-names, <code>..</code> by default, where Lunatik mounts luaebpf at <code>luaebpf/</code>, and the build tree of the kernel it
-compiles for, the running one&rsquo;s unless <code>MODULES_BUILD_PATH</code> names another. <code>sudo make install</code> puts the
+luaebpf from a clone with its submodules, against libbpf and the build tree of the kernel it compiles
+for, the running one&rsquo;s unless <code>MODULES_BUILD_PATH</code> names another. <code>sudo make install</code> puts the
 compiler where the host&rsquo;s Lua finds it, and the command at <code>/usr/local/bin/luaebpf</code>:</p>
 
 <pre>
-make LUNATIK=../lunatik
+git clone <span class="comment">--recursive https://github.com/luainkernel/luaebpf.git
+</span>cd luaebpf
+make
 sudo make install
 </pre>
 
-
-<p><code>make</code> runs the checkout&rsquo;s own <code>autogen</code>, which rewrites its list of the modules <a href="modules/lunatik.html#">lunatik</a> loads. A
-checkout built with <code>CONFIG_LUNATIK_&lt;NAME&gt;=n</code> takes the same here, or that list names a module it did
-not build.</p>
 
 <p><a href="topics/08-luaebpf.md.html">Compiling Lua to eBPF</a> is
 the guide for the author of a program file, <a href="topics/09-luaebpf-by-example.md.html">Lua to eBPF by example</a>
@@ -206,8 +207,16 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 <h3 id="api-internals">Compiler internals</h3>
 <div class="tbl"><table class="module_list">
 	<tr>
+		<td class="name"><a href="modules/luaebpf.codec.html">luaebpf.codec</a></td>
+		<td class="summary">Reads the spec of a map&rsquo;s key or value into a codec.</td>
+	</tr>
+	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.html">luaebpf.emit</a></td>
 		<td class="summary">The translator: Lua bytecode in, eBPF instructions out.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.abstract.html">luaebpf.emit.abstract</a></td>
+		<td class="summary">What the compiler knows of a Lua register, which every lowering shares.</td>
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></td>
@@ -226,6 +235,11 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
  through a flag in the caller&rsquo;s frame.</td>
 	</tr>
 	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.context.html">luaebpf.emit.context</a></td>
+		<td class="summary">The context proxy: a method of the context is lowered by the function of the kind its program&rsquo;s
+ constructor names for it.</td>
+	</tr>
+	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></td>
 		<td class="summary">The numeric for: its iterations counted up front, as lvm.c&rsquo;s forprep counts them, and a loop the
  compiler cannot bound counted by the kernel&rsquo;s iterator, with may_goto in its body where the kernel
@@ -233,11 +247,10 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></td>
-		<td class="summary">What every lowering shares: the declaration of a type a Lua register may hold, and the four
- <code>resolve</code> gives, the words each frame reserves and those a lowering holds, the abstract state the
- walk carries along each edge, where a Lua register lives and the truth Lua reads in it, the loops
- whose iterator a jump out of them destroys, the jumps, and the way out of a check that stops the
- program, which counts the stop at its place and logs the error Lua raises there.</td>
+		<td class="summary">What every lowering shares of the function it lowers: the words each frame reserves and those a
+ lowering holds, the abstract state the walk carries along each edge, where a Lua register lives and
+ the truth Lua reads in it, the loops whose iterator a jump out of them destroys, the jumps, and the
+ way out of a check that stops the program, the block <a href="modules/luaebpf.emit.stops.html#">luaebpf.emit.stops</a> emits.</td>
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.key.html">luaebpf.emit.key</a></td>
@@ -266,13 +279,10 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></td>
-		<td class="summary">The context proxy and the packet proxy read through it: a method of the context reads the field of
- the context struct its program&rsquo;s constructor maps it to, at the offset the kernel&rsquo;s BTF lays that
- field out at, a setter stores there first, and a number the context may lack is nil where the field
- that says whether the context has it is 0; the packet&rsquo;s reads are those the kernel&rsquo;s data object
- publishes, each held to the packet&rsquo;s bounds or copied out of the packet by the call the context
- names, its length, the view of a struct a codec lays out over it, read a field at a time by the same
- reads, and what a method called on either proxy or on a codec lowers to.</td>
+		<td class="summary">The packet proxy, read through the context: its reads are those the kernel&rsquo;s data object publishes,
+ each held to the packet&rsquo;s bounds or copied out of the packet by the call the context names, its
+ length, the view of a struct a codec lays out over it, read a field at a time by the same reads, and
+ what a method called on the packet or on a codec lowers to.</td>
 	</tr>
 	<tr>
 		<td class="name"><a href="modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></td>
@@ -285,6 +295,20 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 		<td class="summary">A call into the kernel Lua runtime, through the run method SELF reads off it: the kfunc of the
  program&rsquo;s type, handed the runtime&rsquo;s key, the arguments and the context, and the answer it
  returns, which the program tests before it reads.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></td>
+		<td class="summary">The code of the checks that end a program: the block each stop of a function takes, which counts the
+ stop at its place and logs the error Lua raises there, and the map the stops of an object count in.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.emit.time.html">luaebpf.emit.time</a></td>
+		<td class="summary">The call of <a href="modules/linux.html#time">linux.time</a> in a compiled function, which the kernel&rsquo;s helper for the clock answers.</td>
+	</tr>
+	<tr>
+		<td class="name"><a href="modules/luaebpf.refusal.html">luaebpf.refusal</a></td>
+		<td class="summary">How the calls that run, stop, link and pin a compiled program, and read its errors, refuse: inside
+ them a refusal is raised, and the public call answers nil and its message.</td>
 	</tr>
 </table></div>
 <h3 id="api-declarations">Program file</h3>
@@ -311,6 +335,10 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 		<td class="summary">Declares an XDP program in a program file.</td>
 	</tr>
 	<tr>
+		<td class="name"><a href="modules/linux.html">linux</a></td>
+		<td class="summary">Reads the time in a compiled function.</td>
+	</tr>
+	<tr>
 		<td class="name"><a href="modules/lunatik.html">lunatik</a></td>
 		<td class="summary">Names a kernel Lua runtime in a program file.</td>
 	</tr>
@@ -326,10 +354,10 @@ the compiler is built. <a href="https://github.com/luainkernel/luaebpf/blob/mast
 
 <footer class="site-footer">
 <div>
-<span>luaebpf 0.2 ·
+<span>luaebpf 0.3 ·
 <a href="master/index.html">master docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:22:17</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:58:04</span>
 </div>
 </footer>
 </body>

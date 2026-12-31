@@ -7,7 +7,7 @@
     <meta name="description" content="Lua compiled to eBPF for Lunatik."/>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 98 100'%3E%3Ccircle cx='36.2' cy='63.8' r='34.7' fill='none' stroke='%238a91a3' stroke-width='3' stroke-dasharray='6 4'/%3E%3Cpath fill='%2313139a' fill-rule='evenodd' d='M41 28.5a28.1 28.1 0 1 0 56.2 0a28.1 28.1 0 1 0 -56.2 0ZM46.6 40.3a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0Z'/%3E%3Ccircle fill='%2313139a' cx='36.2' cy='61.5' r='8.9'/%3E%3C/svg%3E"/>
     <link rel="stylesheet" href="../ldoc.css" type="text/css" />
-    <script>try { var t = localStorage.getItem('lunatik-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) { }</script>
+    <script>try { var t = localStorage.getItem('site-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) { }</script>
     <script src="../search.js" defer=""></script>
     <script src="../site.js" defer=""></script>
 </head>
@@ -22,7 +22,7 @@
         <span>luaebpf</span>
     </a>
     <nav class="versions" aria-label="Documentation version">
-        <span aria-current="page">0.2</span>
+        <span aria-current="page">0.3</span>
         <a href="../master/topics/08-luaebpf.md.html" title="This page in master, the development tree">master</a>
     </nav>
     <div class="search" role="search">
@@ -59,10 +59,13 @@
 </ul>
 <h3>Compiler internals</h3>
 <ul class="mono">
+  <li><a href="../modules/luaebpf.codec.html">luaebpf.codec</a></li>
   <li><a href="../modules/luaebpf.emit.html">luaebpf.emit</a></li>
+  <li><a href="../modules/luaebpf.emit.abstract.html">luaebpf.emit.abstract</a></li>
   <li><a href="../modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
   <li><a href="../modules/luaebpf.emit.branch.html">luaebpf.emit.branch</a></li>
   <li><a href="../modules/luaebpf.emit.call.html">luaebpf.emit.call</a></li>
+  <li><a href="../modules/luaebpf.emit.context.html">luaebpf.emit.context</a></li>
   <li><a href="../modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
   <li><a href="../modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
   <li><a href="../modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
@@ -72,6 +75,9 @@
   <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
   <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
+  <li><a href="../modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></li>
+  <li><a href="../modules/luaebpf.emit.time.html">luaebpf.emit.time</a></li>
+  <li><a href="../modules/luaebpf.refusal.html">luaebpf.refusal</a></li>
 </ul>
 <h3>Program file</h3>
 <ul class="mono">
@@ -80,6 +86,7 @@
   <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
+  <li><a href="../modules/linux.html">linux</a></li>
   <li><a href="../modules/lunatik.html">lunatik</a></li>
 </ul>
 </aside>
@@ -87,10 +94,6 @@
 <main class="content" id="content">
 
     <h1 id="compiling-lua-to-ebpf">Compiling Lua to eBPF</h1>
-
-<p><strong>Experimental.</strong> The compiler and what a program file reaches through it, <a href="../modules/luaebpf.html#">luaebpf</a>,
-<code>lunatik run --dev</code>, the modules a program file&rsquo;s body requires and the part of Lua it compiles,
-may change in a minor release.</p>
 
 <p>A program file is a Lua file whose functions become eBPF programs, which the kernel runs natively
 on each packet a device receives or sends. <a href="../modules/luaebpf.html#">luaebpf</a> compiles it on the host, <code>luaebpf run</code>
@@ -341,7 +344,8 @@ program calls is logged at the callee&rsquo;s line, and its callers log nothing.
 
 <p>The line goes to the kernel&rsquo;s trace ring through <code>bpf_trace_printk</code>, not to the kernel log a kernel
 script&rsquo;s callback writes its error to: <code>bpftool prog tracelog</code> prints the ring as it fills, as
-<code>/sys/kernel/tracing/trace_pipe</code> does, and the file is named as <a href="../modules/luaebpf.html#">luaebpf</a> was given it. The
+<code>/sys/kernel/tracing/trace_pipe</code> does, and the file is named as <a href="../modules/luaebpf.html#">luaebpf</a> was given it, or by its name
+alone under <a href="#the-command"><code>--strip</code></a>. The
 helper limits nothing, so the program does, as the kernel&rsquo;s own log does: ten lines every five
 seconds at most, <code>DEFAULT_RATELIMIT_BURST</code> lines every <code>DEFAULT_RATELIMIT_INTERVAL</code> jiffies, counted
 for all the programs of an object together, so a program that stops on every packet logs the first
@@ -535,6 +539,12 @@ where it names none; &ldquo;refused&rdquo; means
 <td> <code>v</code> is used before one of these tests reads it; <code>v</code> is the answer on one path and another value on another </td>
 </tr>
 <tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#the-context"><code>skb:vlan(nil)</code></a> </td>
+<td> the tag the skb carries taken out: <code>true</code> where the kernel took the step, a frame with no tag included, <code>false</code> where it refused it </td>
+<td> never </td>
+<td> it is given anything but one nil the compiler holds </td>
+</tr>
+<tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#maps"><code>m[k]</code></a> </td>
 <td> the value, or nil </td>
 <td> <code>k</code> does not fit the key&rsquo;s spec </td>
@@ -575,6 +585,12 @@ where it names none; &ldquo;refused&rdquo; means
 <td> the field, or the bitfield taken out of its load </td>
 <td> never </td>
 <td> the field does not exist; a write </td>
+</tr>
+<tr>
+<td> <a href="../topics/09-luaebpf-by-example.md.html#the-time"><code>linux.time(clock.MONOTONIC)</code></a> </td>
+<td> the kernel&rsquo;s monotonic clock, in nanoseconds (<a href="#the-time">The time</a>) </td>
+<td> never </td>
+<td> no argument; another clock, or one the program computes; a call in the body </td>
 </tr>
 <tr>
 <td> <a href="../topics/09-luaebpf-by-example.md.html#the-verdict"><code>return v</code>, the verdict</a> </td>
@@ -620,7 +636,7 @@ hook, and opens the packet:</p>
 </tr>
 <tr>
 <td> TC </td>
-<td> <code>skb:data()</code>, the packet; <code>#skb</code>, its length; <code>skb:ifindex()</code>, the index of its device; <code>skb:hash()</code>, its flow hash; <code>skb:mark()</code>, its mark, which <code>skb:mark(v)</code> sets and returns; <code>skb:priority()</code>, its priority, which <code>skb:priority(v)</code> sets and returns; <code>skb:vlan()</code>, the ID of the VLAN tag it carries, or nil </td>
+<td> <code>skb:data()</code>, the packet; <code>#skb</code>, its length; <code>skb:ifindex()</code>, the index of its device; <code>skb:hash()</code>, its flow hash; <code>skb:mark()</code>, its mark, which <code>skb:mark(v)</code> sets and returns; <code>skb:priority()</code>, its priority, which <code>skb:priority(v)</code> sets and returns; <code>skb:vlan()</code>, the ID of the VLAN tag it carries, or nil; <code>skb:vlan(nil)</code>, which takes that tag out </td>
 </tr>
 </tbody>
 </table>
@@ -724,6 +740,29 @@ before the program runs. A second tag stays in the bytes, where <code>skb:data()
 for the device under it, where the program runs, to insert.</li>
 </ul>
 
+
+<p><code>skb:vlan(nil)</code> takes out the tag <code>skb:vlan()</code> reads, a step the <code>skb:vlan()</code> of a kernel script does
+not take. A second tag in the bytes takes its place, so that <code>skb:vlan()</code> reads it afterwards, and
+<code>skb:data()</code> and <code>#skb</code> are the frame as it then stands, read through a proxy taken before the step
+too. Where <code>skb:mark(v)</code> answers the value it wrote, <code>skb:vlan(nil)</code> answers a boolean, because it can
+fail: <code>true</code> where the kernel took the step, a frame with no tag included, and <code>false</code> where the
+kernel refused it, after which the program goes on. A refused step may already have taken the first
+tag, which the kernel clears before it reads the next one from the bytes, so a program names a verdict
+for <code>false</code> rather than hand the frame on as untouched:</p>
+
+<pre>
+<span class="keyword">local</span> TAGS &lt;const&gt; = <span class="number">2</span> <span class="comment">-- the tags this program takes out at most
+</span>
+<span class="keyword">for</span> _ = <span class="number">1</span>, TAGS <span class="keyword">do</span>
+    <span class="keyword">if</span> <span class="keyword">not</span> skb:<span class="function-name">vlan</span>() <span class="keyword">then</span> <span class="keyword">break</span> <span class="keyword">end</span>
+    <span class="keyword">if</span> <span class="keyword">not</span> skb:<span class="function-name">vlan</span>(<span class="keyword">nil</span>) <span class="keyword">then</span> <span class="keyword">return</span> action.SHOT <span class="keyword">end</span>
+<span class="keyword">end</span>
+</pre>
+
+
+<p>At the ingress, a frame whose only tag is taken out goes to the port and no longer to its VLAN device.
+At the egress, the tag taken out is the one a VLAN device left in the skb; where the skb carries none and
+the frame&rsquo;s EtherType is a tag&rsquo;s, the kernel takes out the tag in its bytes.</p>
 
 <p><a name="Maps"></a></p>
 
@@ -960,6 +999,65 @@ the program computes for a field narrower than eight bytes may stop it, and a pr
 loads only under a GPL-compatible license (<a href="#the-license">The license</a>). The helper&rsquo;s number is
 <code>map_push_elem</code> of Lunatik&rsquo;s <code>linux.bpf</code>: over the kernel scripts of a Lunatik without it, a file that
 pushes is refused, &ldquo;carries no &lsquo;func.map_push_elem&rsquo;&rdquo; (<a href="#messages">Messages</a>).</p>
+
+<p><a name="The_time"></a></p>
+
+<h2 id="the-time">The time</h2>
+
+<p>A compiled function reads the time as a kernel script does, <code>linux.time(clock.MONOTONIC)</code>, in
+nanoseconds. A map&rsquo;s entry has no timeout, so one that is to hold for a while keeps the time it was
+written at. This program drops the packets of a flow for two minutes after a verdict against it:</p>
+
+<p><code>quarantine.bpf.lua</code>:</p>
+
+<pre>
+<span class="keyword">local</span> map    = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
+<span class="keyword">local</span> tc     = <span class="global">require</span>(<span class="string">"bpf.tc"</span>)
+<span class="keyword">local</span> linux  = <span class="global">require</span>(<span class="string">"linux"</span>)
+<span class="keyword">local</span> clock  = <span class="global">require</span>(<span class="string">"linux.clock"</span>)
+<span class="keyword">local</span> action = <span class="global">require</span>(<span class="string">"linux.tc"</span>).action
+
+<span class="keyword">local</span> BOUND &lt;const&gt; = <span class="number">120</span> * <span class="number">1000000000</span> <span class="comment">-- two minutes, in nanoseconds
+</span>
+<span class="keyword">local</span> denied = map.<span class="function-name">lru_hash</span>(<span class="string">"denied"</span>, {key = <span class="string">"I4"</span>, value = <span class="string">"I8"</span>, entries = <span class="number">65536</span>})
+
+<span class="keyword">return</span> tc.<span class="function-name">program</span>(<span class="keyword">function</span>(skb)
+    <span class="keyword">local</span> since = denied[skb:<span class="function-name">hash</span>()]
+    <span class="keyword">if</span> since <span class="keyword">and</span> linux.<span class="function-name">time</span>(clock.MONOTONIC) - since &lt; BOUND <span class="keyword">then</span>
+        <span class="keyword">return</span> action.SHOT
+    <span class="keyword">end</span>
+    <span class="keyword">return</span> action.OK
+<span class="keyword">end</span>, {default = action.OK})
+</pre>
+
+
+<p>The kernel script that decides the verdict writes the entry, and nothing has to delete it. <code>hash</code> is the
+flow&rsquo;s, and never 0, which <code>skb:hash()</code> gives for every packet that nothing hashed yet:</p>
+
+<pre>
+<span class="keyword">local</span> denied &lt;close&gt; = map.<span class="function-name">lru_hash</span>(<span class="string">"/sys/fs/bpf/lunatik/quarantine/denied"</span>, <span class="string">"I4"</span>, <span class="string">"I8"</span>)
+denied[hash] = linux.<span class="function-name">time</span>(clock.MONOTONIC)
+</pre>
+
+
+<ul>
+<li>The clock counts from the host&rsquo;s boot and stands still while the host is suspended, so the two minutes
+are of a host that runs. No change of the host&rsquo;s date moves it.</li>
+<li>Every CPU reads one clock, and a kernel script the same one, so a time either keeps in a map compares
+with one a later run reads on any CPU. The program&rsquo;s read takes no lock, and of two close to each
+other the later one may give a slightly lower time (<code>ktime_get_mono_fast_ns</code>,
+<code>kernel/time/timekeeping.c</code>): an age may be below 0, which <code>&lt;</code> takes as young.</li>
+<li>A call with no argument, which in a kernel script reads the host&rsquo;s date, one with another clock and
+one with a clock the program computes are refused, &ldquo;linux.time reads linux.clock.MONOTONIC here, and
+no other clock&rdquo;. So is a call in the body, which runs on the host when the file is compiled:
+&ldquo;linux.time is called in a compiled function, not in the body&rdquo;.</li>
+<li><a href="../modules/linux.html#">linux</a> holds <code>time</code> alone in a program file.</li>
+</ul>
+
+
+<p>The read calls a helper the kernel gives a program under any license. Its number is <code>ktime_get_ns</code> of
+Lunatik&rsquo;s <code>linux.bpf</code>: over the kernel scripts of a Lunatik without it, a file that reads the time is
+refused, &ldquo;carries no &lsquo;func.ktime_get_ns&rsquo;&rdquo; (<a href="#messages">Messages</a>).</p>
 
 <p><a name="Calls"></a></p>
 
@@ -1224,10 +1322,10 @@ in a loop that sets <code>p = nil</code>. Lua raises on the pass where the varia
 the method would read through whatever word the register holds there.</li>
 <li>A method read into a variable and called through it, <code>m = p[k]</code> with <code>k</code> holding its name and then
 <code>m(p, 0)</code>: &ldquo;&lsquo;<method>&rsquo; is called through a variable, not where it was read&rdquo;, e.g. &ldquo;&lsquo;getbyte&rsquo; is
-called through a variable, not where it was read&rdquo;, and for the <code>run</code> of a runtime, &ldquo;a runtime is
-called through its method; write &lsquo;limits:run(&hellip;)&rsquo;&rdquo;. Lua calls whatever the variable holds, which
+called through a variable, not where it was read&rdquo;. Lua calls whatever the variable holds, which
 where two paths join may be either of two methods, and the compiler lowers a method for the call
-it is read for.</li>
+it is read for. One called on another value is refused as above, and a runtime, a codec or a queue
+is given there by its name: &ldquo;&lsquo;run&rsquo; takes the runtime &lsquo;limits&rsquo;, not a runtime&rdquo;.</li>
 <li>A field read by a name a variable holds, <code>v = ip[k]</code>, or by any name past the function&rsquo;s 256th
 constant, into the variable just below the one the receiver was copied into before it:
 <code>local v, w</code>, then <code>w = ip; v = ip[k]</code>. Lua writes that pair as it writes <code>ip:protocol(...)</code>, a
@@ -1243,6 +1341,9 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 &ldquo;attempt to perform arithmetic on a nil value&rdquo;, &ldquo;attempt to compare a context with a number&rdquo;.</li>
 </ul>
 
+
+<p>One call is compiled to another answer: <code>skb:vlan(nil)</code> reads the ID in a kernel script, and takes the
+tag out in a compiled function, as <a href="#the-packet">The packet</a> says.</p>
 
 <p><a name="Messages"></a></p>
 
@@ -1445,6 +1546,11 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> the methods of <a href="#the-packet">The packet</a> </td>
 </tr>
 <tr>
+<td> &lsquo;vlan&rsquo; takes nil alone: writing it is not compiled yet </td>
+<td> <code>skb:vlan(10)</code>, <code>skb:vlan(nil, nil)</code> </td>
+<td> <code>skb:vlan(nil)</code>, which takes the tag out </td>
+</tr>
+<tr>
 <td> &lsquo;data_end&rsquo; is a packet bound, not a number; &lsquo;#&rsquo; on the packet is its length </td>
 <td> <code>ctx.data_end - ctx.data</code> </td>
 <td> <code>#p</code> </td>
@@ -1505,6 +1611,16 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> <code>limits:run(1)</code> </td>
 </tr>
 <tr>
+<td> linux.time reads linux.clock.MONOTONIC here, and no other clock </td>
+<td> <code>linux.time()</code>, <code>linux.time(clock.BOOTTIME)</code> </td>
+<td> <code>linux.time(clock.MONOTONIC)</code> </td>
+</tr>
+<tr>
+<td> linux.time is called in a compiled function, not in the body </td>
+<td> <code>local start = linux.time(clock.MONOTONIC)</code> in the body </td>
+<td> the call in the function </td>
+</tr>
+<tr>
 <td> the function needs 528 bytes of stack, over the 512 eBPF allows </td>
 <td> a call into a runtime named by 480 bytes </td>
 <td> a shorter name </td>
@@ -1515,9 +1631,9 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 <td> part of it in a function it calls </td>
 </tr>
 <tr>
-<td> <code>&apos;&lt;method&gt;&apos; takes the &lt;receiver&gt;, not a &lt;type&gt;</code>, e.g. &lsquo;getbyte&rsquo; takes the packet, not a packet that may be nil </td>
-<td> a method called on a variable a loop sets to another value, e.g. <code>p:getbyte(i)</code> in a loop that sets <code>p = nil</code> </td>
-<td> a variable of its own for the other value </td>
+<td> <code>&apos;&lt;method&gt;&apos; takes the &lt;receiver&gt;, not a &lt;type&gt;</code>, e.g. &lsquo;getbyte&rsquo; takes the packet, not a packet that may be nil, or &lsquo;run&rsquo; takes the runtime &lsquo;limits&rsquo;, not a runtime </td>
+<td> a method called on a variable a loop sets to another value, e.g. <code>p:getbyte(i)</code> in a loop that sets <code>p = nil</code>, or one read into a variable and called on another value, e.g. <code>local m, s, k</code> and <code>local r = limits</code>, then <code>k = &quot;run&quot;; s = r; m = r[k]</code> and <code>m(words, 1)</code> </td>
+<td> a variable of its own for the other value; <code>words:run(1)</code> </td>
 </tr>
 <tr>
 <td> <code>&apos;&lt;method&gt;&apos; is called through a variable, not where it was read</code>, e.g. &lsquo;getbyte&rsquo; is called through a variable, not where it was read </td>
@@ -1614,8 +1730,10 @@ as the words of 1 and 0, which are actions, so a test of the word cannot tell th
 
 
 <p>The body requires a kernel script from <code>/lib/modules/lua/</code>, where Lunatik installs them, and one
-missing there from the ones luaebpf installs, the <code>linux.*</code> tables, <code>class</code> and <code>struct</code>, which a host
-with no Lunatik compiles with. The directory <code>--scripts</code> names is read alone.</p>
+missing there from the ones luaebpf installs, which a host with no Lunatik compiles with: <code>class</code>,
+<code>struct</code> and the tables <code>linux.bpf</code>, <code>linux.btf</code>, <code>linux.clock</code>, <code>linux.errno</code>, <code>linux.eth</code>,
+<code>linux.limits</code>, <code>linux.ratelimit</code> and <code>linux.xdp</code>, with <code>action</code> alone of <code>linux.tc</code> and <code>ipproto</code> alone
+of <code>linux.socket</code>. The directory <code>--scripts</code> names is read alone.</p>
 
 <p>Kernel scripts older than the compiler, under <code>/lib/modules/lua/</code> or the directory <code>--scripts</code> names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of
@@ -1629,7 +1747,7 @@ table lacks one of the two, the compile refuses that verdict, or the program sto
 
 <h2 id="the-command">The command</h2>
 
-<pre><code> luaebpf [--btf=&lt;file&gt;] [--scripts=&lt;dir&gt;] [-o &lt;object&gt;] &lt;program&gt;
+<pre><code> luaebpf [--btf=&lt;file&gt;] [--scripts=&lt;dir&gt;] [--strip] [-o &lt;object&gt;] &lt;program&gt;
  luaebpf --errors &lt;root&gt;
  luaebpf run --dev=&lt;ifname&gt; &lt;object&gt; &lt;root&gt;
  luaebpf stop &lt;root&gt;...
@@ -1648,6 +1766,20 @@ word alone: a program file of that name compiles as <code>luaebpf ./run</code>.<
 <p>It exits 0 when done, 1 with <code>luaebpf: &lt;message&gt;</code> on stderr for a program file it refuses, an object it
 cannot write, errors it cannot read, a run or a stop that fails or a directory with no program running,
 and 2 with the message and the usage for a wrong command line.</p>
+
+<p>An object holds the text of each Lua line it was compiled from, which the verifier&rsquo;s log quotes, and the
+path of each source file. <code>--strip</code> writes one without them, to distribute without its source: it names
+each file without its directory, so two files of one name are not told apart. It keeps the line numbers,
+which Lua&rsquo;s own strip, <code>luac -s</code>, removes, so a stop still logs <code>protocols.bpf.lua:18: out of bounds</code>, and it
+keeps the names of the functions, the programs, the maps and the runtimes. Before Linux 6.9 the
+verifier&rsquo;s log names no line of a stripped object. From Lua, the option is a field of the fourth argument:</p>
+
+<pre>
+<span class="keyword">local</span> luaebpf = <span class="global">require</span>(<span class="string">"luaebpf"</span>)
+
+<span class="keyword">local</span> object = luaebpf.<span class="function-name">compile</span>(<span class="string">"protocols.bpf.lua"</span>, <span class="keyword">nil</span>, <span class="keyword">nil</span>, {strip = <span class="keyword">true</span>})
+</pre>
+
 
 <p><a name="Running_a_program_without_Lunatik"></a></p>
 
@@ -1783,7 +1915,7 @@ whole size, so the object carries only those and loads on any kernel of that lay
    the chunk of the program file
           |
           | 2. the Lua of the CLI (lua5.5) runs the body from that chunk;
-          |    require finds bpf.xdp, bpf.tc, bpf.map and lunatik,
+          |    require finds bpf.xdp, bpf.tc, bpf.map, lunatik and linux,
           |    then the kernel scripts under /lib/modules/lua/ and the ones
           |    luaebpf installs, or the --scripts directory alone
           v
@@ -1840,10 +1972,10 @@ the machine that loads it.</p>
 
 <footer class="site-footer">
 <div>
-<span>luaebpf 0.2 ·
+<span>luaebpf 0.3 ·
 <a href="../master/topics/08-luaebpf.md.html">master docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:22:17</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:58:04</span>
 </div>
 </footer>
 </body>

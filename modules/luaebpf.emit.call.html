@@ -7,7 +7,7 @@
     <meta name="description" content="Lua compiled to eBPF for Lunatik."/>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 98 100'%3E%3Ccircle cx='36.2' cy='63.8' r='34.7' fill='none' stroke='%238a91a3' stroke-width='3' stroke-dasharray='6 4'/%3E%3Cpath fill='%2313139a' fill-rule='evenodd' d='M41 28.5a28.1 28.1 0 1 0 56.2 0a28.1 28.1 0 1 0 -56.2 0ZM46.6 40.3a8.4 8.4 0 1 0 16.8 0a8.4 8.4 0 1 0 -16.8 0Z'/%3E%3Ccircle fill='%2313139a' cx='36.2' cy='61.5' r='8.9'/%3E%3C/svg%3E"/>
     <link rel="stylesheet" href="../ldoc.css" type="text/css" />
-    <script>try { var t = localStorage.getItem('lunatik-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) { }</script>
+    <script>try { var t = localStorage.getItem('site-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) { }</script>
     <script src="../search.js" defer=""></script>
     <script src="../site.js" defer=""></script>
 </head>
@@ -22,7 +22,7 @@
         <span>luaebpf</span>
     </a>
     <nav class="versions" aria-label="Documentation version">
-        <span aria-current="page">0.2</span>
+        <span aria-current="page">0.3</span>
         <a href="../master/modules/luaebpf.emit.call.html" title="This page in master, the development tree">master</a>
     </nav>
     <div class="search" role="search">
@@ -59,10 +59,13 @@
 </ul>
 <h3>Compiler internals</h3>
 <ul class="mono">
+  <li><a href="../modules/luaebpf.codec.html">luaebpf.codec</a></li>
   <li><a href="../modules/luaebpf.emit.html">luaebpf.emit</a></li>
+  <li><a href="../modules/luaebpf.emit.abstract.html">luaebpf.emit.abstract</a></li>
   <li><a href="../modules/luaebpf.emit.arithmetic.html">luaebpf.emit.arithmetic</a></li>
   <li><a href="../modules/luaebpf.emit.branch.html">luaebpf.emit.branch</a></li>
   <li><a href="../modules/luaebpf.emit.call.html" aria-current="page">luaebpf.emit.call</a></li>
+  <li><a href="../modules/luaebpf.emit.context.html">luaebpf.emit.context</a></li>
   <li><a href="../modules/luaebpf.emit.forloop.html">luaebpf.emit.forloop</a></li>
   <li><a href="../modules/luaebpf.emit.frame.html">luaebpf.emit.frame</a></li>
   <li><a href="../modules/luaebpf.emit.key.html">luaebpf.emit.key</a></li>
@@ -72,6 +75,9 @@
   <li><a href="../modules/luaebpf.emit.packet.html">luaebpf.emit.packet</a></li>
   <li><a href="../modules/luaebpf.emit.queue.html">luaebpf.emit.queue</a></li>
   <li><a href="../modules/luaebpf.emit.runtime.html">luaebpf.emit.runtime</a></li>
+  <li><a href="../modules/luaebpf.emit.stops.html">luaebpf.emit.stops</a></li>
+  <li><a href="../modules/luaebpf.emit.time.html">luaebpf.emit.time</a></li>
+  <li><a href="../modules/luaebpf.refusal.html">luaebpf.refusal</a></li>
 </ul>
 <h3>Program file</h3>
 <ul class="mono">
@@ -80,6 +86,7 @@
   <li><a href="../modules/bpf.tc.html">bpf.tc</a></li>
   <li><a href="../modules/bpf.vmlinux.html">bpf.vmlinux</a></li>
   <li><a href="../modules/bpf.xdp.html">bpf.xdp</a></li>
+  <li><a href="../modules/linux.html">linux</a></li>
   <li><a href="../modules/lunatik.html">lunatik</a></li>
 </ul>
 </aside>
@@ -106,10 +113,10 @@
 
 <footer class="site-footer">
 <div>
-<span>luaebpf 0.2 ·
+<span>luaebpf 0.3 ·
 <a href="../master/modules/luaebpf.emit.call.html">master docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-25 13:22:17</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:58:04</span>
 </div>
 </footer>
 </body>

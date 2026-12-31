@@ -299,6 +299,7 @@ where it names none; "refused" means
 | [`skb:priority(v)`](09-luaebpf-by-example.md#the-context) | `v`, stored as the packet's priority | `v` is outside 0 to `U32_MAX` | a known `v` is outside it |
 | [`skb:vlan()`](09-luaebpf-by-example.md#the-context) | the ID of the VLAN tag the skb carries, 0 to 4095, or nil where it carries none | never | never |
 | [`if v then`, `v == nil`, `v` what `skb:vlan()` answered](09-luaebpf-by-example.md#the-context) | the branch Lua takes: `v` is the ID on one, an ID of 0 among them, nil on the other | never | `v` is used before one of these tests reads it; `v` is the answer on one path and another value on another |
+| [`skb:vlan(nil)`](09-luaebpf-by-example.md#the-context) | the tag the skb carries taken out: `true` where the kernel took the step, a frame with no tag included, `false` where it refused it | never | it is given anything but one nil the compiler holds |
 | [`m[k]`](09-luaebpf-by-example.md#maps) | the value, or nil | `k` does not fit the key's spec | a known `k` does not fit it; the value is used before `if v then` tests it |
 | [`m[k] = v`, `m[k] = nil`](09-luaebpf-by-example.md#maps) | the entry inserted or replaced, or deleted | the map refuses; `k` or `v` does not fit its spec | a known `k` or `v` does not fit it |
 | [`m[{len = 32, addr = addr}]`, `m` an `lpm_trie`](09-luaebpf-by-example.md#a-struct-key) | the value of the longest prefix the map holds that contains the address, no longer than `len`, or nil | a field does not fit its width and sign | as `m[k]` keyed by a `struct` is |
@@ -330,7 +331,7 @@ hook, and opens the packet:
 | Program | The context offers |
 |---------|--------------------|
 | XDP | `ctx:packet()`, the packet; `ctx:ingress()`, the index of the device it arrived on; `ctx:queue()`, the receive queue it arrived in |
-| TC | `skb:data()`, the packet; `#skb`, its length; `skb:ifindex()`, the index of its device; `skb:hash()`, its flow hash; `skb:mark()`, its mark, which `skb:mark(v)` sets and returns; `skb:priority()`, its priority, which `skb:priority(v)` sets and returns; `skb:vlan()`, the ID of the VLAN tag it carries, or nil |
+| TC | `skb:data()`, the packet; `#skb`, its length; `skb:ifindex()`, the index of its device; `skb:hash()`, its flow hash; `skb:mark()`, its mark, which `skb:mark(v)` sets and returns; `skb:priority()`, its priority, which `skb:priority(v)` sets and returns; `skb:vlan()`, the ID of the VLAN tag it carries, or nil; `skb:vlan(nil)`, which takes that tag out |
 
 Any other method is refused: `skb:connmark()` gives "the context has no method 'connmark'". The packet
 is a read-only view of its bytes, with the reads of the kernel's `data` object. An offset counts
@@ -398,6 +399,28 @@ if id and id == 10 then return action.SHOT end
   before the program runs. A second tag stays in the bytes, where `skb:data()` reads it.
 * At the egress, with `{egress = true}`, it is the tag a VLAN device such as `eth0.10` left in the skb
   for the device under it, where the program runs, to insert.
+
+`skb:vlan(nil)` takes out the tag `skb:vlan()` reads, a step the `skb:vlan()` of a kernel script does
+not take. A second tag in the bytes takes its place, so that `skb:vlan()` reads it afterwards, and
+`skb:data()` and `#skb` are the frame as it then stands, read through a proxy taken before the step
+too. Where `skb:mark(v)` answers the value it wrote, `skb:vlan(nil)` answers a boolean, because it can
+fail: `true` where the kernel took the step, a frame with no tag included, and `false` where the
+kernel refused it, after which the program goes on. A refused step may already have taken the first
+tag, which the kernel clears before it reads the next one from the bytes, so a program names a verdict
+for `false` rather than hand the frame on as untouched:
+
+```Lua
+local TAGS <const> = 2 -- the tags this program takes out at most
+
+for _ = 1, TAGS do
+	if not skb:vlan() then break end
+	if not skb:vlan(nil) then return action.SHOT end
+end
+```
+
+At the ingress, a frame whose only tag is taken out goes to the port and no longer to its VLAN device.
+At the egress, the tag taken out is the one a VLAN device left in the skb; where the skb carries none and
+the frame's EtherType is a tag's, the kernel takes out the tag in its bytes.
 
 ## Maps
 
@@ -919,6 +942,9 @@ Give the variable one type on every path: `local v = 0`. These are refused too:
 * Arithmetic on nil or a boolean, and an ordered comparison of a value that is not a number:
   "attempt to perform arithmetic on a nil value", "attempt to compare a context with a number".
 
+One call is compiled to another answer: `skb:vlan(nil)` reads the ID in a kernel script, and takes the
+tag out in a compiled function, as [The packet](#the-packet) says.
+
 ## Messages
 
 Each refusal reads `luaebpf: <file>:<line>: <message>`.
@@ -962,6 +988,7 @@ Each refusal reads `luaebpf: <file>:<line>: <message>`.
 | recursion through 'walk' | a function that calls itself | a `for` |
 | the packet has no method 'getuint64' | `getuint64`, `setbyte` | the reads of [The packet](#the-packet) |
 | the context has no method 'connmark' | `skb:connmark()`, `ctx:argument()` | the methods of [The packet](#the-packet) |
+| 'vlan' takes nil alone: writing it is not compiled yet | `skb:vlan(10)`, `skb:vlan(nil, nil)` | `skb:vlan(nil)`, which takes the tag out |
 | 'data_end' is a packet bound, not a number; '#' on the packet is its length | `ctx.data_end - ctx.data` | `#p` |
 | 'flows' may be nil here; test it first | a lookup, the answer of a call into a runtime, or `skb:vlan()`, used untested | `if v then` |
 | attempt to compare a runtime answer with a number | `limits:run(1) < 5` | `if v then`, then `v < 5` |

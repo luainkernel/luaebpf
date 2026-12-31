@@ -408,8 +408,8 @@ what `frame.lua` holds of the function and `abstract.lua` of a register:
 * `context.lua`: the context proxy. The table of a program's constructor names the kind of each method,
   and the module holds a function per kind: `read` reads the field the method maps to, `readwrite`
   stores there first the value a setter is called with, and `optional` answers a number the context
-  may lack. `#skb` reads `len`. The kind of the method that gives the packet, `packet`, is
-  `packet.lua`'s, which adds it.
+  may lack, or, called with nil, calls the helper that clears it. `#skb` reads `len`. The kind of
+  the method that gives the packet, `packet`, is `packet.lua`'s, which adds it.
 * `packet.lua`: the packet proxy, which holds the context pointer. The table names the packet's kind
   too: a read of a `direct` one is held to its bounds, and of a `copied` one, TC's, made through
   `bpf_skb_load_bytes`, and each kind has the packet's length. The module holds the view of a struct
@@ -482,7 +482,8 @@ heap.
   script reads offers, `luadata`'s reads, `luaxdp`'s and `luaskb`'s methods, since the interpreter
   running the same function is the oracle a compiled function is tested against
   ([testing.md](testing.md)): a read the kernel's `data` object lacks enters
-  `luadata` first.
+  `luadata` first. `skb:vlan(nil)`, which takes a tag out, is a step `luaskb`'s
+  `vlan` does not take: the compiled program alone has it.
 * A view from a layer. `skb:data(layer)` starts where the header its layer names does, which no
   compiled read reaches yet: "'data' with a layer is not compiled yet".
 * A wide read the verifier would prove aligned, on a kernel without efficient unaligned access,

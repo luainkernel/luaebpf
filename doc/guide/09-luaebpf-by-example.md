@@ -41,6 +41,7 @@ instruction alone computes something else, the compiler emits what lies between:
 | `skb:data()` on an skb that is not linear | the whole packet, in a tc callback, read from a copy of it | `data_end` ends the linear head, short of the packet | the context register, which the reads hand to `bpf_skb_load_bytes` |
 | `skb:mark(v)`, `skb:priority(v)` | raises outside 0 to `U32_MAX` | a four-byte store keeps the low 32 bits | a value the compiler holds checked against the field's width, and one the program computes tested, which stops the program |
 | `skb:vlan()` | the ID, or nil where the skb carries no tag | `vlan_tci` holds the priority and the DEI above the ID, and an ID of 0 reads as no tag does | -1 where `vlan_present` is 0, and `vlan_tci & 0x0fff` elsewhere, typed "context answer" until a test reads it |
+| `skb:vlan(nil)` | in a kernel script, the ID, as `skb:vlan()`, which reads no argument | `bpf_skb_vlan_pop` answers 0 or an errno, where Lua's `if` reads 0 as true | the context register in R1, the helper, and, where the program reads the answer, its 0 turned into `true` and any other into `false` |
 | `m[k]` | the value, or nil | the helper answers a pointer, or NULL, which the verifier lets the program read only past a test | the helper, and a value typed "value or nil" until `if v then` reads it, on the branch that found it |
 | `limits:run(a, b)` | the callback's verdict, or nil | the kfunc's `int` in the low 32 bits of R0, the only ones the verifier marks defined, and `-1` for nil | the name and the arguments in the frame, the context in R3, R0 sign-extended from 32 bits, and an answer typed "runtime answer" until a test reads it |
 | `if v then`, `v == nil` on what `limits:run` or `skb:vlan()` answered | false and true where it answered nil | a test of zero reads `-1` as true | a comparison with `-1`, the branch that finds it storing the zero word nil is everywhere else |
@@ -796,6 +797,49 @@ end, {default = action.OK})
 A frame of VLAN 10 sent with priority 7 has `e0 0a` for its TCI: instruction 6 leaves 10 of it, and the
 program returns 2. One without a tag leaves -1 in `r7`, which instruction 8 finds, and the program
 returns 0; so does one whose tag has ID 0, through instructions 9 and 14.
+
+`skb:vlan(nil)` takes the tag out through `bpf_skb_vlan_pop`, handed the context register:
+
+```Lua
+local tc     = require("bpf.tc")
+local action = require("linux.tc").action
+
+return tc.program(function(skb)
+	if not skb:vlan(nil) then
+		return action.SHOT
+	end
+	return action.OK
+end, {default = action.OK})
+```
+
+```
+     line 4: return tc.program(function(skb)
+  0  r6 = r1                       skb
+     line 5: if not skb:vlan(nil) then
+  1  r8 = r6
+  2  r9 = 0                        the nil
+  3  r1 = r8                       the context
+  4  call 19                       bpf_skb_vlan_pop
+  5  r1 = 1                        true
+  6  if r0 == 0 goto 8             the kernel took the step
+  7  r1 = 0                        false
+  8  r7 = r1                       what skb:vlan(nil) answers
+  9  r1 = r7
+ 10  r2 = 0
+ 11  if r1 != r2 goto 15           true
+     line 6: return action.SHOT
+ 12  r7 = 2                        TC_ACT_SHOT
+ 13  r0 = r7
+ 14  exit
+     line 8: return action.OK
+ 15  r7 = 0                        TC_ACT_OK
+ 16  r0 = r7
+ 17  exit
+```
+
+A frame with a tag, or with none, takes the branch at instruction 11 and returns 0. One of 14 bytes
+whose EtherType is `0x8100` leaves an errno in `r0` at instruction 4, since the kernel cannot read the
+18 bytes a tag takes: the answer is false and the program returns 2, so the frame is dropped.
 
 ## Maps
 

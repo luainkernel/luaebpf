@@ -10,6 +10,7 @@
 -- @module luaebpf.links
 
 local loader  = require("luaebpf.loader")
+local quoting = require("crater.shell")
 local refusal = require("luaebpf.refusal")
 local shell   = require("luaebpf.shell")
 
@@ -34,7 +35,7 @@ end
 
 -- a directory under a root is another run's root
 local function list(root)
-	local dir = shell.quote(root)
+	local dir = quoting.quote(root)
 	refusal.check(shell.read("[ ! -f " .. dir .. " ]"), root .. " is no directory") -- ls prints a pin's own path
 	local names = refusal.check(shell.read("ls -p -- " .. dir))
 	local found = {}

@@ -5,64 +5,33 @@
 --
 
 local luaebpf = require("luaebpf")
+local command = require("crater.command")
 local shell   = require("crater.shell")
 
-local USAGE <const> = [=[
+command.name  = "luaebpf"
+command.usage = [=[
 usage: luaebpf [--btf=<file>] [--scripts=<dir>] [--strip] [-o <object>] <program>
        luaebpf --errors <root>
        luaebpf run --dev=<ifname> <object> <root>
        luaebpf stop <root>...]=]
 
-local function report(message)
-	io.stderr:write("luaebpf: ", message, "\n")
-end
-
-local function fail(message)
-	report(message)
-	os.exit(false)
-end
-
-local function misuse(message)
-	io.stderr:write("luaebpf: ", message, "\n", USAGE, "\n")
-	os.exit(2)
-end
-
 -- the value a call answers, or the end of the command with the message it answers after nil
 local function must(value, message)
-	if value == nil then fail(message) end
+	if value == nil then command.fail(message) end
 	return value
 end
 
--- the name each spelling of an option stores its value under, where the command line names no verb
-local options = {["-o"] = "output", ["--output"] = "output", ["--btf"] = "btf", ["--scripts"] = "scripts",
-	["--strip"] = "strip", ["--errors"] = "errors"}
-local flags = {errors = true, strip = true}
-
--- fills parsed with the options from the index on, and returns the index of the first operand
-local function parse(parsed, names, index)
-	while arg[index] ~= nil and arg[index]:sub(1, 1) == "-" do
-		if arg[index] == "--" then return index + 1 end
-		local spelling, value = arg[index]:match("^(%-%-[^=]+)=(.*)$")
-		spelling = spelling or arg[index]
-		local name = names[spelling] or misuse("unknown option " .. spelling)
-		if flags[name] then
-			value = value == nil or misuse(spelling .. " takes no value")
-		elseif value == nil then
-			index = index + 1
-			value = arg[index] or misuse(spelling .. " takes a value")
-		end
-		parsed[name] = value
-		index = index + 1
-	end
-	return index
-end
-
--- the one operand a command takes
-local function operand(takes, kind, value, ...)
-	if value == nil then misuse(takes .. " a " .. kind) end
-	if select("#", ...) > 0 then misuse(takes .. " nothing after the " .. kind) end
-	return value
-end
+-- the options of each spelling, where the command line names no verb
+local output  = {name = "output", valued = true}
+local options = {
+	["--"] = true,
+	["-o"] = output,
+	["--output"] = output,
+	["--btf"] = {name = "btf", valued = true},
+	["--scripts"] = {name = "scripts", valued = true},
+	["--strip"] = {name = "strip"},
+	["--errors"] = {name = "errors"},
+}
 
 -- whether the root pins a link, <program>-<device>-link, as luaebpf.links names it
 local function attached(root)
@@ -74,11 +43,11 @@ local function compiles(parsed)
 end
 
 local function errors(parsed, ...)
-	if compiles(parsed) then misuse("--errors takes no -o, --btf, --scripts or --strip") end
-	local root = operand("--errors takes", "root", ...)
+	if compiles(parsed) then command.misuse("--errors takes no -o, --btf, --scripts or --strip") end
+	local root = command.operand("--errors takes", "root", ...)
 	local places = must(luaebpf.errors(root))
 	-- no places: a program that stops nowhere, or no program
-	if #places == 0 and not attached(root) then fail(root .. " has no compiled program running") end
+	if #places == 0 and not attached(root) then command.fail(root .. " has no compiled program running") end
 	for _, place in ipairs(places) do
 		if place.count > 0 then
 			print(string.format("%d %s:%d: %s", place.count, place.file, place.line, place.reason))
@@ -87,7 +56,7 @@ local function errors(parsed, ...)
 end
 
 local function compile(parsed, ...)
-	local program = operand("takes", "program file", ...)
+	local program = command.operand("takes", "program file", ...)
 	local object, calls = luaebpf.compile(program, parsed.btf, parsed.scripts, {strip = parsed.strip})
 	local file = must(io.open(parsed.output or program:gsub("%.lua$", "") .. ".o", "wb"))
 	must(file:write(object))
@@ -98,19 +67,19 @@ local function compile(parsed, ...)
 end
 
 local function run(parsed, object, root, ...)
-	if parsed.dev == nil then misuse("run needs --dev") end
-	if root == nil then misuse("run takes an object and a root") end
-	if select("#", ...) > 0 then misuse("run takes nothing after the root") end
+	if parsed.dev == nil then command.misuse("run needs --dev") end
+	if root == nil then command.misuse("run takes an object and a root") end
+	if select("#", ...) > 0 then command.misuse("run takes nothing after the root") end
 	must(luaebpf.run(object, root, parsed.dev))
 end
 
 local function stop(_, ...)
-	if select("#", ...) == 0 then misuse("stop takes a root") end
+	if select("#", ...) == 0 then command.misuse("stop takes a root") end
 	local stopped = true
 	for _, root in ipairs({...}) do
 		local done, message = luaebpf.stop(root)
 		if not done then
-			report(message)
+			command.report(message)
 			stopped = false
 		end
 	end
@@ -119,23 +88,13 @@ end
 
 -- a verb is the first word alone: a program file of its name is ./run, or comes after --
 local verbs = {
-	run = {command = run, options = {["--dev"] = "dev"}},
-	stop = {command = stop, options = {}},
+	run = {action = run, options = {["--"] = true, ["--dev"] = {name = "dev", valued = true}}},
+	stop = {action = stop, options = {["--"] = true}},
 }
 
-local function main()
-	local parsed = {}
-	local verb = verbs[arg[1]]
-	if verb ~= nil then
-		return verb.command(parsed, table.unpack(arg, parse(parsed, verb.options, 2)))
-	end
-	local first = parse(parsed, options, 1)
-	local command = parsed.errors and errors or compile
-	command(parsed, table.unpack(arg, first))
-end
-
-local ok, err = pcall(main)
-if not ok then
-	fail(err)
-end
+local parsed = {}
+local verb = verbs[arg[1]]
+local first = command.parse(parsed, verb and verb.options or options, verb and 2 or 1)
+local action = verb and verb.action or parsed.errors and errors or compile
+command.run(action, parsed, table.unpack(arg, first))
 

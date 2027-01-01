@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests the command `luaebpf` where Lunatik's install is hidden, as the standalone case hides it.
@@ -132,9 +132,11 @@ misused() {
 		--dev takes a value|run --dev
 		run takes an object and a root|run --dev=$LUAEBPF_DEV pass.bpf.o
 		run takes nothing after the root|run --dev=$LUAEBPF_DEV pass.bpf.o $ROOT $ROOT
+		run takes an object and a root|run --dev=$LUAEBPF_DEV -- pass.bpf.o
 		unknown option -o|run -o pass.bpf.o $ROOT
 		unknown option --dev|--dev=$LUAEBPF_DEV pass.bpf.lua
 		stop takes a root|stop
+		stop takes a root|stop --
 		unknown option --dev|stop --dev=$LUAEBPF_DEV $ROOT
 	USES
 }

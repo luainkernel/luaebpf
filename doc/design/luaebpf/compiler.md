@@ -76,12 +76,12 @@ of its key and its value from it through `codec.lua`, and leave the map in
 `maps.lua`, a queue's with no key, and a table a compiled function reaches is a map exactly when
 `maps.lua` holds it.
 `lunatik.runtime`, of the compile-time twin of the kernel's `lunatik`, takes the script a runtime
-runs and returns a proxy of the metatable `emit/runtime.lua` keeps, and a method a compiled function
+runs and returns a proxy of the metatable `src/emit/runtime.lua` keeps, and a method a compiled function
 reads off a value goes to that module exactly when it finds its metatable on the value.
 
 ### Lowering
 
-`emit.program`, in `emit/init.lua`, translates one program: its function, and every function that
+`emit.program`, in `src/emit/init.lua`, translates one program: its function, and every function that
 function reaches, each compiled once for that program as a subprogram.
 [The translator](#the-translator) is how.
 
@@ -260,7 +260,7 @@ struct, so the module that reads it declares a kind of the type, `abstract.kind`
 the handlers it reads by and, for a runtime, a codec and a queue, the name a refusal gives the value,
 while the join reads the type alone.
 
-`emit/init.lua` walks a function's bytecode carrying an abstract state, the type of each register
+`src/emit/init.lua` walks a function's bytecode carrying an abstract state, the type of each register
 and the value the compiler holds for it, if any. A register no path has set holds `abstract.unset`, a
 value of no type, so a lowering calls a method on whatever a register holds. Each edge leaves its
 state at the instruction it reaches, and where two paths meet, the join in `abstract.lua` keeps the
@@ -323,7 +323,7 @@ another CPU counts in its own. A count in `.data`, a word beside each line, woul
 two CPUs stop at one place at once, and the atomic add that would keep it is an instruction the arm
 and 32-bit x86 JITs do not take. The count is taken before the rate limit decides, so it takes
 every stop, those the window keeps out of the trace ring among them, and the caller that reads a
-callee's flag counts nothing, as it logs nothing. `emit/stops.lua` emits the block and declares the
+callee's flag counts nothing, as it logs nothing. `src/emit/stops.lua` emits the block and declares the
 map.
 
 The block hands `bpf_trace_printk` the format `%s` and the line as its argument, so a byte of the
@@ -379,7 +379,7 @@ lowering records its line and the runtime's name, and `compile` returns a line p
 
 ### The lowerings
 
-Each instruction is lowered by the module of `emit/` whose member carries its opcode's name, over
+Each instruction is lowered by the module of `src/emit/` whose member carries its opcode's name, over
 what `frame.lua` holds of the function and `abstract.lua` of a register:
 
 * `loads.lua`: `MOVE`, the `LOAD` opcodes, `GETUPVAL`, the table and field opcodes, `SELF` and
@@ -441,7 +441,7 @@ what `frame.lua` holds of the function and `abstract.lua` of a register:
   hands it: the helper `bpf_ktime_get_ns`, where the compiler holds `linux.clock.MONOTONIC` as the
   argument.
 
-An opcode none of them lowers is refused with the reason `emit/init.lua` keeps for it, a positional
+An opcode none of them lowers is refused with the reason `src/emit/init.lua` keeps for it, a positional
 table constructor's, `SETLIST`: "a table constructor cannot run in the kernel; build it in the file
 body".
 

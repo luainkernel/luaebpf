@@ -136,7 +136,7 @@ descriptor its load left, so `luaebpf run` and `luaebpf stop` need no `CAP_SYS_A
 
 ### What the loader rests on
 
-`luaebpf.loader` (`loader.c`) is the libbpf half of `lunatik run`, a C module of the CLI's Lua.
+`luaebpf.loader` (`src/loader.c`) is the libbpf half of `lunatik run`, a C module of the CLI's Lua.
 
 * **The verifier's log comes through the open options.** With `kernel_log_buf` set and
   `kernel_log_level` left at 0

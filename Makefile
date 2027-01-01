@@ -84,7 +84,8 @@ install:
 
 uninstall:
 	${RM} ${BIN_INSTALL_PATH}/luaebpf
-	${RM} -r ${LUAEBPF_INSTALL_PATH} ${LUA_CPATH}/luaebpf ${LUA_PATH}/crater
+	${RM} -r ${LUAEBPF_INSTALL_PATH} ${LUA_CPATH}/luaebpf
+	[ -e ${LUA_PATH}/lunatik ] || ${RM} -r ${LUA_PATH}/crater # the lunatik command requires it too
 
 tests_install:
 	${RM} -r ${TESTS_INSTALL_PATH} ${TESTS_SCRIPTS_INSTALL_PATH}

@@ -55,6 +55,11 @@ jobs:
           list 'tests/*.sh' 'tests/*.bpf.lua' 'tests/*.host.lua'
           list 'tests/*.lua' ':!tests/*.bpf.lua' ':!tests/*.host.lua' | sed 's,^tests/,lua/tests_luaebpf/,'
         } | sort) || { echo "make install put other files (<) than the tree's (>)"; exit 1; }
+        # beside an installed Lunatik, whose command requires these two
+        mkdir "$dest/share/lunatik"
+        make uninstall "${prefix[@]}"
+        ls "$dest"/share/crater/{command,shell}.lua
+        rmdir "$dest/share/lunatik"
         make uninstall tests_uninstall "${prefix[@]}"
         diff <(find "$dest" | sort) <(echo "$before") || { echo "make uninstall left (<) or removed (>) a file"; exit 1; }
         make clean

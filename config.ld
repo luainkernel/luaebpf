@@ -1,4 +1,4 @@
--- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 -- SPDX-License-Identifier: MIT OR GPL-2.0-only
 
 -- LDoc configuration of luaebpf's site, which takes the style of crater; `ldoc .` writes it to site/
@@ -17,6 +17,7 @@ file = {
 	'./lib/bpf/xdp.lua',
 	'./lib/linux.lua',
 	'./lib/lunatik.lua',
+	'./links.lua',
 	'./refusal.lua',
 }
 dir = 'site'
@@ -49,8 +50,8 @@ vars = {
 	headline = {'XDP and TC programs', 'written in Lua'},
 	donate = 'https://luainkernel.github.io/lunatik/index.html#support',
 	areas = {
-		{'compiler', 'Compiler', 'Compiling a program file into a BPF object.',
-			{'^luaebpf$'},
+		{'compiler', 'Compiler', 'Compiling a program file into a BPF object, and running it on devices.',
+			{'^luaebpf$', '^luaebpf%.links$'},
 			'M8 6l-6 6 6 6M16 6l6 6-6 6'},
 		{'internals', 'Compiler internals', 'The modules the compiler lowers a program with, for whoever extends it.',
 			{'^luaebpf%.codec$', '^luaebpf%.emit', '^luaebpf%.refusal$'},

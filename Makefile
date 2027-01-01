@@ -24,10 +24,10 @@ RM = rm -f
 MKDIR = mkdir -p -m 0755
 INSTALL = install -o root -g root
 
-# what reading and rewriting a chunk takes from lua/, printed by bytecode.c built as lunatic
+# what reading and rewriting a chunk takes from lua/, printed by src/bytecode.c built as lunatic
 # is and as the CLI's Lua is, so a chunk lunatic writes loads in the CLI's Lua
 TABLES := bytecode/kernel.lua bytecode/host.lua
-TABLES_SRCS = bytecode.c ${LUNATIC_LUA}/lopcodes.c
+TABLES_SRCS = src/bytecode.c ${LUNATIC_LUA}/lopcodes.c
 
 # luaebpf.loader: a C module of the CLI's Lua, built against lua/ as that Lua is, over libbpf
 LOADER := loader.so
@@ -62,7 +62,7 @@ ${TABLES}: ${TABLES_SRCS} $(wildcard ${LUNATIC_LUA}/*.h)
 	./$@.bin > $@
 	${RM} $@.bin
 
-${LOADER}: loader.c $(wildcard ${LUNATIC_LUA}/*.h)
+${LOADER}: src/loader.c $(wildcard ${LUNATIC_LUA}/*.h)
 	${HOSTCC} ${LOADER_CFLAGS} -o $@ $< -lbpf
 
 clean:
@@ -73,9 +73,9 @@ install:
 	${INSTALL} -D -m 0755 ${LOADER} ${LUA_CPATH}/luaebpf/loader.so
 	${RM} -r ${LUAEBPF_INSTALL_PATH}
 	${MKDIR} ${LUAEBPF_INSTALL_PATH}/bytecode ${LUAEBPF_INSTALL_PATH}/emit ${LUAEBPF_INSTALL_PATH}/lib/bpf ${LUA_PATH}/crater
-	${INSTALL} -m 0644 *.lua ${LUAEBPF_INSTALL_PATH}
+	${INSTALL} -m 0644 src/*.lua ${LUAEBPF_INSTALL_PATH}
 	${INSTALL} -m 0644 ${TABLES} ${LUAEBPF_INSTALL_PATH}/bytecode
-	${INSTALL} -m 0644 emit/*.lua ${LUAEBPF_INSTALL_PATH}/emit
+	${INSTALL} -m 0644 src/emit/*.lua ${LUAEBPF_INSTALL_PATH}/emit
 	${INSTALL} -m 0644 lib/*.lua ${LUAEBPF_INSTALL_PATH}/lib
 	${INSTALL} -m 0644 lib/bpf/*.lua ${LUAEBPF_INSTALL_PATH}/lib/bpf
 	${INSTALL} -m 0644 ${CRATER}/lib/crater/*.lua ${LUA_PATH}/crater

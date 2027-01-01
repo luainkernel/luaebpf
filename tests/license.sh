@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests the license a program file names in the options of its constructors, which the object's
@@ -39,7 +39,7 @@ RUNTIME=tests_luaebpf/words
 OTHER=Proprietary
 REFUSED="cannot call kernel function from non-GPL compatible program" # add_kfunc_call, kernel/bpf/verifier.c
 GPLONLY="cannot call GPL-restricted function from non-GPL compatible program" # check_helper_call
-NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, loader.c
+NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, src/loader.c
 
 luaebpf_start 12
 command -v readelf >/dev/null || skip_script "luaebpf: readelf is not installed"

@@ -7,9 +7,9 @@ description = 'Lua compiled to eBPF for Lunatik.'
 title = 'luaebpf API Documentation'
 sort_modules = true
 file = {
-	'./codec.lua',
-	'./init.lua',
-	'./emit',
+	'./src/codec.lua',
+	'./src/init.lua',
+	'./src/emit',
 	'./lib/bpf/map.lua',
 	'./lib/bpf/scx.lua',
 	'./lib/bpf/tc.lua',
@@ -17,8 +17,8 @@ file = {
 	'./lib/bpf/xdp.lua',
 	'./lib/linux.lua',
 	'./lib/lunatik.lua',
-	'./links.lua',
-	'./refusal.lua',
+	'./src/links.lua',
+	'./src/refusal.lua',
 }
 dir = 'site'
 -- discount renders tables, which the built-in markdown leaves as text

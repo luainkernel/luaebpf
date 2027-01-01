@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests skb:vlan(nil), which takes out the VLAN tag a TC program's skb carries through
@@ -33,7 +33,7 @@ CAPTURE="tests_luaebpf3" # its peer, in the namespace
 SOURCE="00:11:22:33:44:55"
 ETHERTYPE=88b5
 ADDRESSES=ffffffffffff001122334455 # of a frame BPF_PROG_TEST_RUN runs over
-NOTCX="tcx needs libbpf 1.3.0"     # lualoader_open, loader.c
+NOTCX="tcx needs libbpf 1.3.0"     # lualoader_open, src/loader.c
 OPTIONS="CONFIG_BRIDGE CONFIG_NET_XGRESS"
 ONE="one step hands on a frame of two tags as the frame with the second alone"
 AGAIN="a second step leaves it with none, and a frame with no tag as it was"

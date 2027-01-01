@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests that the mark a compiled TC program sets is the one the netfilter rules after it read: the
@@ -24,7 +24,7 @@ HOST="10.197.1.1"
 TARGET="10.197.1.2"
 PASSED=2 # PASSED in mark.bpf.lua
 PINGS=3
-NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, loader.c
+NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, src/loader.c
 OPTIONS="CONFIG_BRIDGE CONFIG_NF_TABLES_BRIDGE CONFIG_NET_XGRESS"
 TITLE="luaebpf: a netfilter rule after a TC program at tcx ingress counts the packets it marked"
 

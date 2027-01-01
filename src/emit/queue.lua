@@ -1,0 +1,94 @@
+--
+-- SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-License-Identifier: MIT OR GPL-2.0-only
+--
+
+---
+-- The queue maps a program file declares: `queue:push(value)` packs a record below the frame, a number as
+-- `string.pack` packs it and a table of a codec's fields as `luaebpf.emit.key` packs a key, and appends it
+-- through the kernel's helper; every other use of a queue is refused.
+-- @module luaebpf.emit.queue
+
+local insn     = require("luaebpf.insn")
+local maps     = require("luaebpf.maps")
+local proto    = require("luaebpf.proto")
+local abstract = require("luaebpf.emit.abstract")
+local mapkey   = require("luaebpf.emit.key")
+local method   = require("luaebpf.emit.method")
+
+-- what each opcode that reads a value does, of a queue the body declared, declared in place below
+local queuereads = {}
+
+local queue = {}
+
+local function unindexed(frame, pc, _, _, container)
+	frame:refuse(pc, "'%s' is a queue, which a compiled function only pushes to", container.k.name)
+end
+for _, op in ipairs({"GETTABUP", "GETFIELD", "GETI", "GETTABLE", "SETTABUP", "SETFIELD", "SETI", "SETTABLE"}) do
+	queuereads[op] = unindexed
+end
+
+-- a record of a scalar spec is the one number string.pack packs, as a field at its start
+local function packnumber(frame, pc, state, register, spec)
+	local value = state[register]
+	frame:check(pc, value:isinteger(), mapkey.NUMBER, "map value")
+	local at = frame:zeroed(pc, spec.size)
+	frame:into(pc, state, register, insn.reg.R1)
+	frame:packfield(pc, at, {offset = 0, size = spec.size, signed = spec.signed}, value.k or true, "map value")
+	return at
+end
+
+-- refuses a codec with a field at an offset its width does not divide
+local function whole(frame, pc, spec)
+	for _, field in ipairs(spec.order) do
+		frame:check(pc, field.offset % field.size == 0,
+			"a push stores a field whole, and %d is not a multiple of its %d bytes", field.offset, field.size)
+	end
+end
+
+local function packtable(frame, pc, state, register, target)
+	local built = state[register]
+	frame:check(pc, mapkey.is(built), "the queue '%s' holds a struct; its value is a table of its fields", target.name)
+	whole(frame, pc, target.value)
+	local source = built:passed(frame, pc, register)
+	return state[source]:pack(frame, pc, source, target.value, "map value")
+end
+
+-- the offset from the frame pointer of the record the call's one argument makes, as bpf.map encodes it
+local function pack(frame, pc, ins, state, target)
+	local nargs = ins.b - 1 - method.RECEIVER
+	frame:check(pc, nargs == 1, "a push to '%s' takes one value, not %d", target.name, nargs)
+	local register = ins.a + method.RECEIVER + 1
+	if target.value.fields == nil then
+		return packnumber(frame, pc, state, register, target.value)
+	end
+	return packtable(frame, pc, state, register, target)
+end
+
+function queuereads.method(frame, pc, ins, state, callee)
+	frame:check(pc, callee.name == "push", "a queue has no method '%s' in a compiled function, which only pushes to it",
+		callee.name)
+	local code, bpf, target = frame.code, proto.script("linux.bpf"), callee.recv.k
+	local at = pack(frame, pc, ins, state, target)
+	code:map(insn.reg.R1, target.name)
+	frame:address(insn.reg.R2, at)
+	code:set(insn.reg.R3, bpf.update.ANY)
+	code:helper(bpf.func.map_push_elem)
+	if ins.c > 1 then
+		-- the helper answers 0 for a record it queued, and an errno, E2BIG from a full queue, for one it did not
+		frame:answer(ins, state)
+	end
+end
+
+---
+-- Whether a value the body computed is a queue of this compilation, a map with no key.
+-- @function luaebpf.emit.queue.is
+-- @tparam table value the value in the abstract state
+-- @treturn boolean
+function queue.is(value)
+	return maps.declares(value.k) and value.k.key == nil
+end
+abstract.kind(abstract.OTHER, queue.is, queuereads, "queue")
+
+return queue
+

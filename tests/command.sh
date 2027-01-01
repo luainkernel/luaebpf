@@ -57,7 +57,7 @@ luaebpf_device || fail "luaebpf: the case could not create $LUAEBPF_DEV"
 ROOT="$LUAEBPF_PINS/root's"
 NOBODY="setpriv --reuid=65534 --regid=65534 --clear-groups"
 NOADMIN="setpriv --inh-caps=-sys_admin --bounding-set=-sys_admin"
-NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, loader.c
+NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, src/loader.c
 # what LUA_INIT takes for a run to get the signal $LUAEBPF_SIGNAL names once its maps are pinned
 INTERRUPTED="@$LUAEBPF_SRC/interrupted.host.lua"
 

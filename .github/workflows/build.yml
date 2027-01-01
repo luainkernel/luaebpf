@@ -48,7 +48,7 @@ jobs:
         # quotePath: git would write tests/ação.bpf.lua in octal escapes
         list() { git -c core.quotePath=false ls-files "$@"; }
         diff <(find "$dest" ! -type d ! -name 'kept*' -printf '%P\n' | sort) <({
-          list '*.lua' ':!tests' | sed 's,^,share/luaebpf/,'
+          list '*.lua' ':!tests' | sed 's,^src/,,;s,^,share/luaebpf/,'
           printf '%s\n' share/luaebpf/bytecode/{host,kernel}.lua share/crater/{class,command,shell,struct}.lua lib/luaebpf/loader.so bin/luaebpf
           printf '%s\n' share/luaebpf/standalone/{lunatic,lunatik/{class,config}.lua,scripts/crater/{class,struct}.lua} tests/lib.sh
           (cd autogen && printf 'share/luaebpf/standalone/scripts/%s\n' linux/*.lua)

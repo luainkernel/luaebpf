@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests skb:vlan(), the ID of the tag the kernel took out of a frame before a TC program at a port's
@@ -32,7 +32,7 @@ TABLE="lunatik_luaebpf"
 ETHERTYPE=88b5 # EXPERIMENTAL in vlan.bpf.lua
 TAGS="10:000a 0:0000 4095:ffff" # the ID a frame names and the tag control information that carries it
 SCRIPT=tests_luaebpf/vlantwin
-NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, loader.c
+NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, src/loader.c
 OPTIONS="CONFIG_NF_TABLES_NETDEV CONFIG_NET_XGRESS"
 TWIN="luaebpf: the interpreter reads the same tag of the same skb"
 

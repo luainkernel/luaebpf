@@ -133,7 +133,9 @@ local function reset(frame)
 end
 
 -- the entry state of the first instruction, where the parameters alone are set, and the registers the
--- function takes them in
+-- function takes them in: a struct_ops callback's arrive packed in the context array R1 points to,
+-- read as ctx[i], while a device program and a subprogram take theirs in R1, R2 and on
+-- (doc/design/luaebpf/kernel-notes.md)
 local function prologue(frame)
 	local start = {}
 	frame.entry[1] = start
@@ -145,8 +147,13 @@ local function prologue(frame)
 		start[i] = abstract.unset
 	end
 	for i = 0, frame.proto.numparams - 1 do
-		frame:setreg(i, insn.reg.R1 + i)
-		start[i] = abstract.value{t = frame.params[i + 1]}
+		if frame.structops then
+			frame.code:load(insn.reg.R2, insn.reg.R1, i * frames.SLOT)
+			frame:setreg(i, insn.reg.R2)
+		else
+			frame:setreg(i, insn.reg.R1 + i)
+		end
+		start[i] = abstract.value{t = frame.params[i + 1], struct = frame.paramstructs[i + 1]}
 	end
 end
 
@@ -257,15 +264,24 @@ local function identifier(unit, name)
 	return unique
 end
 
-local function compile(unit, fn, read, name, params, isprogram)
+-- the refusal of an entry handed more arguments than its context or its struct_ops prototype has: a
+-- device program takes its context, a struct_ops callback the arguments bpf.scx read from its member
+local function arity(entry, params)
+	if entry ~= nil and entry.arity ~= nil then
+		return entry.arity
+	end
+	return "a program takes " .. (#params == 1 and "one argument, the context" or "no argument")
+end
+
+local function compile(unit, fn, read, name, params, isprogram, entry)
 	local frame = frames.new{
 		fn = fn, proto = read, unit = unit, params = params, drop = unit.drop,
 		default = unit.default, isprogram = isprogram, name = identifier(unit, name), loops = {},
+		structops = entry ~= nil and entry.structops, paramstructs = entry ~= nil and entry.structs or {},
 	}
 	frame.chunk = frame.proto.source:gsub("^@", "")
 	frame.file = unit.strip and frame.chunk:match("[^/]*$") or frame.chunk
-	frame:check(nil, not isprogram or read.numparams <= #params, "a program takes %s",
-		#params == 1 and "one argument, the context" or "no argument")
+	frame:check(nil, not isprogram or read.numparams <= #params, "%s", arity(entry, params))
 	unit.lowering[fn] = true
 	unit.functions[fn] = frame
 	table.insert(unit.order, frame)
@@ -316,11 +332,14 @@ end
 ---
 -- Compiles one program: its function, and every function that function reaches.
 -- @function luaebpf.emit.program
--- @tparam table program `{name, fn, default, error, drop, strip, names, places, context, kfunc,
---   actions}`, `context` nil for a program that takes no argument
+-- @tparam table program `{name, fn, default, error, drop, strip, names, places, context, params, arity,
+--   kfunc, actions}`, `context` the struct a device program takes in R1, and `params` the typed
+--   parameters a struct_ops callback reads from the context array, each `{t, struct}`, exclusive of
+--   `context`
 -- @treturn table the frames, the program's own first
--- @raise `a program takes one argument, the context`, or `a program takes no argument` where
---   `context` is nil, and `<file>:<line>: <reason>` for every construct the subset refuses
+-- @raise `a program takes one argument, the context`, `a program takes no argument` where `context`
+--   is nil and no `params`, the `arity` a struct_ops callback carries where its function takes more
+--   than its member has, and `<file>:<line>: <reason>` for every construct the subset refuses
 function emit.program(program)
 	local unit = {
 		functions = {}, order = {}, lowering = {}, names = program.names or {}, places = program.places,
@@ -334,8 +353,16 @@ function emit.program(program)
 		subprogram = subprogram,
 	}
 	local read = proto.read(program.fn)
-	local params = program.context and {context.CTX} or {}
-	compile(unit, program.fn, read, program.name, params, true)
+	local params, structs = {}, {}
+	if program.params ~= nil then
+		for i, param in ipairs(program.params) do
+			params[i], structs[i] = param.t, param.struct
+		end
+	elseif program.context ~= nil then
+		params = {context.CTX}
+	end
+	compile(unit, program.fn, read, program.name, params, true,
+		{structops = program.params ~= nil, structs = structs, arity = program.arity})
 	return unit.order
 end
 

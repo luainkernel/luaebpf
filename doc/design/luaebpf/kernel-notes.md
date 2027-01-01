@@ -173,9 +173,9 @@ descriptor its load left, so `luaebpf run` and `luaebpf stop` need no `CAP_SYS_A
   [kernel/bpf/syscall.c#L2936](https://github.com/torvalds/linux/blob/v6.6/kernel/bpf/syscall.c#L2936)),
   and `luaebpf.links` links a run's programs to a device in the order their file declares them, so the
   ids of a device's links rise in that order unless they wrap past `INT_MAX` between two of its
-  links. So the CLI links the programs of a held device's pins to another device in the order of
-  the ids `link:info` answers, and a device a running script adds holds them in the order `links.attach`
-  gives the devices of its run.
+  links. So, to put a run on another device, `links.extend` and the CLI open the programs from the link
+  pins of a device the run is on already and link them in the order of the ids `link:info` answers: the
+  new device then runs them in the order `links.attach` gave the run's first devices.
 * **Removing a link's pin detaches it later; `BPF_LINK_DETACH` detaches it now.** The pin's put
   ([inode.c#L73-L83](https://github.com/torvalds/linux/blob/v7.2/kernel/bpf/inode.c#L73-L83))
   reaches `bpf_link_put`, which frees the link from a work item

@@ -172,8 +172,18 @@ report reads the lines the kernel holds for the running program, not the object 
 `links.lua` attaches a list of loaded programs, as `programs` answers them, to a device over `link`. It
 pins each link as `<program>-<device>-link`, so one loaded object takes several devices, and links the
 programs in the list's order: the first TC program at a hook takes the place the caller names, and each
-later one goes right after the link before it, whose id it reads through its pin. Its `detach` detaches
-the link under a pin. Its `update` gives a list of pinned links the programs of a new object, named by the
+later one goes right after the link before it, whose id it reads through its pin. A place is beside a link,
+by its id, or beside another run, by its root: `attach` then reads the hook's chain on that device and takes
+the first or the last link of that run on it, so a run has its place on each device with no id named.
+`detach` detaches the link under a pin, and `detachall` every link of a root, whose pins stay.
+
+A run is what its root pins, and its devices are read from the names of its links' pins: `pins` lists them
+all, and `devices` the links' by device. `extend` puts a run on more devices with no object: it opens the
+programs the links of one device run, in the order of their ids, and attaches them to each new device. The
+device it reads is the one that holds the most links, since an `attach` cut short leaves one with fewer. A
+failure takes back the links the call made, so a run reaches all the devices named or none. `leave` detaches
+the links of the devices named and removes their pins, and refuses to leave a run on no device, which is a
+stop. The `update` of `links.lua` gives a list of pinned links the programs of a new object, named by the
 caller, in the list's order: it holds every link and the program it runs before it updates the first, and
 where one is refused, or an error or an interrupt ends the pass, the links updated take their old programs
 back, the last first, so the links run the new programs all or none; its message names a link the kernel

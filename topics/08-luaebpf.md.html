@@ -22,7 +22,7 @@
         <span>luaebpf</span>
     </a>
     <nav class="versions" aria-label="Documentation version">
-        <span aria-current="page">0.3</span>
+        <span aria-current="page">0.4</span>
         <a href="../master/topics/08-luaebpf.md.html" title="This page in master, the development tree">master</a>
     </nav>
     <div class="search" role="search">
@@ -56,6 +56,7 @@
 <h3>Compiler</h3>
 <ul class="mono">
   <li><a href="../modules/luaebpf.html">luaebpf</a></li>
+  <li><a href="../modules/luaebpf.links.html">luaebpf.links</a></li>
 </ul>
 <h3>Compiler internals</h3>
 <ul class="mono">
@@ -115,7 +116,7 @@ reads.</p>
 <pre>
 <span class="keyword">local</span> map     = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
 <span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
 <span class="keyword">local</span> eth     = <span class="global">require</span>(<span class="string">"linux.eth"</span>)
@@ -690,7 +691,7 @@ is 28 gives 7168. A header&rsquo;s field is read by name, in the order the kerne
 view of the kernel&rsquo;s own struct:</p>
 
 <pre>
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> eth     = <span class="global">require</span>(<span class="string">"linux.eth"</span>)
 
@@ -813,7 +814,7 @@ efficient unaligned access, as a packet read is.</li>
 
 <pre>
 <span class="keyword">local</span> map     = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
 <span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
@@ -864,7 +865,7 @@ bits, in the kernel&rsquo;s byte order, then the address, most significant byte 
 
 <pre>
 <span class="keyword">local</span> map     = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
 <span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
@@ -1098,7 +1099,7 @@ port 53 longer than 512 bytes:</p>
 <pre>
 <span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
 <span class="keyword">local</span> lunatik = <span class="global">require</span>(<span class="string">"lunatik"</span>)
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
 <span class="keyword">local</span> eth     = <span class="global">require</span>(<span class="string">"linux.eth"</span>)
@@ -1730,10 +1731,9 @@ tag out in a compiled function, as <a href="#the-packet">The packet</a> says.</p
 
 
 <p>The body requires a kernel script from <code>/lib/modules/lua/</code>, where Lunatik installs them, and one
-missing there from the ones luaebpf installs, which a host with no Lunatik compiles with: <code>class</code>,
-<code>struct</code> and the tables <code>linux.bpf</code>, <code>linux.btf</code>, <code>linux.clock</code>, <code>linux.errno</code>, <code>linux.eth</code>,
-<code>linux.limits</code>, <code>linux.ratelimit</code> and <code>linux.xdp</code>, with <code>action</code> alone of <code>linux.tc</code> and <code>ipproto</code> alone
-of <code>linux.socket</code>. The directory <code>--scripts</code> names is read alone.</p>
+missing there from the ones luaebpf installs, which a host with no Lunatik compiles with:
+<code>crater.class</code>, <code>crater.struct</code> and every <code>linux.*</code> table of kernel constants, <code>linux.eth</code> and
+<code>linux.xdp</code> among them. The directory <code>--scripts</code> names is read alone.</p>
 
 <p>Kernel scripts older than the compiler, under <code>/lib/modules/lua/</code> or the directory <code>--scripts</code> names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of
@@ -1972,10 +1972,10 @@ the machine that loads it.</p>
 
 <footer class="site-footer">
 <div>
-<span>luaebpf 0.3 ·
+<span>luaebpf 0.4 ·
 <a href="../master/topics/08-luaebpf.md.html">master docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2026-12-31 14:58:04</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2027-01-01 18:48:05</span>
 </div>
 </footer>
 </body>

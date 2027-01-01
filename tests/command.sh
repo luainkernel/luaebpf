@@ -8,6 +8,8 @@
 #     verdict, and with -o or --output into the one it names, each call into a kernel Lua runtime a
 #     line on stdout
 #   - a program file named run compiles as ./run and after --
+#   - a directory whose name holds a quote serves as it is, as the root of --errors, run and stop and as
+#     where a program file compiles beside the copy of luaebpf that compiles it
 #   - a program file the compiler refuses, one that cannot be read, a --btf that cannot be read, a
 #     --scripts that lacks what the body requires and a -o that cannot be written exit 1 with their
 #     message, and leave no object
@@ -51,7 +53,8 @@ trap cleanup EXIT
 luaebpf_start 15
 luaebpf_device || fail "luaebpf: the case could not create $LUAEBPF_DEV"
 
-ROOT="$LUAEBPF_PINS/root"
+# the quote in the name breaks a shell command line that luaebpf would paste the root into unquoted
+ROOT="$LUAEBPF_PINS/root's"
 NOBODY="setpriv --reuid=65534 --regid=65534 --clear-groups"
 NOADMIN="setpriv --inh-caps=-sys_admin --bounding-set=-sys_admin"
 NOTCX="tcx needs libbpf 1.3.0" # lualoader_open, loader.c
@@ -77,7 +80,7 @@ answers() {
 }
 
 compiled() {
-	local output verdict
+	local output verdict quoted="$LUAEBPF_WORK/it's"
 	answers 0 "" "" pass.bpf.lua
 	output=$(luaebpf_loadall pass) || echo "$output"
 	verdict=$(luaebpf_verdict pass)
@@ -88,6 +91,10 @@ report.bpf.lua:27: calls the runtime 'tests_luaebpf/second'" "" -o named.o repor
 	[ -s "$LUAEBPF_WORK/named.o" ] || echo "-o named.o wrote no object"
 	answers 0 "" "" --output=long.o pass.bpf.lua
 	[ -s "$LUAEBPF_WORK/long.o" ] || echo "--output=long.o wrote no object"
+	# luaebpf compiles with its own modules and the program file both under a directory whose name holds a quote
+	mkdir "$quoted"
+	cp -r "$(luaebpf_installed luaebpf.proto)" "$LUAEBPF_SRC/pass.bpf.lua" "$quoted"
+	LUA_PATH_5_5="$quoted/?.lua;$quoted/?/init.lua;;" answers 0 "" "" "$quoted/pass.bpf.lua"
 }
 
 namedrun() {

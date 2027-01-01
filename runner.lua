@@ -1,5 +1,5 @@
 --
--- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 -- SPDX-License-Identifier: MIT OR GPL-2.0-only
 --
 
@@ -16,43 +16,19 @@ local shell   = require("luaebpf.shell")
 
 local runner = {}
 
--- a directory under a root is another run's root
-local function list(root)
-	local names = refusal.check(shell.read("ls -p -- " .. shell.quote(root)))
-	local found = {}
-	for name in names:gmatch("[^\n]+") do
-		if name:sub(-1) ~= "/" then
-			table.insert(found, root .. "/" .. name)
-		end
-	end
-	return found
-end
-
 -- the parent is not made: takedown removes the root and nothing above it
 local function claim(root)
 	local dir = shell.quote(root)
 	refusal.check(shell.read("[ -d " .. dir .. " ] || mkdir -- " .. dir))
 	-- takedown would remove every pin
-	if #list(root) > 0 then
+	if #refusal.check(links.pins(root)) > 0 then
 		error(root .. " already holds pins", 0)
 	end
 end
 
-local function linkpins(found)
-	local named = {}
-	for _, pin in ipairs(found) do
-		if pin:match("%-link$") then
-			table.insert(named, pin)
-		end
-	end
-	return named
-end
-
 local function takedown(root, found)
 	-- removing a link's pin alone leaves its detach to a work item, after the call has returned
-	for _, pin in ipairs(linkpins(found)) do
-		refusal.check(links.detach(pin))
-	end
+	refusal.check(links.detachall(root))
 	for _, pin in ipairs(found) do
 		refusal.check(os.remove(pin))
 	end
@@ -73,14 +49,14 @@ local function start(object, root, device)
 	local deployed, message = pcall(deploy, program, root, device)
 	if not deployed then
 		-- caught, so that a takedown refused leaves the run's own message
-		refusal.catch(takedown, root, refusal.catch(list, root) or {})
+		refusal.catch(takedown, root, links.pins(root) or {})
 		error(message, 0)
 	end
 	return true
 end
 
 local function halt(root)
-	local found = list(root)
+	local found = refusal.check(links.pins(root))
 	if #found == 0 then
 		error(root .. " has no compiled program running", 0)
 	end

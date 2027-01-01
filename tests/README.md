@@ -695,8 +695,21 @@ its verdict.
   or right before the program of the link a call names. `programs` answers no id
   and no object before the load, and after it the id each link's pin holds. An XDP program
   given a place is refused by its name, and the program before it stays
-  attached under its pin, while the one after it is not attached. Skips where
-  the kernel or the loader has no tcx.
+  attached under its pin, while the one after it is not attached. A program
+  placed beside a run, by its root, goes before its first or after its last, and
+  is refused at a hook where the run has none. Driven from `devices.host.lua`,
+  `links.extend` puts a run's two programs on the other end of the veth pair,
+  whose name holds a dot, in their file's order and before the program another
+  run has there. It puts them on a third device too, after the first device has
+  lost one of the two, by taking them from the device that holds both, and it
+  puts a run of an XDP program and a TC one at egress on that third device. A
+  call that names a device the run holds, a root with no run, or a second
+  device that is absent leaves the run as it was. `links.leave` takes the run
+  off two devices and leaves it on the other end of the pair, and refuses a
+  device the run does not hold and the last one it holds. `links.detachall`
+  takes the programs off and leaves the pins, which `links.pins` lists.
+  `links.devices` refuses a link's pin named as a root. Skips where the kernel
+  or the loader has no tcx.
 
 The runtime cases load program files whose programs call the kernel Lua
 runtime with bpftool, run them with `bpftool prog run` and start the runtime

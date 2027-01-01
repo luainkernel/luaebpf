@@ -763,7 +763,10 @@ call.
   which the mount namespace of **standalone** stands for. A program file
   compiles into the object named after it, which loads and returns its verdict,
   or into the one `-o` or `--output` names, each call into a runtime a line on
-  stdout, and one named `run` compiles as `./run` and after `--`. A refused
+  stdout, and one named `run` compiles as `./run` and after `--`. The command
+  works on a directory whose name holds a single quote: the root the case runs
+  its programs under has one in its name, and so has a directory that holds
+  both a program file and the copy of luaebpf that compiles it. A refused
   program file, one that is not there, a `--btf` that is not there, a
   `--scripts` that lacks what the body requires and an `-o` that cannot be
   written exit 1 with their message and leave no object, and each wrong command

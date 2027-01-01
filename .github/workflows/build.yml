@@ -1,5 +1,5 @@
 #
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 
@@ -49,7 +49,7 @@ jobs:
         list() { git -c core.quotePath=false ls-files "$@"; }
         diff <(find "$dest" ! -type d ! -name 'kept*' -printf '%P\n' | sort) <({
           list '*.lua' ':!tests' | sed 's,^,share/luaebpf/,'
-          printf '%s\n' share/luaebpf/bytecode/{host,kernel}.lua lib/luaebpf/loader.so bin/luaebpf
+          printf '%s\n' share/luaebpf/bytecode/{host,kernel}.lua share/crater/{command,shell}.lua lib/luaebpf/loader.so bin/luaebpf
           printf '%s\n' share/luaebpf/standalone/{lunatic,lunatik/{class,config}.lua,scripts/{class,struct}.lua} tests/lib.sh
           (cd autogen && printf 'share/luaebpf/standalone/scripts/%s\n' linux/*.lua)
           list 'tests/*.sh' 'tests/*.bpf.lua' 'tests/*.host.lua'

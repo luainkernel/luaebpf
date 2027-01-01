@@ -12,13 +12,14 @@ local loader  = require("luaebpf.loader")
 local links   = require("luaebpf.links")
 local pins    = require("luaebpf.pins")
 local refusal = require("luaebpf.refusal")
+local quoting = require("crater.shell")
 local shell   = require("luaebpf.shell")
 
 local runner = {}
 
 -- the parent is not made: takedown removes the root and nothing above it
 local function claim(root)
-	local dir = shell.quote(root)
+	local dir = quoting.quote(root)
 	refusal.check(shell.read("[ -d " .. dir .. " ] || mkdir -- " .. dir))
 	-- takedown would remove every pin
 	if #refusal.check(links.pins(root)) > 0 then

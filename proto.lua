@@ -1,5 +1,5 @@
 --
--- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 -- SPDX-License-Identifier: MIT OR GPL-2.0-only
 --
 
@@ -19,7 +19,7 @@ local check      = require("luaebpf.check")
 local kernel     = require("luaebpf.bytecode.kernel")
 local host       = require("luaebpf.bytecode.host")
 local undump     = require("luaebpf.undump")
-local shell      = require("luaebpf.shell")
+local shell      = require("crater.shell")
 
 local LUNATIC   <const> = standalone.lunatic .. " -o - -- "
 local SCRIPTS   <const> = "/lib/modules/lua" -- the kernel's LUA_ROOT

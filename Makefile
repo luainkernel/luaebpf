@@ -1,5 +1,5 @@
 #
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 
@@ -72,18 +72,19 @@ clean:
 install:
 	${INSTALL} -D -m 0755 ${LOADER} ${LUA_CPATH}/luaebpf/loader.so
 	${RM} -r ${LUAEBPF_INSTALL_PATH}
-	${MKDIR} ${LUAEBPF_INSTALL_PATH}/bytecode ${LUAEBPF_INSTALL_PATH}/emit ${LUAEBPF_INSTALL_PATH}/lib/bpf
+	${MKDIR} ${LUAEBPF_INSTALL_PATH}/bytecode ${LUAEBPF_INSTALL_PATH}/emit ${LUAEBPF_INSTALL_PATH}/lib/bpf ${LUA_PATH}/crater
 	${INSTALL} -m 0644 *.lua ${LUAEBPF_INSTALL_PATH}
 	${INSTALL} -m 0644 ${TABLES} ${LUAEBPF_INSTALL_PATH}/bytecode
 	${INSTALL} -m 0644 emit/*.lua ${LUAEBPF_INSTALL_PATH}/emit
 	${INSTALL} -m 0644 lib/*.lua ${LUAEBPF_INSTALL_PATH}/lib
 	${INSTALL} -m 0644 lib/bpf/*.lua ${LUAEBPF_INSTALL_PATH}/lib/bpf
+	${INSTALL} -m 0644 ${CRATER}/lib/crater/*.lua ${LUA_PATH}/crater
 	cp -r --preserve=mode,links ${COPIES} ${LUAEBPF_INSTALL_PATH}
 	${INSTALL} -D -m 0755 bin/luaebpf ${BIN_INSTALL_PATH}/luaebpf
 
 uninstall:
 	${RM} ${BIN_INSTALL_PATH}/luaebpf
-	${RM} -r ${LUAEBPF_INSTALL_PATH} ${LUA_CPATH}/luaebpf
+	${RM} -r ${LUAEBPF_INSTALL_PATH} ${LUA_CPATH}/luaebpf ${LUA_PATH}/crater
 
 tests_install:
 	${RM} -r ${TESTS_INSTALL_PATH} ${TESTS_SCRIPTS_INSTALL_PATH}

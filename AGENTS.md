@@ -20,7 +20,7 @@ compiled on the host into a BPF object that `luaebpf run` attaches to a device, 
 | `loader.c` | `luaebpf.loader`, the C module over libbpf that loads an object over the maps it is given, links a loaded program to a device, pins a map and opens a pinned link or map |
 | `bytecode.c` | the program `make` runs, as `lunatic` is built, to print the tables of the kernel's Lua bytecode the compiler reads |
 | `tests/` | the compiler's suite: a KTAP case per `.sh`, the program files and the host Lua it compiles and runs, and the kernel scripts it calls, each case described in `tests/README.md` |
-| `doc/guide/` | the guide's two pages of the compiler, which Lunatik's site builds |
+| `doc/guide/` | the guide's two pages of the compiler, which luaebpf's own site builds |
 | `doc/design/luaebpf/` | the compiler's design notes |
 | `lua/`, `luac/` | the forks of Lua (luainkernel/lua) and of luac (luainkernel/luac), submodules: a commit of luaebpf compiles for the Lua they name |
 | `crater/` | what luaebpf shares with Lunatik (luainkernel/crater), a submodule |

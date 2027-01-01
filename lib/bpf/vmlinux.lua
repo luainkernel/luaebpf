@@ -1,5 +1,5 @@
 --
--- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 -- SPDX-License-Identifier: MIT OR GPL-2.0-only
 --
 
@@ -7,15 +7,14 @@
 -- The kernel's own type information, read from a raw BTF file: `/sys/kernel/btf/vmlinux`, the
 -- running kernel's, unless `luaebpf.compile` is handed the BTF of the kernel it compiles for.
 --
--- A layout comes back in the shape `autogen` emits and `struct` consumes, so a kernel struct
--- becomes a codec, a map value spec or a set of context offsets with nothing transcribed from a
--- header. BTF records no member's byte offset directly: the file is a flat stream of
--- variable-length records naming each other by type id, so one pass records where every id
--- starts and a struct's members resolve in constant time afterwards.
+-- A layout comes back in the shape `crater.struct` takes, so a kernel struct becomes a codec, a
+-- map value spec or a set of context offsets with nothing transcribed from a header. BTF's types
+-- are a flat stream of variable-length records naming each other by type id, with no index, so one
+-- pass records where every id starts and a struct's members resolve in constant time afterwards.
 -- @module bpf.vmlinux
 -- @usage
 -- local vmlinux = require("bpf.vmlinux")
--- local struct  = require("struct")
+-- local struct  = require("crater.struct")
 --
 -- local skb = struct(vmlinux.layout("__sk_buff"))
 

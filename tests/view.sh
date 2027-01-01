@@ -1,13 +1,13 @@
 #!/bin/bash
 #
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests a view of a struct over the packet, `codec:view(p, at)` in a compiled function, which reads a
 # field by name as one packet read at the view's offset plus the field's.
 #   - views of the kernel's own ethhdr, iphdr and tcphdr, laid out by bpf.vmlinux, over every
 #     packet of the corpus through ctx:packet() and through skb:data(), against the interpreted twin,
-#     lib/struct.lua's codec:view over the same bytes: h_proto and tot_len, which the layout marks
+#     crater.struct's codec:view over the same bytes: h_proto and tot_len, which the layout marks
 #     bigendian, ttl, a byte, check, a __sum16 read in the kernel's order, version and ihl, bitfields
 #     of a byte at two shifts, and the TCP header found past the IPv4 one by ihl, an offset the
 #     program computes: dest and seq, big-endian of two and four bytes, doff, a bitfield of a two-byte
@@ -67,7 +67,7 @@ ktap_pass "luaebpf: every field a view reads answers what the interpreted view r
 row() {
 	local name="$1" line="$2" message="$3" body="$4" preamble="${5:-}"
 	{
-		echo 'local struct = require("struct")'
+		echo 'local struct = require("crater.struct")'
 		echo 'local vmlinux = require("bpf.vmlinux")'
 		echo 'local xdp = require("bpf.xdp")'
 		echo 'local action = require("linux.xdp").action'

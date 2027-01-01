@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests a method or a field named past the function's 256th constant, or by a name longer than 40
@@ -44,7 +44,7 @@ written() {
 	local name="$1" body="$2" declared="${3:-}" i
 	{
 		echo 'local xdp     = require("bpf.xdp")'
-		echo 'local struct  = require("struct")'
+		echo 'local struct  = require("crater.struct")'
 		echo 'local vmlinux = require("bpf.vmlinux")'
 		echo 'local lunatik = require("lunatik")'
 		echo 'local action  = require("linux.xdp").action'

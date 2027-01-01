@@ -49,8 +49,8 @@ jobs:
         list() { git -c core.quotePath=false ls-files "$@"; }
         diff <(find "$dest" ! -type d ! -name 'kept*' -printf '%P\n' | sort) <({
           list '*.lua' ':!tests' | sed 's,^,share/luaebpf/,'
-          printf '%s\n' share/luaebpf/bytecode/{host,kernel}.lua share/crater/{command,shell}.lua lib/luaebpf/loader.so bin/luaebpf
-          printf '%s\n' share/luaebpf/standalone/{lunatic,lunatik/{class,config}.lua,scripts/{class,struct}.lua} tests/lib.sh
+          printf '%s\n' share/luaebpf/bytecode/{host,kernel}.lua share/crater/{class,command,shell,struct}.lua lib/luaebpf/loader.so bin/luaebpf
+          printf '%s\n' share/luaebpf/standalone/{lunatic,lunatik/{class,config}.lua,scripts/crater/{class,struct}.lua} tests/lib.sh
           (cd autogen && printf 'share/luaebpf/standalone/scripts/%s\n' linux/*.lua)
           list 'tests/*.sh' 'tests/*.bpf.lua' 'tests/*.host.lua'
           list 'tests/*.lua' ':!tests/*.bpf.lua' ':!tests/*.host.lua' | sed 's,^tests/,lua/tests_luaebpf/,'

@@ -1,12 +1,12 @@
 --
--- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 -- SPDX-License-Identifier: MIT OR GPL-2.0-only
 --
 -- Program file of the view case (see view.sh).
 
 local corpus  = require("tests_luaebpf.corpus")
 local packets = require("tests_luaebpf.packets")
-local struct  = require("struct")
+local struct  = require("crater.struct")
 local vmlinux = require("bpf.vmlinux")
 local action  = require("linux.xdp").action
 local tc      = require("linux.tc").action

@@ -1,5 +1,5 @@
 --
--- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 -- SPDX-License-Identifier: MIT OR GPL-2.0-only
 --
 -- The programs a case's program file declares to keep what they compute (see common.sh): each
@@ -11,7 +11,7 @@
 -- kept. A program file's body requires it, so it installs with the kernel scripts and loads through
 -- lunatic, which makes that answer the one the kernel computes; nothing runs it in the kernel.
 
-local class   = require("class")
+local class   = require("crater.class")
 local vmlinux = require("bpf.vmlinux")
 local packets = require("tests_luaebpf.packets")
 local map     = require("bpf.map")

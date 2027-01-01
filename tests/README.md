@@ -14,6 +14,8 @@ The cases of the compiler. Output follows
 - Lunatik installed, `sudo make install` in its checkout, for the cases that load
   a program calling a kernel Lua runtime, which skip elsewhere with "Lunatik is
   not installed"
+- a Lunatik that installs `crater.struct`, for the kernel scripts of **queue** and
+  **lpm**, whose cases that run one fail over an older Lunatik
 
 ## Running
 
@@ -65,43 +67,42 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
 - **host**: the body runs from the chunk `lunatic` compiles, rewritten for
   the CLI's Lua, and computes as the kernel does: `10 / 4` is the integer 2,
   and `"10" // 3` is 3 through the metamethod event the rewrite renumbers. It
-  requires `bpf.xdp`, `linux.xdp.action` and `luaebpf.proto`, takes `class`
-  from the kernel scripts rather than the compiler's `lunatik.class`, and
-  loads a module installed as the stripped chunk `lunatic` writes, whose own
-  `10 / 4` is 2. `luaebpf.proto.read` hands back a function's own bytecode,
-  whose `numparams`, `maxstacksize`, first opcode, first line and source the
-  body asserts, with `/` read as `IDIV`; a function and the one it returns,
-  and two functions, written on one line, each read as themselves; and
-  `xdp.program`, which the CLI's Lua compiled from source, is refused, and
-  `string.len`, a C function, at the line that asks for it. The
-  body reads none of the host's modules: a `luaebpf.*` module the compiler
-  itself does not load is reached through the host's path, and `class` and
-  `struct` come from the kernel scripts though a Lua module on
-  `LUA_PATH_5_5` and a C one on `LUA_CPATH_5_5` carry their names. The
-  compiler's own read of `linux.bpf`, for the kernel's stack limit, comes
-  from the kernel scripts too, though a Lua module on `LUA_PATH_5_5` carries
-  that name.
+  requires `bpf.xdp`, `linux.xdp.action` and `luaebpf.proto`, and loads a
+  module installed as the stripped chunk `lunatic` writes, whose own `10 / 4`
+  is 2. `luaebpf.proto.read` hands back a function's own bytecode, whose
+  `numparams`, `maxstacksize`, first opcode, first line and source the body
+  asserts, with `/` read as `IDIV`; a function and the one it returns, and two
+  functions, written on one line, each read as themselves; and `xdp.program`,
+  which the CLI's Lua compiled from source, is refused, and `string.len`, a C
+  function, at the line that asks for it. No module of the host but a
+  `luaebpf.*` one stands in for a kernel script: `crater.class` and
+  `crater.struct` come from the kernel scripts though a Lua module on
+  `LUA_PATH_5_5` and a C one on `LUA_CPATH_5_5` carry their names, and a
+  `luaebpf.*` module the compiler itself does not load is reached through the
+  host's path. The compiler's own read of `linux.bpf`, for the kernel's stack
+  limit, comes from the kernel scripts too, though a Lua module on
+  `LUA_PATH_5_5` carries that name.
 - **scripts**: `luaebpf --scripts` names the directory the body requires the
   kernel scripts from in place of the installed ones, Lunatik's under
   `/lib/modules/lua` or, where it is not installed, luaebpf's own. Through a
   directory laid out as `/lib/modules/lua`, named relative to where the compile
   runs, whose `linux/xdp.lua` gives `PASS` a value no kernel gives it, read from
   the directory's `luaebpf.sentinel`, a name the compiler has no module of, and
-  whose `class` is a `class/init.lua` of its own, the body's `class` is that file
-  and the program, which returns the `action.PASS` the body read, returns that
-  value.
+  whose `crater.class` is a `crater/class/init.lua` of its own, the body's
+  `crater.class` is that file and the program, which returns the `action.PASS`
+  the body read, returns that value.
   `luaebpf.compile`, called in one process for the installed ones, then for a
   directory whose `luaebpf.sentinel` gives `PASS` another value and which lacks
-  `class`, which raises, and then for the first directory, named by its absolute
-  path, reads that directory the third time and writes the object `luaebpf
-  --scripts` wrote; after the one that raises, `package.path` and
+  `crater.class`, which raises, and then for the first directory, named by its
+  absolute path, reads that directory the third time and writes the object
+  `luaebpf --scripts` wrote; after the one that raises, `package.path` and
   `package.cpath` are what they were before the first. The directory's
   `linux/bpf.lua` is the installed one until the case gives it a stack limit no
   frame fits, under which the program is refused naming that limit: the
-  compiler's own read of the kernel scripts is the directory's too. A module
-  the directory lacks, `class`, is not found, the message naming the directory's
-  paths and none of the installed scripts', which hold one, and no object is
-  written. The compile without `--scripts` reads the
+  compiler's own read of the kernel scripts is the directory's too. Once the
+  case removes the directory's `crater.class`, the module is not found, the
+  message naming the directory's paths and none of the installed scripts', which
+  hold one, and no object is written. The compile without `--scripts` reads the
   installed scripts, `--scripts` on a copy of them reads the copy, and the two
   write the same object. A copy older than the compiler refuses a program that
   reads what it lacks, naming the script and the name with no position of the
@@ -113,11 +114,11 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   mount namespace of its own stands for: an empty tmpfs hides `/lib/modules/lua`
   and another `/usr/local/sbin`, where Lunatik installs `lunatic` and the CLI,
   so `lunatik.class` and `lunatik.config` are luaebpf's copies. `luaebpf.compile`
-  compiles there the program file of **scripts**, whose body reads `class` from
-  the kernel scripts luaebpf installs, and one of **view**, whose body requires
-  `struct` and `linux.tc`, and `luaebpf.errors`, which reads `linux.errno`,
-  reads none under a root that pins no program; the first object loads and
-  returns the `PASS` its body read.
+  compiles there the program file of **scripts**, whose body reads
+  `crater.class` from the kernel scripts luaebpf installs, and one of **view**,
+  whose body requires `crater.struct` and `linux.tc`; the first object loads and
+  returns the `PASS` its body read. `luaebpf.errors`, which reads `linux.errno`,
+  runs there too, and finds no error under a root that pins no program.
 - **object**: no program file and no translator: the CLI's Lua assembles an
   XDP program of five instructions by hand with `luaebpf.insn`, a jump over
   one of them and a 64-bit immediate among them, and writes it with
@@ -549,7 +550,7 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
 - **view**: `codec:view(p, at)` in a compiled function, a field read by name as
   one packet read at the view's offset plus the field's, over the five packets
   of `packets.lua` through `ctx:packet()` and through `skb:data()`, against the
-  interpreted view of `lib/struct.lua` reading the same bytes: of the kernel's
+  interpreted view of `crater.struct` reading the same bytes: of the kernel's
   `ethhdr`, `iphdr` and `tcphdr` as `bpf.vmlinux` lays them out, the
   big-endian `h_proto`, `tot_len`, `dest` and `seq`, the byte `ttl`, the
   `__sum16` `check` in the kernel's order, the bitfields `version`, `ihl`, `doff`

@@ -1,19 +1,20 @@
 #!/bin/bash
 #
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests the compiler host: lunatic compiling a program file, and the CLI's Lua running the body
 # from that chunk, rewritten in its own numbering.
 #   - the body computes as the kernel does: 10 / 4 is the integer 2, and "10" // 3 is 3, which
 #     takes the metamethod event the rewrite renumbers; it requires bpf.xdp, linux.xdp.action
-#     and luaebpf.proto, class from the kernel scripts rather than the compiler's lunatik.class,
-#     and a module installed as the stripped chunk lunatic writes, whose own 10 / 4 is 2
-#   - the body's require reads none of the host's modules: class and struct come from the kernel
-#     scripts though a Lua module on LUA_PATH_5_5 and a C one on LUA_CPATH_5_5 carry their names,
-#     and a luaebpf.* module the compiler itself does not load is reached through the host's path
-#   - neither does the compiler's own read of linux.bpf, for the kernel's stack limit, though a Lua
-#     module on LUA_PATH_5_5 carries that name
+#     and luaebpf.proto, and a module installed as the stripped chunk lunatic writes, whose own
+#     10 / 4 is 2
+#   - no module of the host but a luaebpf.* one stands in for a kernel script: crater.class and
+#     crater.struct come from the kernel scripts though a Lua module on LUA_PATH_5_5 and a C one on
+#     LUA_CPATH_5_5 carry their names, and a luaebpf.* module the compiler itself does not load is
+#     reached through the host's path
+#   - the compiler's own read of linux.bpf, for the kernel's stack limit, comes from the kernel
+#     scripts too, though a Lua module on LUA_PATH_5_5 carries that name
 #   - luaebpf.proto.read hands back a function's own bytecode: its numparams, maxstacksize, first
 #     opcode, first line and source are asserted in the body, and a '/' reads as IDIV
 #   - a function and the one it returns, and two functions, written on one line, each read as
@@ -41,9 +42,9 @@ PATH="$(luaebpf_installed luaebpf.proto)/standalone:$PATH" lunatic -s -o "$LUAEB
 # modules the host installs, named as kernel scripts; the C one is an empty file, which the C
 # searcher would hand to dlopen ahead of the kernel scripts
 shadow="$LUAEBPF_WORK/shadow"
-mkdir "$shadow"
-echo 'return function() end' > "$shadow/class.lua"
-: > "$shadow/struct.so"
+mkdir -p "$shadow/crater"
+echo 'return function() end' > "$shadow/crater/class.lua"
+: > "$shadow/crater/struct.so"
 mkdir "$shadow/linux"
 echo 'return {}' > "$shadow/linux/bpf.lua"
 

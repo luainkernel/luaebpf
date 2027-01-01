@@ -1,5 +1,5 @@
 --
--- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 -- SPDX-License-Identifier: MIT OR GPL-2.0-only
 --
 
@@ -473,7 +473,7 @@ function stackframe:extend(dst, size)
 	self.code:alui(insn.alu.ARSH, dst, shift)
 end
 
--- as lib/struct.lua's codec reads a bitfield, so that a compiled read and an interpreted one agree
+-- as crater.struct's view reads a bitfield, so that a kernel script and a compiled function agree
 local function bitfield(frame, dst, field)
 	local code = frame.code
 	if field.shift ~= 0 then

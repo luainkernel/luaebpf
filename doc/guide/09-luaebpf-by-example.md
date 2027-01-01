@@ -206,7 +206,7 @@ A view of the kernel's IPv4 header reads its fields by name, here to drop a head
 options or a packet longer than 1500 bytes:
 
 ```Lua
-local struct  = require("struct")
+local struct  = require("crater.struct")
 local vmlinux = require("bpf.vmlinux")
 local xdp     = require("bpf.xdp")
 local action  = require("linux.xdp").action
@@ -571,7 +571,7 @@ refused.
 ## Values of the body
 
 ```Lua
-local struct  = require("struct")
+local struct  = require("crater.struct")
 local vmlinux = require("bpf.vmlinux")
 local xdp     = require("bpf.xdp")
 local action  = require("linux.xdp").action
@@ -845,7 +845,7 @@ whose EtherType is `0x8100` leaves an errno in `r0` at instruction 4, since the 
 
 ```Lua
 local map     = require("bpf.map")
-local struct  = require("struct")
+local struct  = require("crater.struct")
 local vmlinux = require("bpf.vmlinux")
 local xdp     = require("bpf.xdp")
 local action  = require("linux.xdp").action
@@ -941,7 +941,7 @@ IPv6 source address at offset four, which is not a multiple of their width.
 
 ```Lua
 local map    = require("bpf.map")
-local struct = require("struct")
+local struct = require("crater.struct")
 local xdp    = require("bpf.xdp")
 local action = require("linux.xdp").action
 
@@ -1036,7 +1036,7 @@ take.
 
 ```Lua
 local map    = require("bpf.map")
-local struct = require("struct")
+local struct = require("crater.struct")
 local xdp    = require("bpf.xdp")
 local action = require("linux.xdp").action
 
@@ -1473,7 +1473,7 @@ compiled".
 ## Calls into a kernel Lua runtime
 
 ```Lua
-local struct  = require("struct")
+local struct  = require("crater.struct")
 local vmlinux = require("bpf.vmlinux")
 local xdp     = require("bpf.xdp")
 local lunatik = require("lunatik")

@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Tests a map whose key spec is a struct codec, which a compiled function keys with a table it
@@ -99,7 +99,7 @@ row() {
 	local name="$1" line="$2" message="$3" body="$4" preamble="${5:-}"
 	{
 		echo 'local map = require("bpf.map")'
-		echo 'local struct = require("struct")'
+		echo 'local struct = require("crater.struct")'
 		echo 'local xdp = require("bpf.xdp")'
 		echo 'local action = require("linux.xdp").action'
 		echo 'local codec = struct{size = 8, fields = {{name = "a", offset = 0, size = 4, signed = false},' \

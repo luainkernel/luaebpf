@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
 # Helpers the luaebpf cases share: the toolchain check that turns a missing tool into a skip, the
@@ -91,7 +91,7 @@ luaebpf_installed() {
 # luaebpf's own
 luaebpf_scripts() {
 	local scripts=/lib/modules/lua
-	[ -e "$scripts/class.lua" ] || scripts="$(luaebpf_installed luaebpf.proto)/standalone/scripts"
+	[ -e "$scripts/crater/class.lua" ] || scripts="$(luaebpf_installed luaebpf.proto)/standalone/scripts"
 	echo "$scripts"
 }
 
@@ -389,7 +389,7 @@ luaebpf_declared() {
 	local name="$1" message="$2" declaration="$3"
 	{
 		echo 'local map = require("bpf.map")'
-		echo 'local struct = require("struct")'
+		echo 'local struct = require("crater.struct")'
 		echo 'local xdp = require("bpf.xdp")'
 		echo 'local action = require("linux.xdp").action'
 		echo "$declaration"

@@ -18,7 +18,7 @@ reads.
 ```Lua
 local map     = require("bpf.map")
 local xdp     = require("bpf.xdp")
-local struct  = require("struct")
+local struct  = require("crater.struct")
 local vmlinux = require("bpf.vmlinux")
 local action  = require("linux.xdp").action
 local eth     = require("linux.eth")
@@ -354,7 +354,7 @@ is 28 gives 7168. A header's field is read by name, in the order the kernel keep
 view of the kernel's own struct:
 
 ```Lua
-local struct  = require("struct")
+local struct  = require("crater.struct")
 local vmlinux = require("bpf.vmlinux")
 local eth     = require("linux.eth")
 
@@ -466,7 +466,7 @@ This program keeps a count per TCP flow:
 
 ```Lua
 local map     = require("bpf.map")
-local struct  = require("struct")
+local struct  = require("crater.struct")
 local vmlinux = require("bpf.vmlinux")
 local xdp     = require("bpf.xdp")
 local action  = require("linux.xdp").action
@@ -516,7 +516,7 @@ bits, in the kernel's byte order, then the address, most significant byte first.
 
 ```Lua
 local map     = require("bpf.map")
-local struct  = require("struct")
+local struct  = require("crater.struct")
 local vmlinux = require("bpf.vmlinux")
 local xdp     = require("bpf.xdp")
 local action  = require("linux.xdp").action
@@ -723,7 +723,7 @@ port 53 longer than 512 bytes:
 ```Lua
 local xdp     = require("bpf.xdp")
 local lunatik = require("lunatik")
-local struct  = require("struct")
+local struct  = require("crater.struct")
 local vmlinux = require("bpf.vmlinux")
 local action  = require("linux.xdp").action
 local eth     = require("linux.eth")
@@ -1026,9 +1026,9 @@ Each refusal reads `luaebpf: <file>:<line>: <message>`.
 | module 'byteorder' not found | `require` of a C module | a Lua module under `/lib/modules/lua/`, or the directory `--scripts` names |
 
 The body requires a kernel script from `/lib/modules/lua/`, where Lunatik installs them, and one
-missing there from the ones luaebpf installs, which a host with no Lunatik compiles with: `class`,
-`struct` and every `linux.*` table of kernel constants, `linux.eth` and `linux.xdp` among them. The
-directory `--scripts` names is read alone.
+missing there from the ones luaebpf installs, which a host with no Lunatik compiles with:
+`crater.class`, `crater.struct` and every `linux.*` table of kernel constants, `linux.eth` and
+`linux.xdp` among them. The directory `--scripts` names is read alone.
 
 Kernel scripts older than the compiler, under `/lib/modules/lua/` or the directory `--scripts` names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of

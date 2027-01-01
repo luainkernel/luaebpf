@@ -1,5 +1,5 @@
 --
--- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 -- SPDX-License-Identifier: MIT OR GPL-2.0-only
 --
 
@@ -13,7 +13,7 @@
 -- @usage
 -- local xdp     = require("bpf.xdp")
 -- local lunatik = require("lunatik")
--- local struct  = require("struct")
+-- local struct  = require("crater.struct")
 -- local vmlinux = require("bpf.vmlinux")
 -- local action  = require("linux.xdp").action
 -- local eth     = require("linux.eth")

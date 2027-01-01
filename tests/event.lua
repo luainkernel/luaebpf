@@ -1,11 +1,11 @@
 --
--- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 -- SPDX-License-Identifier: MIT OR GPL-2.0-only
 --
 -- The record the queue case's program pushes and its kernel script pops, which both require (see
 -- queue.sh).
 
-local struct = require("struct")
+local struct = require("crater.struct")
 
 local event = {}
 

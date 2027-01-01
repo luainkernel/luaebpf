@@ -47,11 +47,11 @@ include ${CRATER}/lunatic/Makefile
 copies: ${LUNATIC}
 	"${LUA}" ${CRATER}/autogen.lua "${MODULES_BUILD_PATH}" "${KERNEL_RELEASE}" "${CURDIR}/autogen" ""
 	${RM} -r ${COPIES}
-	${MKDIR} ${COPIES} ${COPIES}/lunatik ${COPIES}/scripts ${COPIES}/scripts/linux
+	${MKDIR} ${COPIES} ${COPIES}/lunatik ${COPIES}/scripts ${COPIES}/scripts/crater ${COPIES}/scripts/linux
 	install -m 0755 ${LUNATIC} ${COPIES}
 	install -m 0644 autogen/lunatik/config.lua ${COPIES}/lunatik
-	install -m 0644 ${CRATER}/lib/class.lua ${CRATER}/lib/struct.lua ${COPIES}/scripts
-	ln -s ../scripts/class.lua ${COPIES}/lunatik/class.lua
+	install -m 0644 ${CRATER}/lib/crater/class.lua ${CRATER}/lib/crater/struct.lua ${COPIES}/scripts/crater
+	ln -s ../scripts/crater/class.lua ${COPIES}/lunatik/class.lua
 	install -m 0644 autogen/linux/*.lua ${COPIES}/scripts/linux
 
 bytecode/kernel.lua: TABLES_CFLAGS := ${LUNATIC_CFLAGS}

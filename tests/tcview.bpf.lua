@@ -1,11 +1,11 @@
 --
--- SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+-- SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 -- SPDX-License-Identifier: MIT OR GPL-2.0-only
 --
 -- Program file of the view case reading a field of two bytes in TC (see view.sh).
 
 require("luaebpf.emit").unaligned = false
-local struct  = require("struct")
+local struct  = require("crater.struct")
 local vmlinux = require("bpf.vmlinux")
 local tc      = require("bpf.tc")
 local action  = require("linux.tc").action

@@ -54,9 +54,9 @@ it: while the body runs, `package.path` is the compile-time modules in `lib/` an
 the host's path, and the last one, which `proto.lua` adds, loads a module under `/lib/modules/lua/`,
 or, one missing there, among the copies `luaebpf.standalone` names, or under the directory
 `luaebpf --scripts=` names alone, through `lunatic`, as the program file is loaded.
-`linux.xdp` and `struct` come from there, and a function a kernel script defines is compiled as one
-the program file defines. `bpf.vmlinux` is the one `init.lua` loads before the body runs, so the
-layouts the body reads come from the BTF `compile` opened.
+`linux.xdp` and `crater.struct` come from there, and a function a kernel script defines is compiled
+as one the program file defines. `bpf.vmlinux` is the one `init.lua` loads before the body runs, so
+the layouts the body reads come from the BTF `compile` opened.
 
 ### Programs and maps
 
@@ -216,9 +216,10 @@ and catches once, at the public call.
 
 The compiler reads four things of Lunatik: `lunatic`, `lunatik.class`, `lunatik.config` and the kernel
 scripts. This repository's `make` builds `lunatic` from `lua/` and `luac/`, has crater's `autogen.lua`
-write `lunatik.config` and the `linux.*` tables, and copies them with crater's `class` and `struct` into
-`standalone/`, which its `make install` puts beside the modules. `standalone.lua` is the one module that
-names the copies: it appends them to
+write `lunatik.config` and the `linux.*` tables, and copies them with `crater.class` and
+`crater.struct` into `standalone/`, which its `make install` puts beside the modules; `lunatik.class`
+there is a link to the copy of `crater.class`.
+`standalone.lua` is the one module that names the copies: it appends them to
 `package.path`, so an installed Lunatik's `lunatik.class` and `lunatik.config` come first, and hands
 `proto.lua` the command that runs `lunatic`, the copy before the one on the `PATH`, since the bytecode
 tables are printed from the `lua/` it was built from, and the kernel scripts it reads after

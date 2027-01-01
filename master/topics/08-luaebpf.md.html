@@ -116,7 +116,7 @@ reads.</p>
 <pre>
 <span class="keyword">local</span> map     = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
 <span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
 <span class="keyword">local</span> eth     = <span class="global">require</span>(<span class="string">"linux.eth"</span>)
@@ -691,7 +691,7 @@ is 28 gives 7168. A header&rsquo;s field is read by name, in the order the kerne
 view of the kernel&rsquo;s own struct:</p>
 
 <pre>
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> eth     = <span class="global">require</span>(<span class="string">"linux.eth"</span>)
 
@@ -814,7 +814,7 @@ efficient unaligned access, as a packet read is.</li>
 
 <pre>
 <span class="keyword">local</span> map     = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
 <span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
@@ -865,7 +865,7 @@ bits, in the kernel&rsquo;s byte order, then the address, most significant byte 
 
 <pre>
 <span class="keyword">local</span> map     = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
 <span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
@@ -1099,7 +1099,7 @@ port 53 longer than 512 bytes:</p>
 <pre>
 <span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
 <span class="keyword">local</span> lunatik = <span class="global">require</span>(<span class="string">"lunatik"</span>)
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
 <span class="keyword">local</span> eth     = <span class="global">require</span>(<span class="string">"linux.eth"</span>)
@@ -1731,9 +1731,9 @@ tag out in a compiled function, as <a href="#the-packet">The packet</a> says.</p
 
 
 <p>The body requires a kernel script from <code>/lib/modules/lua/</code>, where Lunatik installs them, and one
-missing there from the ones luaebpf installs, which a host with no Lunatik compiles with: <code>class</code>,
-<code>struct</code> and every <code>linux.*</code> table of kernel constants, <code>linux.eth</code> and <code>linux.xdp</code> among them. The
-directory <code>--scripts</code> names is read alone.</p>
+missing there from the ones luaebpf installs, which a host with no Lunatik compiles with:
+<code>crater.class</code>, <code>crater.struct</code> and every <code>linux.*</code> table of kernel constants, <code>linux.eth</code> and
+<code>linux.xdp</code> among them. The directory <code>--scripts</code> names is read alone.</p>
 
 <p>Kernel scripts older than the compiler, under <code>/lib/modules/lua/</code> or the directory <code>--scripts</code> names,
 stop a compile at the first table or entry it reads that they do not carry, with no file and line of
@@ -1975,7 +1975,7 @@ the machine that loads it.</p>
 <span>luaebpf master ·
 <a href="../../topics/08-luaebpf.md.html">0.3 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2027-01-01 16:43:25</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2027-01-01 18:10:49</span>
 </div>
 </footer>
 </body>

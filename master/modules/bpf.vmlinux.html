@@ -98,14 +98,13 @@
 <h1>bpf.vmlinux<span class="kind">Module</span></h1>
 <p class="lead">The kernel&rsquo;s own type information, read from a raw BTF file: <code>/sys/kernel/btf/vmlinux</code>, the
  running kernel&rsquo;s, unless <a href="../modules/luaebpf.html#compile">luaebpf.compile</a> is handed the BTF of the kernel it compiles for.</p>
- A layout comes back in the shape <code>autogen</code> emits and <code>struct</code> consumes, so a kernel struct
- becomes a codec, a map value spec or a set of context offsets with nothing transcribed from a
- header. BTF records no member&rsquo;s byte offset directly: the file is a flat stream of
- variable-length records naming each other by type id, so one pass records where every id
- starts and a struct&rsquo;s members resolve in constant time afterwards.
+ A layout comes back in the shape <code>crater.struct</code> takes, so a kernel struct becomes a codec, a
+ map value spec or a set of context offsets with nothing transcribed from a header. BTF&rsquo;s types
+ are a flat stream of variable-length records naming each other by type id, with no index, so one
+ pass records where every id starts and a struct&rsquo;s members resolve in constant time afterwards.
     <h2 id="usage">Usage</h2>
         <pre class="example">local vmlinux = require(&quot;bpf.vmlinux&quot;)
-local struct  = require(&quot;struct&quot;)
+local struct  = require(&quot;crater.struct&quot;)
 
 local skb = struct(vmlinux.layout(&quot;__sk_buff&quot;))
 </pre>
@@ -265,7 +264,7 @@ local skb = struct(vmlinux.layout(&quot;__sk_buff&quot;))
 <span>luaebpf master ·
 <a href="../../modules/bpf.vmlinux.html">0.3 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2027-01-01 16:43:25</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2027-01-01 18:10:49</span>
 </div>
 </footer>
 </body>

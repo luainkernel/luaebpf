@@ -525,7 +525,7 @@ view, as <a href="#views">Views</a> reads it, the length is 28 on every kernel.<
 options or a packet longer than 1500 bytes:</p>
 
 <pre>
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
 <span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
@@ -1046,7 +1046,7 @@ refused.</p>
 <h2 id="values-of-the-body">Values of the body</h2>
 
 <pre>
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
 <span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
@@ -1344,7 +1344,7 @@ whose EtherType is <code>0x8100</code> leaves an errno in <code>r0</code> at ins
 
 <pre>
 <span class="keyword">local</span> map     = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
 <span class="keyword">local</span> action  = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
@@ -1471,7 +1471,7 @@ IPv6 source address at offset four, which is not a multiple of their width.</p>
 
 <pre>
 <span class="keyword">local</span> map    = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
-<span class="keyword">local</span> struct = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> xdp    = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
 <span class="keyword">local</span> action = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
 
@@ -1592,7 +1592,7 @@ take.</p>
 
 <pre>
 <span class="keyword">local</span> map    = <span class="global">require</span>(<span class="string">"bpf.map"</span>)
-<span class="keyword">local</span> struct = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> xdp    = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
 <span class="keyword">local</span> action = <span class="global">require</span>(<span class="string">"linux.xdp"</span>).action
 
@@ -2128,7 +2128,7 @@ compiled&rdquo;.</p>
 <h2 id="calls-into-a-kernel-lua-runtime">Calls into a kernel Lua runtime</h2>
 
 <pre>
-<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"struct"</span>)
+<span class="keyword">local</span> struct  = <span class="global">require</span>(<span class="string">"crater.struct"</span>)
 <span class="keyword">local</span> vmlinux = <span class="global">require</span>(<span class="string">"bpf.vmlinux"</span>)
 <span class="keyword">local</span> xdp     = <span class="global">require</span>(<span class="string">"bpf.xdp"</span>)
 <span class="keyword">local</span> lunatik = <span class="global">require</span>(<span class="string">"lunatik"</span>)
@@ -2300,7 +2300,7 @@ and <code>r3</code> holds the <code>__sk_buff</code>.</p>
 <span>luaebpf master ·
 <a href="../../topics/09-luaebpf-by-example.md.html">0.3 docs</a> ·
 MIT or GPL-2.0-only · <a href="https://github.com/luainkernel/luaebpf">github.com/luainkernel/luaebpf</a></span>
-<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2027-01-01 16:43:25</span>
+<span>Built with <a href="https://github.com/lunarmodules/LDoc">LDoc 1.5.0</a> · 2027-01-01 18:10:49</span>
 </div>
 </footer>
 </body>

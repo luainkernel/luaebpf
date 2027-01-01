@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: (c) 2026 Ring Zero Desenvolvimento de Software LTDA
+# SPDX-FileCopyrightText: (c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 
 # The copyright and license of the files that cannot carry a header of their own:
@@ -7,12 +7,12 @@ version = 1
 
 [[annotations]]
 path = "**/*.md"
-SPDX-FileCopyrightText = "(c) 2026 Ring Zero Desenvolvimento de Software LTDA"
+SPDX-FileCopyrightText = "(c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA"
 SPDX-License-Identifier = "MIT OR GPL-2.0-only"
 
 [[annotations]]
 path = [".gitignore", ".gitmodules", ".claude/.gitignore", ".claude/settings.json"]
-SPDX-FileCopyrightText = "(c) 2026 Ring Zero Desenvolvimento de Software LTDA"
+SPDX-FileCopyrightText = "(c) 2026-2027 Ring Zero Desenvolvimento de Software LTDA"
 SPDX-License-Identifier = "MIT OR GPL-2.0-only"
 
 [[annotations]]

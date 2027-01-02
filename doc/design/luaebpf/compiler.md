@@ -437,9 +437,17 @@ what `frame.lua` holds of the function and `abstract.lua` of a register:
 * `runtime.lua`: the `run` method of a runtime, which `SELF` hands it, the call of that method into
   the kernel Lua runtime, which `method.lua` hands it, and the test of its answer, which `TEST` and
   `EQK` hand it.
-* `time.lua`: the call of `linux.time`, of the compile-time twin of the kernel's `linux`, which `CALL`
-  hands it: the helper `bpf_ktime_get_ns`, where the compiler holds `linux.clock.MONOTONIC` as the
-  argument.
+* `helper.lua`: the call of a function of Lunatik's API that one kernel helper answers, `linux.time`
+  among them, which `CALL` hands it. The compile-time twin under `lib/` declares the function by a row,
+  whose fields `luaebpf.emit.helper.bind` documents, with the function's own documentation above it:
+
+  ```lua
+  return helper.bind("linux", {
+  	time = {helper = "ktime_get_ns", takes = {"linux.clock.MONOTONIC"}, answers = abstract.INT},
+  })
+  ```
+
+  A helper `linux.bpf` lacks is first added to crater's `generator/specs.lua`.
 
 An opcode none of them lowers is refused with the reason `src/emit/init.lua` keeps for it, a positional
 table constructor's, `SETLIST`: "a table constructor cannot run in the kernel; build it in the file

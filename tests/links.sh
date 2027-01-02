@@ -18,6 +18,8 @@
 #     stays on its chain, its link pinned, and the one after it is not attached
 #   - beside a run named by its root, which holds first and second between left and right, a program goes
 #     before its first or after its last, and one at the hook where it has none is refused by its name
+#   - once that run holds a gate at egress too, between the gate attached first and one attached after it,
+#     third and out go before its first or after its last, each on the chain of its own hook
 # The calls on a run's devices, driven from devices.host.lua, extend a run to the device's peer, whose name
 # holds a dot, and to a third device. The run holds right and then first, while its pins, listed by name, are
 # first and then right. All the calls are made before any verdict is given. After a call the case reads the
@@ -49,12 +51,13 @@ trap 'ip link del "$THIRD" 2>/dev/null; cleanup' EXIT
 
 THERE="$LUAEBPF_PINS/there"
 BESIDE="$LUAEBPF_PINS/beside"
+BEYOND="$LUAEBPF_PINS/beyond"
 EMPTY="$LUAEBPF_PINS/empty"
 ADDED="first,out,second,third"
 TRIO="first,second,third"
 
 ip link del "$THIRD" 2>/dev/null
-luaebpf_start 19
+luaebpf_start 21
 option=$(lacking CONFIG_NET_XGRESS) && skip_script "luaebpf: the kernel lacks $option"
 lua5.5 "$LUAEBPF_SRC/relink.host.lua" hastcx || skip_script "luaebpf: the loader has no tcx"
 luaebpf_device || fail "luaebpf: the case could not create $LUAEBPF_DEV"
@@ -147,7 +150,14 @@ wrong=$(
 	chained "left first second right" gate)
 luaebpf_case "a place beside a run with no program at the hook is refused" printf %s "$wrong"
 
-luaebpf stop "$THERE" "$BESIDE" > /dev/null 2>&1
+output=$(attach "$BESIDE" gate && attach "$BEYOND" gate) ||
+	{ comment "$output"; fail "luaebpf: the programs at egress did not attach"; }
+placed "before a run with links at both hooks, each program goes right before its first at that hook" \
+	"left third first second right" "gate out gate gate" third,out before "$BESIDE"
+placed "after a run with links at both hooks, each program goes right after its last at that hook" \
+	"left first second third right" "gate gate out gate" third,out after "$BESIDE"
+
+luaebpf stop "$THERE" "$BESIDE" "$BEYOND" > /dev/null 2>&1
 
 # over <function> <argument>...: what the call of luaebpf.links prints, each pin without its directory
 over() {

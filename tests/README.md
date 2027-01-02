@@ -706,7 +706,9 @@ its verdict.
   given a place is refused by its name, and the program before it stays
   attached under its pin, while the one after it is not attached. A program
   placed beside a run, by its root, goes before its first or after its last, and
-  is refused at a hook where the run has none. Driven from `devices.host.lua`,
+  is refused at a hook where the run has none. Beside a run with links at both
+  hooks, an object's programs at ingress and at egress go before its first or
+  after its last on each hook's chain. Driven from `devices.host.lua`,
   `links.extend` puts a run's two programs on the other end of the veth pair,
   whose name holds a dot, in their file's order and before the program another
   run has there. It puts them on a third device too, after the first device has

@@ -795,7 +795,9 @@ call.
   holds pins exits 1 and leaves what runs there, and one over an empty
   directory takes it. A stop exits 1 for a directory of ordinary files, which
   it keeps, for an empty and a missing one, and for a user other than root, and
-  goes on to the roots after one it refuses.
+  goes on to the roots after one it refuses. With one descriptor free, where
+  the pipe of a command takes two, `luaebpf.links.pins`, `luaebpf.stop` and
+  `luaebpf.run` answer nil and that there are too many open files.
 - **relink**: the calls of `luaebpf.loader` that read what a running script's
   links and maps are, `load` and `pin` of `luaebpf.pins`, which keep the maps
   its root pins and pin the ones a new object adds, and `links.update` of

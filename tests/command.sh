@@ -40,6 +40,8 @@
 #   - stop exits 1 with a message for a directory of ordinary files, which it keeps, for an empty one,
 #     for one that is not there, and for a user other than root, whose stop takes nothing down, and it
 #     goes on to the roots named after one it refuses
+#   - luaebpf.links.pins, luaebpf.stop and luaebpf.run, called with one descriptor free, where the pipe of
+#     a command takes two, answer nil and that there are too many open files
 #
 # Usage: sudo bash tests/command.sh
 
@@ -50,7 +52,7 @@ source "$DIR/common.sh"
 
 trap cleanup EXIT
 
-luaebpf_start 15
+luaebpf_start 16
 luaebpf_device || fail "luaebpf: the case could not create $LUAEBPF_DEV"
 
 # the quote in the name breaks a shell command line that luaebpf would paste the root into unquoted
@@ -327,6 +329,18 @@ luaebpf: ls: *" stop "$files" "$empty" none "$ROOT"
 	sweep
 }
 
+starved() {
+	local answered
+	answers 0 "" "" pass.bpf.lua
+	mkdir "$ROOT"
+	# pass.bpf.o declares no map, so libbpf keeps no descriptor once it has opened it
+	answered=$(ulimit -n 32 && luaebpf_standalone lua5.5 "$LUAEBPF_SRC/starved.host.lua" "$LUAEBPF_WORK/pass.bpf.o" \
+		"$ROOT" "$LUAEBPF_DEV" 2>&1)
+	[ "$(grep -c $'^nil\t.*: Too many open files$' <<< "$answered")" -eq 3 ] ||
+		echo "with one descriptor free, the calls answered '$answered'"
+	sweep
+}
+
 # tcxcase <title> <check>: luaebpf_case over a check that runs a TC program, which skips where the
 # loader has no tcx
 tcxcase() {
@@ -356,6 +370,7 @@ luaebpf_case "a run interrupted between its load and its attach leaves nothing p
 luaebpf_case "stop takes down the pins a run killed between its load and its attach left" killed
 luaebpf_case "a run over a root that holds pins is refused, and what runs there goes on" held
 luaebpf_case "stop removes nothing but pins, and goes on past a root it refuses" stopped
+luaebpf_case "run, stop and pins answer why their command cannot start" starved
 
 check_dmesg
 ktap_totals

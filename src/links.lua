@@ -10,9 +10,8 @@
 -- @module luaebpf.links
 
 local loader  = require("luaebpf.loader")
-local quoting = require("crater.shell")
+local shell   = require("crater.shell")
 local refusal = require("luaebpf.refusal")
-local shell   = require("luaebpf.shell")
 
 -- bpffs refuses a dot in a name (bpf_lookup), and a map's name is a C identifier, so a hyphen tells a
 -- link's pin from a map's; a program's name holds no hyphen, so the first one ends it
@@ -35,8 +34,9 @@ end
 
 -- a directory under a root is another run's root
 local function list(root)
-	local dir = quoting.quote(root)
-	refusal.check(shell.read("[ ! -f " .. dir .. " ]"), root .. " is no directory") -- ls prints a pin's own path
+	local dir = shell.quote(root)
+	local passed, reason = shell.read("[ ! -f " .. dir .. " ]") -- ls prints a pin's own path
+	refusal.check(passed, reason ~= "" and reason or root .. " is no directory") -- a false test prints nothing
 	local names = refusal.check(shell.read("ls -p -- " .. dir))
 	local found = {}
 	for name in names:gmatch("[^\n]+") do

@@ -34,8 +34,7 @@ cleanup() {
 	rm -rf "$LUAEBPF_PINS" "$LUAEBPF_ROOT"
 	rm -f "$LUAEBPF_KERNELCHUNK"
 	# both ends: a killed case can leave the peer with another device, or in a namespace
-	ip link del "$LUAEBPF_DEV" 2>/dev/null
-	ip link del "$LUAEBPF_PEER" 2>/dev/null
+	veth_del "$LUAEBPF_DEV" "$LUAEBPF_PEER"
 	[ -n "$LUAEBPF_WORK" ] && rm -rf "$LUAEBPF_WORK"
 	return 0
 }
@@ -428,14 +427,13 @@ luaebpf_run() {
 
 # a veth pair of the suite's own, so a case of `luaebpf run` never races tests/xdp on lunatik0
 luaebpf_device() {
-	ip link add "$LUAEBPF_DEV" type veth peer name "$LUAEBPF_PEER" || return 1
-	ip link set "$LUAEBPF_DEV" up && ip link set "$LUAEBPF_PEER" up
+	veth_add "$LUAEBPF_DEV" "$LUAEBPF_PEER"
 }
 
 # the id of the program a device carries by XDP or by tcx, $LUAEBPF_DEV unless one is named, or
-# nothing; bpftool prints an XDP program as `driver id` and a tcx one as `prog_id`
+# nothing
 luaebpf_attached() {
-	bpftool net show dev "${1:-$LUAEBPF_DEV}" | grep -oP '(driver id|prog_id) \K[0-9]+'
+	dev_progs "${1:-$LUAEBPF_DEV}"
 }
 
 # what a refused run may not leave behind
@@ -455,18 +453,6 @@ luaebpf_undone() {
 	status=$?
 	left=$(luaebpf_residue)
 	luaebpf stop "$LUAEBPF_ROOT" > /dev/null 2>&1
-	if [ "$status" -ne "$expected" ]; then
-		comment "the run exited $status, not $expected"
-	elif ! grep -qE "$pattern" <<< "$output"; then
-		comment "the message does not match '$pattern'"
-	elif [ -n "$left" ]; then
-		comment "the run left$left"
-	else
-		ktap_pass "luaebpf: $title"
-		return 0
-	fi
-	comment "$output"
-	ktap_fail "luaebpf: $title"
-	return 1
+	ktap_refused "luaebpf: $title" "$expected" "$pattern" "$status" "$output" "$left"
 }
 

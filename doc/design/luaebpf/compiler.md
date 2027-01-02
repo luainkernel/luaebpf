@@ -132,7 +132,7 @@ the byte order of the kernel `lunatik.config` describes:
 else `/sys/kernel/btf/vmlinux`, for the offset and the width of each context field a program reads, so
 no offset is copied from a header; it reads the file in the byte order its magic says and refuses
 one whose order is not the object's. Three facts come from `lunatik.config`, which crater's
-`autogen.lua` writes from the kernel tree `make` is handed: the kernel's version, which says whether a loop
+`generator/autogen.lua` writes from the kernel tree `make` is handed: the kernel's version, which says whether a loop
 carries `may_goto`, 6.9 and later, whether the kernel has efficient unaligned access, which says
 whether a read wider than a byte is compiled, and whether it is big-endian, which says the object's
 byte order. A build host compiles for the kernel of the image it builds this way, with that tree's
@@ -215,7 +215,7 @@ and catches once, at the public call.
 ### Building and installing
 
 The compiler reads four things of Lunatik: `lunatic`, `lunatik.class`, `lunatik.config` and the kernel
-scripts. This repository's `make` builds `lunatic` from `lua/` and `luac/`, has crater's `autogen.lua`
+scripts. This repository's `make` builds `lunatic` from `lua/` and `luac/`, has crater's `generator/autogen.lua`
 write `lunatik.config` and the `linux.*` tables, and copies them with `crater.class` and
 `crater.struct` into `standalone/`, which its `make install` puts beside the modules; `lunatik.class`
 there is a link to the copy of `crater.class`.

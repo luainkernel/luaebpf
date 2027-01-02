@@ -49,7 +49,7 @@ mounts, before this tree's, then:
 An install by either project changes what the other's suite measures: the `host-cycle` skill,
 "One cycle at a time".
 
-A constant the compiler needs enters crater's `autogen/specs.lua`, and this tree with a move of the mount.
+A constant the compiler needs enters crater's `generator/specs.lua`, and luaebpf with a move of the mount.
 
 ### Checks
 

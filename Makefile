@@ -45,7 +45,7 @@ include ${CRATER}/lunatic/Makefile
 
 # phony, since no timestamp tells make that MODULES_BUILD_PATH names another kernel
 copies: ${LUNATIC}
-	"${LUA}" ${CRATER}/autogen.lua "${MODULES_BUILD_PATH}" "${KERNEL_RELEASE}" "${CURDIR}/autogen" ""
+	"${LUA}" ${CRATER}/generator/autogen.lua "${MODULES_BUILD_PATH}" "${KERNEL_RELEASE}" "${CURDIR}/autogen" ""
 	${RM} -r ${COPIES}
 	${MKDIR} ${COPIES} ${COPIES}/lunatik ${COPIES}/scripts ${COPIES}/scripts/crater ${COPIES}/scripts/linux
 	install -m 0755 ${LUNATIC} ${COPIES}

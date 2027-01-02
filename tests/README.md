@@ -547,6 +547,14 @@ it reads the counts beside it through `luaebpf.errors`, the reader of
   kernel scripts luaebpf installs, since the `linux.bpf` of an installed Lunatik
   may lack `ktime_get_ns`. Skips the case of two CPUs on a host with one, and
   the kernel script's where Lunatik is not installed.
+- **bind**: a function bound to a kernel helper by nothing but a row of the
+  table a program file gives `luaebpf.emit.helper.bind`, as `linux.jiffies` is
+  to `jiffies64`. An XDP program whose first run keeps the count of ticks in a
+  map passes, and drops on the run a second later by the ticks
+  between the two, which neither the nanoseconds of a clock nor a count read
+  once would give; and a row naming a helper `linux.bpf` does not carry is
+  refused, naming it. The compiles read the kernel scripts luaebpf installs,
+  as **time**'s do.
 - **view**: `codec:view(p, at)` in a compiled function, a field read by name as
   one packet read at the view's offset plus the field's, over the five packets
   of `packets.lua` through `ctx:packet()` and through `skb:data()`, against the
